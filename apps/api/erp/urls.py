@@ -11,4 +11,5 @@ urlpatterns = [
     path("admin/login/", lambda request: redirect("/login")),
     path("admin/", admin.site.urls),
     path("api/v1/", include("foundation.urls")),
+    path("api/v1/", include("masters.urls")),
 ]

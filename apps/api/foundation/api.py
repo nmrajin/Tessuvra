@@ -43,7 +43,13 @@ def exception_handler(exc, context):
         response.data = {
             "code": code,
             "detail": str(detail) if detail else "Check the submitted values.",
-            "fields": response.data if not detail else {},
+            "fields": (
+                response.data
+                if isinstance(response.data, dict)
+                else {"non_field_errors": response.data}
+            )
+            if not detail
+            else {},
         }
     return response
 
@@ -232,6 +238,10 @@ class BootstrapView(TenantAPIView):
                     "create_work_reference": "work.create" in grants,
                     "read_activity": "audit.read" in grants,
                     "manage_access": "access.manage" in grants,
+                    "read_catalog": "catalog.read" in grants,
+                    "manage_catalog": "catalog.manage" in grants,
+                    "read_partners": "partners.read" in grants,
+                    "manage_partners": "partners.manage" in grants,
                 },
                 "configuration": {
                     "version": revision.version if revision else 0,

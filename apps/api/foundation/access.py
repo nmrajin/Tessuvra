@@ -18,6 +18,10 @@ from .models import Company, CompanyRole, Invitation, Membership, TenantMembersh
 from .tenancy import _database_scope, authorized_tenant, current_tenant_id, runtime_role_is_safe
 
 PERMISSIONS = {
+    "catalog.read": "Read items and units",
+    "catalog.manage": "Maintain items and units",
+    "partners.read": "Read customers and suppliers",
+    "partners.manage": "Maintain customers and suppliers",
     "configuration.read": "Read configuration history",
     "configuration.draft": "Create configuration drafts",
     "configuration.publish": "Publish configuration",

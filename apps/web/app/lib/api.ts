@@ -32,6 +32,10 @@ export interface Bootstrap {
     create_work_reference: boolean;
     read_activity: boolean;
     manage_access: boolean;
+    read_catalog: boolean;
+    manage_catalog: boolean;
+    read_partners: boolean;
+    manage_partners: boolean;
   };
   configuration: { version: number; payload: Configuration };
   module_registry: Record<string, { label: string; available: boolean }>;

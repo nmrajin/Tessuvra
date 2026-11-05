@@ -6,7 +6,7 @@ Tessuvra now has an explicit customer-account boundary above legal companies. Th
 
 - Tenant is the customer account; TenantMembership authorizes access to that account. It is separate from Membership, which grants company admin/member access.
 - Company belongs to a tenant. Company slugs are unique within that tenant, so different customers can use the same local company slug.
-- Company, Membership, CompanyRole, Invitation, ConfigurationRevision, WorkReference and AuditEvent have mandatory tenant ownership. Their default ORM managers return no rows without explicit context and filter the current tenant when scoped.
+- Company, Membership, CompanyRole, Invitation, ConfigurationRevision, WorkReference, AuditEvent, Unit, Item and Partner have mandatory tenant ownership. Their default ORM managers return no rows without explicit context and filter the current tenant when scoped.
 - API paths are now /api/v1/tenants/{tenant_id}/companies/{company_id}/.... The previous company-only paths are removed. A selected path is not authorization: active tenant and company membership are checked separately.
 - Session bootstrap lists only the caller's active customer memberships and authorized companies. Customer/company switching clears scoped browser caches; keys include both identifiers.
 - Tenant membership alone never grants company access. Suspension or membership revocation blocks existing company grants. Customer accounts do not automatically acquire Django superuser privileges.
@@ -15,7 +15,7 @@ Tenant, TenantMembership and UserSecurity are control-plane tables. Platform sup
 
 ## PostgreSQL protection
 
-Migration 0003 adds forced row-level-security policies on the original five tenant-owned business tables; migration 0004 adds CompanyRole and Invitation, for seven protected tables. Policies require the transaction-local tessuvra.tenant_id to match each row. Missing/empty context is denied. Composite foreign keys also keep company links and actor/member references in the same tenant, including raw SQL writes.
+Migration 0003 adds forced row-level-security policies on the original five tenant-owned business tables; migration 0004 adds CompanyRole and Invitation, for seven protected tables. The masters app 0001 adds Unit, Item and Partner, for ten protected tables, including same-company unit references. Policies require the transaction-local tessuvra.tenant_id to match each row. Missing/empty context is denied. Composite foreign keys also keep company links and actor/member references in the same tenant, including raw SQL writes.
 
 Application code enters tenant_scope(actor, tenant_id), which verifies active membership and establishes a transaction scope. Nested scopes and rollback restore the previous context. Jobs/commands must explicitly enter the same scope; an ambient task or prior request cannot supply a default customer.
 

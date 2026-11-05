@@ -4,7 +4,7 @@ This increment adds company invitations, configurable action roles and authentic
 
 ## Roles and memberships
 
-Company administrators have all current company actions plus access management. A built-in member can read work references. A custom company role replaces that member default with its selected actions:
+Company administrators have all current company actions plus access management. Catalog and partner read/maintenance grants are described in MASTER_DATA.md. A built-in member can read work references. A custom company role replaces that member default with its selected actions:
 
 | Grant | Behavior |
 |---|---|
@@ -51,7 +51,7 @@ uv run python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_
 
 Keep keys separate from database backups and DJANGO_SECRET_KEY, and protect their own backups. Development alone can derive an explicit development key from the Django secret. Production has no derived-key fallback. MultiFernet decrypts with the supplied older keys and encrypts new secrets with the first. Removing an old key requires a separately rehearsed re-encryption migration; configuring a new first key alone does not rewrite stored credentials.
 
-Apply migration 0004 using the owner/migration connection, grant runtime access to its new tables, then run deployment checks with the restricted runtime connection. CompanyRole and Invitation have forced tenant policies and composite company/tenant/role/issuer foreign keys. The runtime-role check now requires all seven business tables. UserSecurity is identity control-plane data with explicit own-user service access, rather than business-table RLS.
+Apply migration 0004 using the owner/migration connection, grant runtime access to its new tables, then run deployment checks with the restricted runtime connection. CompanyRole and Invitation have forced tenant policies and composite company/tenant/role/issuer foreign keys. The runtime-role check requires these seven business tables plus the three shared-master tables from masters 0001, for ten total. UserSecurity is identity control-plane data with explicit own-user service access, rather than business-table RLS.
 
 For initial provisioning, first create an active platform superuser, Tenant and the operator's TenantMembership in Django admin (after MFA enrollment). Create the initial administrator identity using operator tooling, then run:
 

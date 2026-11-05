@@ -45,6 +45,8 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run python manage.py check
       - run: uv run python manage.py makemigrations --check --dry-run
+      - run: uv run python manage.py export_master_contract --check
+        working-directory: apps/api
       - run: uv run pytest -q
 
   web:
@@ -61,6 +63,8 @@ jobs:
           node-version: "24"
           package-manager-cache: false
       - run: npm ci
+      - run: npm run contract:check
+        working-directory: apps/web
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm run build

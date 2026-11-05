@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
+  Boxes,
+  Ruler,
+  Users,
   ChevronDown,
-  CircleHelp,
   LayoutDashboard,
   Layers3,
   LogOut,
@@ -168,18 +170,35 @@ export default function CompanyLayout() {
                 Team & access
               </NavLink>
             )}
+            {(data.permissions.read_catalog ||
+              data.permissions.read_partners) && (
+              <span className="nav-caption">MASTER DATA</span>
+            )}
+            {data.permissions.read_catalog && (
+              <>
+                <NavLink to={`${root}/items`} onClick={() => setOpen(false)}>
+                  <Boxes size={19} />
+                  Items
+                </NavLink>
+                <NavLink to={`${root}/units`} onClick={() => setOpen(false)}>
+                  <Ruler size={19} />
+                  Units
+                </NavLink>
+              </>
+            )}
+            {data.permissions.read_partners && (
+              <NavLink to={`${root}/partners`} onClick={() => setOpen(false)}>
+                <Users size={19} />
+                {data.configuration.payload.labels.customer}s &amp;{" "}
+                {data.configuration.payload.labels.supplier}s
+              </NavLink>
+            )}
             <NavLink to="/security">
               <ShieldCheck size={19} />
               Account security
             </NavLink>
           </nav>
           <div className="sidebar-bottom">
-            <div className="phase-note">
-              <CircleHelp size={18} />
-              <div>
-                Foundation release<small>Company setup & shared work</small>
-              </div>
-            </div>
             <button
               className="user-button"
               onClick={() => logout.mutate()}

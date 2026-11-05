@@ -25,6 +25,7 @@ foundation-api:
     - uv run ruff format --check .
     - uv run python manage.py check
     - uv run python manage.py makemigrations --check --dry-run
+    - uv run python manage.py export_master_contract --check
     - uv run pytest -q
 
 foundation-web:
@@ -33,6 +34,7 @@ foundation-web:
   script:
     - cd "$ERP_ROOT/apps/web"
     - npm ci
+    - npm run contract:check
     - npm run format:check
     - npm run typecheck
     - npm run build

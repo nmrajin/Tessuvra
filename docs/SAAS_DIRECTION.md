@@ -65,7 +65,7 @@ The studio portfolio can later advertise the product and link to sign-up or a se
 
 ## First change: make customer identity explicit
 
-Tenant, TenantMembership, mandatory company ownership and verified tenant/company context are now implemented in the foundation. PostgreSQL policies protect its five current business tables; company action grants remain coarse admin/member roles. See TENANCY.md for migration, runtime-role and deployment details before adding transaction modules.
+Tenant, TenantMembership, mandatory company ownership and verified tenant/company context are now implemented in the foundation. PostgreSQL policies now protect ten business tables, including shared masters; company action grants, invitations and account MFA are implemented. See TENANCY.md for migration, runtime-role and deployment details before adding transaction modules.
 
 The API must authorize the selected tenant and then the selected company, including active membership, tenant status and the requested action. URL, host or header values select context but never grant access.
 
@@ -146,3 +146,5 @@ Technical references:
 
 
 The access-management increment now implements company-scoped action roles, revocable invitation capabilities and account authenticator MFA for both delivery modes. See ACCESS.md for current behavior, independent MFA encryption keys and remaining recovery/email/production gates. Full ERP modules remain on the product roadmap.
+
+Shared Unit/Item/Partner masters now support both delivery modes, with version-checked shared services, scoped admin/frontend screens, forced policies/composite relationships and generated master API/client contracts. See MASTER_DATA.md. Requisitions, approvals, numbering, stock and financial transactions remain planned.

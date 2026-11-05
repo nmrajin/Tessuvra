@@ -1,8 +1,8 @@
 # Tessuvra ERP — foundation
 
-An independent Django/DRF backend and React Router/Vite staff workspace. The foundation has explicit customer accounts, company access, PostgreSQL row policies, company roles/invitations, authenticator MFA and Django-admin-driven configuration. Purchasing, stock and ledger transactions are not implemented yet.
+An independent Django/DRF backend and React Router/Vite staff workspace. The foundation has explicit customer accounts, company access, PostgreSQL row policies, company roles/invitations, authenticator MFA, shared item/unit/partner masters and Django-admin-driven configuration. Purchasing, stock and ledger transactions are not implemented yet.
 
-Omilique IT is building one complete ERP for both hosted SaaS and standalone/dedicated installation, using the same business code, APIs, schema and migrations. Customer tenancy and standalone account selection are implemented; commercial entitlements, production packaging and the remaining ERP modules are follow-up work. See [access management](docs/ACCESS.md), [tenancy and deployment modes](docs/TENANCY.md) and [product direction](docs/SAAS_DIRECTION.md). The studio portfolio repositories are separate from this product.
+Omilique IT is building one complete ERP for both hosted SaaS and standalone/dedicated installation, using the same business code, APIs, schema and migrations. Customer tenancy and standalone account selection are implemented; commercial entitlements, production packaging and the remaining ERP modules are follow-up work. See [shared master data](docs/MASTER_DATA.md), [access management](docs/ACCESS.md), [tenancy and deployment modes](docs/TENANCY.md) and [product direction](docs/SAAS_DIRECTION.md). The studio portfolio repositories are separate from this product.
 
 ## Quick local development
 
@@ -41,7 +41,7 @@ The frontend proxies API/admin/static requests to Django, keeping the browser on
 4. Switch to the second company and verify it is unchanged.
 5. Alternatively open Django admin → Configuration revisions, add a revision using the current published base version, and use the Publish action. The frontend consumes that publication too.
 
-Only work references are currently available as a module. Planned modules cannot be enabled until implemented. Company administrators cannot edit or delete published revisions or grant themselves global identity/platform permissions. Company roles can separately grant configuration drafting, publication, work and audit actions.
+Work references are the only implemented transaction-module entry point. Shared Units, Items and customer/supplier masters are core company data; they do not implement stock balances, purchasing documents or financial postings. Planned modules cannot be enabled until implemented. Company administrators cannot edit or delete published revisions or grant themselves global identity/platform permissions. Company roles can separately grant configuration drafting, publication, work and audit actions.
 
 ## Checks
 
@@ -49,13 +49,15 @@ Only work references are currently available as a module. Planned modules cannot
 cd apps/api
 uv run ruff check .
 uv run ruff format --check .
+uv run python manage.py export_master_contract --check
 uv run pytest -q
 ```
 
-The test settings explicitly permit SQLite only when DATABASE_URL is absent. PostgreSQL CI also runs four concurrency/replay checks and four restricted-role/RLS checks across seven test cases; SQLite skips those seven cases. The backend suite includes a real schema/data migration test.
+The test settings explicitly permit SQLite only when DATABASE_URL is absent. PostgreSQL CI also runs four concurrency/replay checks and four restricted-role/RLS checks across seven test cases; SQLite skips those seven cases plus two master-data policy/concurrency cases. The backend suite includes a real schema/data migration test.
 
 ```bash
 cd apps/web
+npm run contract:check
 npm run format:check
 npm run typecheck
 npm run build
@@ -98,6 +100,9 @@ Compose is development integration only and was not executed in the initial work
 | GET /api/v1/tenants/{tenant}/companies/{id}/members/; PUT members/{member}/ | Company administrators; protects the last active administrator |
 | GET/POST /api/v1/tenants/{tenant}/companies/{id}/invitations/; DELETE invitations/{invite}/ | Company administrators; one-time capability returned only at creation |
 | POST /api/v1/auth/invitations/accept/ | Valid invitation capability, invited email and matching existing sign-in or new-account password |
+
+| GET/POST /api/v1/tenants/{tenant}/companies/{id}/units/, items/, partners/ | Separate catalog/partner read and maintain grants |
+| GET/PUT /api/v1/tenants/{tenant}/companies/{id}/units/{record}/, items/{record}/, partners/{record}/ | Scoped reads and version-checked updates; no deletion |
 
 ## Repository workflow
 

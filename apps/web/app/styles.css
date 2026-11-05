@@ -1165,3 +1165,90 @@ td {
     width: 100%;
   }
 }
+
+.sidebar nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+.sidebar-bottom,
+.sidebar > .company-picker {
+  flex-shrink: 0;
+}
+.master-heading-actions,
+.master-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.master-heading-actions {
+  justify-content: flex-end;
+}
+.master-filters {
+  margin-bottom: 24px;
+  align-items: flex-end;
+}
+.master-filters .search-field {
+  flex: 1;
+  min-width: 180px;
+}
+.master-filters label {
+  margin: 0;
+  min-width: 150px;
+}
+.master-editor {
+  margin-bottom: 24px;
+}
+.master-editor input:disabled {
+  background: #f3f5f2;
+  color: #66756f;
+}
+textarea {
+  font: inherit;
+  display: block;
+  width: 100%;
+  padding: 12px;
+  margin-top: 9px;
+  border: 1px solid #dce2dd;
+  border-radius: 7px;
+  resize: vertical;
+}
+.master-cell-note {
+  display: block;
+  color: #727d78;
+  margin-top: 5px;
+}
+.master-footnote {
+  margin: 20px 0;
+}
+.unit-lookup {
+  padding: 16px;
+  background: #f6f8f5;
+  border-radius: 10px;
+  margin-bottom: 24px;
+}
+.unit-lookup .form-actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 600px) {
+  .master-filters > label,
+  .master-filters .search-field {
+    width: 100%;
+  }
+  .master-heading-actions {
+    justify-content: flex-start;
+  }
+}
+
+.sidebar > .wordmark {
+  margin-bottom: 24px;
+}
+.sidebar nav {
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+.sidebar nav > a {
+  padding: 10px 12px;
+}

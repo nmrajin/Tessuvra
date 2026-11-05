@@ -10,5 +10,8 @@ export default [
     route("work-references", "routes/work-references.tsx"),
     route("settings", "routes/settings.tsx"),
     route("access", "routes/access.tsx"),
+    route("items", "routes/items.tsx"),
+    route("units", "routes/units.tsx"),
+    route("partners", "routes/partners.tsx"),
   ]),
 ] satisfies RouteConfig;
