@@ -215,6 +215,7 @@ def test_postgres_rls_denies_unscoped_reads_even_with_unfiltered_manager(
 ):
     actor, _, _, a, b, _ = world
     other, tenant, company = another
+    create_work_reference(actor, a.pk, code="VISIBLE-A", title="Customer A test record")
     owned_models = [Company, Membership, ConfigurationRevision, WorkReference, AuditEvent]
     with runtime_role():
         for model in owned_models:
