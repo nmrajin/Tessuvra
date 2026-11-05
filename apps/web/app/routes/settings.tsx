@@ -208,14 +208,23 @@ function ConfigurationForm() {
           {draft.error && <ErrorNotice error={draft.error} />}
           {publish.error && <ErrorNotice error={publish.error} />}
           <div className="form-actions">
-            <button className="secondary" disabled={draft.isPending}>
+            <button
+              className="secondary"
+              disabled={
+                draft.isPending || !company.permissions.draft_configuration
+              }
+            >
               <Save size={16} />
               {draft.isPending ? "Saving…" : "Save draft"}
             </button>
             <button
               type="button"
               className="primary"
-              disabled={!saved || publish.isPending}
+              disabled={
+                !saved ||
+                publish.isPending ||
+                !company.permissions.publish_configuration
+              }
               onClick={() => saved && publish.mutate(saved)}
             >
               <Send size={16} />

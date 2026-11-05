@@ -1,0 +1,70 @@
+# Company access and account MFA
+
+This increment adds company invitations, configurable action roles and authenticator MFA to the shared SaaS/standalone foundation. It does not implement hosted customer signup, subscription billing or the remaining ERP transactions.
+
+## Roles and memberships
+
+Company administrators have all current company actions plus access management. A built-in member can read work references. A custom company role replaces that member default with its selected actions:
+
+| Grant | Behavior |
+|---|---|
+| configuration.read | Read configuration revision history |
+| configuration.draft | Save configuration drafts |
+| configuration.publish | Publish a valid draft, retaining stale-base checks |
+| work.read | Read historical work references, including when new creation is disabled |
+| work.create | Register work when the module is enabled |
+| audit.read | Read company activity |
+
+Select configuration.read alongside configuration drafting/publication when the role needs the settings UI. Select work.read alongside work.create for the work-entry UI. An empty role grants no actions. Access management cannot be delegated through custom roles. Global identity/platform permissions remain separate.
+
+Team & access lets company administrators create/update roles, create/revoke invitations, change a member's role and revoke company access. Lists paginate. Refresh access fetches changes made in another session. Services recheck current grants for every action; browser visibility is not authorization. Removing or demoting the last active company administrator is rejected through the supported access service, including Django admin. Platform-level suspension remains an operator responsibility.
+
+Django admin exposes scoped checkbox role forms and existing-member updates through the same services. It never exposes the UserSecurity model or invitation token hashes. Configuration/publication/work/audit administration uses the same action grants. Users need a separately assigned staff flag to enter Django admin; invitations never grant staff or superuser privileges.
+
+## Invitations
+
+Create a link in Team & access and share it privately with the specified teammate. Link creation **does not send email**. The raw 256-bit token is returned once; only its SHA-256 digest is stored. The token is in a URL fragment, not a path/query, so it is absent from HTTP access logs. Do not add analytics or third-party scripts to invitation/security pages.
+
+Links expire after three days, can be revoked, and can be accepted once. Acceptance verifies the token, invited email, active tenant/company and current issuer access. A revoked issuer cannot grant access through an older link. PostgreSQL company-row locks serialize acceptance, revocation and grant changes; replay/concurrency tests verify single consumption.
+
+New users choose a validated password, then sign in. Existing users must sign in as the invited identity, including MFA when enrolled; an invitation cannot reset their password, replace an existing company grant or restore a revoked customer/company membership. Acceptance adds only an explicit company membership and, if absent, a member-level customer membership. It never grants customer-administrator status.
+
+The acceptance service is the only capability-authorized tenant scope: it establishes the supplied ownership context internally, validates the capability before any grant, and restores context on exit. Normal API/admin/jobs still require tenant_scope(actor, tenant_id). Standalone acceptance rejects invitations belonging to any other account.
+
+## Authenticator MFA
+
+Account security is available independently of company selection. Enter the current password, add a time-based account to an authenticator using the setup key, then confirm a six-digit code. Setup expires in ten minutes. Enrollment returns ten random recovery codes once; store them privately before leaving the page. Each recovery code works once.
+
+PyOTP implements TOTP; secrets are encrypted using cryptography's MultiFernet. Recovery codes use Django password hashing. PostgreSQL locks the identity's security row while consuming a code. The last accepted time counter rejects replay, with a one-step clock tolerance. Five failed attempts lock factor verification for five minutes across sessions/workers. Starting a fresh login/setup does not clear account-wide failures.
+
+Password authentication for an enrolled identity creates a five-minute pending challenge, not an authenticated ERP/admin session. Factor completion rechecks active identity and the password-derived session hash, rotates the session and records the security version. Enrollment/disable increment that version: older sessions lose access on their next request. Native /admin/login/ routes to the same MFA-aware sign-in screen. Disabling needs the current password and an unused factor/recovery code.
+
+ERP_REQUIRE_ADMIN_MFA defaults to **1 outside DEBUG**, **0 in development**. With this policy enabled, company administrators must enroll before company API access, and staff must enroll before Django admin. Disabling a factor does not bypass that enrollment requirement. Production operators must retain this policy during deployment. Normal standalone ERP operations use the same authentication and require no hosted billing call.
+
+## Encryption and deployment
+
+Production startup requires ERP_MFA_ENCRYPTION_KEYS: a comma-separated list of independent Fernet keys, newest first. Generate and store keys through the deployment's secret manager; a local generation command is:
+
+```bash
+uv run python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
+```
+
+Keep keys separate from database backups and DJANGO_SECRET_KEY, and protect their own backups. Development alone can derive an explicit development key from the Django secret. Production has no derived-key fallback. MultiFernet decrypts with the supplied older keys and encrypts new secrets with the first. Removing an old key requires a separately rehearsed re-encryption migration; configuring a new first key alone does not rewrite stored credentials.
+
+Apply migration 0004 using the owner/migration connection, grant runtime access to its new tables, then run deployment checks with the restricted runtime connection. CompanyRole and Invitation have forced tenant policies and composite company/tenant/role/issuer foreign keys. The runtime-role check now requires all seven business tables. UserSecurity is identity control-plane data with explicit own-user service access, rather than business-table RLS.
+
+For initial provisioning, first create an active platform superuser, Tenant and the operator's TenantMembership in Django admin (after MFA enrollment). Create the initial administrator identity using operator tooling, then run:
+
+```bash
+uv run python manage.py provision_company \
+  --tenant CUSTOMER_UUID --operator-email operator@example.com \
+  --admin-email administrator@example.com --name 'Example company' --slug example
+```
+
+This command requires an active superuser with customer access, creates a new company and first administrator atomically, and refuses to revive a disabled customer membership. Publish initial configuration as the assigned company administrator. Use scoped invitations for subsequent members. CLI provisioning is privileged operator work, not a password/MFA recovery bypass exposed to customers.
+
+## Remaining release work
+
+Hosted email delivery, customer-account signup, password reset, recovery-code regeneration, operator recovery/identity verification, passkeys, authentication-event auditing, distributed password/IP throttling and mandatory maker/checker publication are follow-ups. Existing API throttle caches remain process-local; account-wide MFA failure/replay controls are database-backed. Clock synchronization, TLS/proxy validation, secret rotation/recovery and support procedures still need production acceptance. This milestone does not establish a production-ready authentication service or complete ERP release.
+
+Implementation references: [PyOTP](https://pyauth.github.io/pyotp/), [cryptography Fernet](https://cryptography.io/en/latest/fernet/), [Django authentication](https://docs.djangoproject.com/en/5.2/topics/auth/default/).

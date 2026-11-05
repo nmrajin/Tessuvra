@@ -1,3 +1,4 @@
+import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Layers3, ShieldCheck } from "lucide-react";
 import { Navigate, useNavigate } from "react-router";
@@ -15,18 +16,44 @@ type LoginValues = z.infer<typeof schema>;
 
 export default function Login() {
   const session = useSession(); // Establishes the CSRF cookie before login.
+  const [mfa, setMfa] = useState(false);
+  const [code, setCode] = useState("");
   const client = useQueryClient();
   const navigate = useNavigate();
   const form = useForm<LoginValues>({ resolver: zodResolver(schema) });
   const login = useMutation({
     mutationFn: (values: LoginValues) =>
-      request("auth/login/", { method: "POST", body: JSON.stringify(values) }),
-    onSuccess: async () => {
+      request<{ authenticated: boolean; mfa_required: boolean }>(
+        "auth/login/",
+        { method: "POST", body: JSON.stringify(values) },
+      ),
+    onSuccess: async (result) => {
+      if (result.mfa_required) {
+        setMfa(true);
+        form.reset();
+        return;
+      }
       client.clear();
       await client.invalidateQueries();
       navigate("/", { replace: true });
     },
   });
+  const verify = useMutation({
+    mutationFn: () =>
+      request("auth/mfa/verify/", {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      }),
+    onSuccess: () => {
+      setCode("");
+      client.clear();
+      navigate("/", { replace: true });
+    },
+  });
+  function verifySubmit(event: FormEvent) {
+    event.preventDefault();
+    verify.mutate();
+  }
   if (session.data?.authenticated) return <Navigate to="/" replace />;
   return (
     <main className="login-layout">
@@ -54,48 +81,84 @@ export default function Login() {
         </div>
       </section>
       <section className="login-form-wrap">
-        <form
-          onSubmit={form.handleSubmit((values) => login.mutate(values))}
-          className="login-form"
-        >
-          <span className="eyebrow">WELCOME BACK</span>
-          <h2>Sign in to your workspace</h2>
-          <p className="muted">
-            Use the account assigned by your company administrator.
-          </p>
-          <label>
-            Email
-            <input
-              type="email"
-              autoComplete="username"
-              {...form.register("email")}
-              required
-            />
-          </label>
-          <label>
-            Password
-            <input
-              type="password"
-              autoComplete="current-password"
-              {...form.register("password")}
-              required
-            />
-          </label>
-          {(login.error || session.error) && (
-            <ErrorNotice error={login.error || session.error} />
-          )}
-          <button
-            className="primary wide"
-            disabled={login.isPending || !session.data}
+        {mfa ? (
+          <form className="login-form" onSubmit={verifySubmit}>
+            <span className="eyebrow">ACCOUNT VERIFICATION</span>
+            <h2>Enter your verification code</h2>
+            <p className="muted">
+              Use your authenticator app or a saved recovery code.
+            </p>
+            <label>
+              Verification code
+              <input
+                autoComplete="one-time-code"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                maxLength={64}
+                required
+                autoFocus
+              />
+            </label>
+            {verify.error && <ErrorNotice error={verify.error} />}
+            <button className="primary" disabled={verify.isPending}>
+              Verify and sign in
+            </button>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setMfa(false);
+                setCode("");
+                verify.reset();
+              }}
+            >
+              Start sign-in again
+            </button>
+          </form>
+        ) : (
+          <form
+            onSubmit={form.handleSubmit((values) => login.mutate(values))}
+            className="login-form"
           >
-            {login.isPending ? "Signing in…" : "Continue"}
-            <ArrowRight size={18} />
-          </button>
-          <p className="login-note">
-            Foundation preview · Financial and purchasing workflows are under
-            development.
-          </p>
-        </form>
+            <span className="eyebrow">WELCOME BACK</span>
+            <h2>Sign in to your workspace</h2>
+            <p className="muted">
+              Use the account assigned by your company administrator.
+            </p>
+            <label>
+              Email
+              <input
+                type="email"
+                autoComplete="username"
+                {...form.register("email")}
+                required
+              />
+            </label>
+            <label>
+              Password
+              <input
+                type="password"
+                autoComplete="current-password"
+                {...form.register("password")}
+                required
+              />
+            </label>
+            {(login.error || session.error) && (
+              <ErrorNotice error={login.error || session.error} />
+            )}
+            <button
+              className="primary wide"
+              disabled={login.isPending || !session.data}
+            >
+              {login.isPending ? "Signing in…" : "Continue"}
+              <ArrowRight size={18} />
+            </button>
+            <p className="login-note">
+              Foundation preview · Financial and purchasing workflows are under
+              development.
+            </p>
+          </form>
+        )}
       </section>
     </main>
   );

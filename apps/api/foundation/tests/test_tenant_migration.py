@@ -46,4 +46,5 @@ def test_existing_companies_backfill_separate_customers_and_preserve_former_acto
         ).is_active
         assert Revision.objects.get(company_id=a.pk).tenant_id == migrated_a.tenant_id
     finally:
-        MigrationExecutor(connection).migrate(latest)
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())

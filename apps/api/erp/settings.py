@@ -8,6 +8,11 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEBUG = os.getenv("DJANGO_DEBUG", "0") == "1"
 ERP_ENFORCE_RUNTIME_ROLE = not DEBUG
+ERP_REQUIRE_ADMIN_MFA = os.getenv("ERP_REQUIRE_ADMIN_MFA", "0" if DEBUG else "1") == "1"
+ERP_MFA_ENCRYPTION_KEYS = list(filter(None, os.getenv("ERP_MFA_ENCRYPTION_KEYS", "").split(",")))
+ERP_MFA_ALLOW_DEVELOPMENT_KEY = DEBUG
+if not DEBUG and not ERP_MFA_ENCRYPTION_KEYS:
+    raise ImproperlyConfigured("Set ERP_MFA_ENCRYPTION_KEYS outside development.")
 ERP_DEPLOYMENT_MODE = os.getenv("ERP_DEPLOYMENT_MODE", "saas" if DEBUG else "")
 if ERP_DEPLOYMENT_MODE not in {"saas", "standalone"}:
     raise ImproperlyConfigured("Set ERP_DEPLOYMENT_MODE to saas or standalone.")
@@ -41,6 +46,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "foundation.middleware.SecuritySessionMiddleware",
     "foundation.middleware.TenantContextMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -117,5 +123,5 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 25,
     "EXCEPTION_HANDLER": "foundation.api.exception_handler",
-    "DEFAULT_THROTTLE_RATES": {"login": "20/min"},
+    "DEFAULT_THROTTLE_RATES": {"login": "20/min", "security": "20/min", "invitation": "20/min"},
 }

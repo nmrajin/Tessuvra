@@ -111,6 +111,13 @@ class TenantOwned(models.Model):
         if hasattr(self, "company_id") and self.company_id:
             if not Company.objects.filter(pk=self.company_id).exists():
                 raise ValidationError("Company not found in the active customer account.")
+        if getattr(self, "custom_role_id", None):
+            if not CompanyRole.objects.filter(
+                pk=self.custom_role_id, company_id=self.company_id
+            ).exists():
+                raise ValidationError("Role does not belong to this company.")
+            if self.role == "admin":
+                raise ValidationError("Administrators use the built-in full-access role.")
         if not self._state.adding and not type(self).objects.filter(pk=self.pk).exists():
             raise ValidationError("Record not found in the active customer account.")
 
@@ -151,9 +158,59 @@ class Membership(TenantOwned):
     company = models.ForeignKey(Company, on_delete=models.CASCADE)
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.MEMBER)
     is_active = models.BooleanField(default=True)
+    custom_role = models.ForeignKey("CompanyRole", null=True, blank=True, on_delete=models.PROTECT)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "company"], name="one_membership")]
+
+
+class CompanyRole(TenantOwned):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.CASCADE)
+    name = models.CharField(max_length=80)
+    permissions = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["company", "name"], name="company_role_name"),
+            models.UniqueConstraint(fields=["id", "company", "tenant"], name="role_scope_identity"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class Invitation(TenantOwned):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.PROTECT)
+    email = models.EmailField()
+    role = models.CharField(max_length=10, choices=Membership.Role.choices, default="member")
+    custom_role = models.ForeignKey(CompanyRole, null=True, blank=True, on_delete=models.PROTECT)
+    token_hash = models.CharField(max_length=64, unique=True, editable=False)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class UserSecurity(models.Model):
+    """Identity control plane; never exposed through model admin or generic serializers."""
+
+    user = models.OneToOneField(User, primary_key=True, on_delete=models.CASCADE)
+    secret = models.TextField(blank=True)
+    pending_secret = models.TextField(blank=True)
+    pending_expires_at = models.DateTimeField(null=True)
+    confirmed_at = models.DateTimeField(null=True)
+    last_counter = models.BigIntegerField(default=-1)
+    recovery_hashes = models.JSONField(default=list)
+    failures = models.PositiveIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True)
+    version = models.PositiveIntegerField(default=0)
 
 
 class ConfigurationRevision(TenantOwned):

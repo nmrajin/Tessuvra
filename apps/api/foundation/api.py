@@ -1,3 +1,4 @@
+import time
 from collections.abc import Mapping
 
 from django.conf import settings
@@ -14,8 +15,10 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework.views import exception_handler as drf_exception_handler
 
+from .access import permissions_for, require_permission
 from .configuration import MODULES, default_configuration
 from .models import AuditEvent, ConfigurationRevision, Membership, TenantMembership, WorkReference
+from .security import mark_session, security_for
 from .services import (
     create_draft,
     create_work_reference,
@@ -160,8 +163,19 @@ class LoginView(APIView):
         )
         if user is None:
             raise PermissionDenied("Email or password is incorrect.")
+        security = security_for(user)
+        request.session.flush()
+        if security.confirmed_at:
+            request.session["pending_login"] = {
+                "user": str(user.pk),
+                "hash": user.get_session_auth_hash(),
+                "issued": time.time(),
+            }
+            request.session.set_expiry(300)
+            return Response({"authenticated": False, "mfa_required": True})
         login(request, user)
-        return Response({"authenticated": True})
+        mark_session(request, security)
+        return Response({"authenticated": True, "mfa_required": False})
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -181,11 +195,21 @@ class TenantAPIView(APIView):
         if not getattr(request, "tenant", None) or current_tenant_id() != request.tenant.pk:
             raise NotFound("An authorized customer context is required.")
         authorized_tenant(request.user, current_tenant_id())
+        company_id = kwargs.get("company_id")
+        if company_id and settings.ERP_REQUIRE_ADMIN_MFA:
+            member = membership_for(request.user, company_id)
+            if member.role == "admin" and not security_for(request.user).confirmed_at:
+                error = PermissionDenied(
+                    "Set up MFA in Account security before administering a company."
+                )
+                error.default_code = "mfa_enrollment_required"
+                raise error
 
 
 class BootstrapView(TenantAPIView):
     def get(self, request, company_id):
         member = membership_for(request.user, company_id)
+        grants = permissions_for(member)
         revision = current_revision(member.company)
         payload = revision.payload if revision else default_configuration()
         if revision is None:
@@ -201,8 +225,13 @@ class BootstrapView(TenantAPIView):
                 },
                 "role": member.role,
                 "permissions": {
-                    "configure_company": member.role == Membership.Role.ADMIN,
-                    "create_work_reference": member.role == Membership.Role.ADMIN,
+                    "configure_company": "configuration.read" in grants,
+                    "draft_configuration": "configuration.draft" in grants,
+                    "publish_configuration": "configuration.publish" in grants,
+                    "read_work_reference": "work.read" in grants,
+                    "create_work_reference": "work.create" in grants,
+                    "read_activity": "audit.read" in grants,
+                    "manage_access": "access.manage" in grants,
                 },
                 "configuration": {
                     "version": revision.version if revision else 0,
@@ -215,12 +244,12 @@ class BootstrapView(TenantAPIView):
 
 class ConfigurationView(TenantAPIView):
     def get(self, request, company_id):
-        member = membership_for(request.user, company_id, admin=True)
+        member = require_permission(request.user, company_id, "configuration.read")
         revisions = ConfigurationRevision.objects.filter(company=member.company)[:25]
         return Response({"revisions": [revision_data(revision) for revision in revisions]})
 
     def post(self, request, company_id):
-        membership_for(request.user, company_id, admin=True)
+        require_permission(request.user, company_id, "configuration.draft")
         values = DraftInput(data=request.data)
         values.is_valid(raise_exception=True)
         revision = create_draft(request.user, company_id, **values.validated_data)
@@ -229,14 +258,14 @@ class ConfigurationView(TenantAPIView):
 
 class PublishView(TenantAPIView):
     def post(self, request, company_id, revision_id):
-        membership_for(request.user, company_id, admin=True)
+        require_permission(request.user, company_id, "configuration.publish")
         revision = publish_revision(request.user, company_id, revision_id)
         return Response(revision_data(revision))
 
 
 class WorkReferenceView(TenantAPIView):
     def get(self, request, company_id):
-        member = membership_for(request.user, company_id)
+        member = require_permission(request.user, company_id, "work.read")
         rows = WorkReference.objects.filter(company=member.company)
         search = request.query_params.get("search", "").strip()[:100]
         if search:
@@ -248,7 +277,7 @@ class WorkReferenceView(TenantAPIView):
         return paginator.get_paginated_response(WorkSerializer(page, many=True).data)
 
     def post(self, request, company_id):
-        membership_for(request.user, company_id, admin=True)
+        require_permission(request.user, company_id, "work.create")
         values = WorkSerializer(data=request.data)
         values.is_valid(raise_exception=True)
         work = create_work_reference(request.user, company_id, **values.validated_data)
@@ -257,7 +286,7 @@ class WorkReferenceView(TenantAPIView):
 
 class ActivityView(TenantAPIView):
     def get(self, request, company_id):
-        membership_for(request.user, company_id, admin=True)
+        require_permission(request.user, company_id, "audit.read")
         rows = AuditEvent.objects.filter(company_id=company_id).select_related("actor")
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(rows, request)

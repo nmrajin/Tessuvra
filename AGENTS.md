@@ -11,7 +11,7 @@ This repository is an independent React Router/Vite + Django/DRF product. The le
 - Company scope is mandatory. Do not introduce fallback company IDs, client-trusted role flags, local production seed stores, or customer-specific branches.
 - Tenant scope is mandatory too. Use tenant_scope(actor, id) for commands/jobs. Default model managers fail closed; all_objects is reserved for migrations/operator inspection and is still subject to PostgreSQL RLS. New owned models need row policies, matching tenant relationships and restricted-role tests. Never run production tenant traffic as a database owner or BYPASSRLS/privileged role.
 - Published configuration revisions are immutable through supported interfaces. Drafts have a base revision and publishing must reject stale drafts.
-- Roles are intentionally limited to company admin/member in this milestone. Fine-grained permissions, MFA and approval review are follow-up work.
+- Company roles grant explicit action permissions; access management remains built-in-administrator-only. API/admin writes share access services. Never reintroduce password-only native admin login, expose MFA/invitation secrets, revive revoked memberships through invitations, or bypass MFA session version checks. Mandatory configuration reviewer separation remains follow-up work.
 - Work-reference reads retain historical access when a module is disabled; creation is blocked server-side.
 - Frontend route boundaries use React Router; TanStack Query owns remote-data caching. Clear sensitive cache on logout/company switching.
 - Business modules that are not implemented must remain unavailable, not fake working pages.

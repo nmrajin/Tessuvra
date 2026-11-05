@@ -4,6 +4,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied
 
+from .access import require_permission
 from .configuration import validate_configuration
 from .models import AuditEvent, Company, ConfigurationRevision, Membership, WorkReference
 from .tenancy import authorized_tenant, current_tenant_id
@@ -58,9 +59,9 @@ def audit(company, actor, action, obj, **metadata):
 @transaction.atomic
 def create_draft(actor, company_id, payload, base_version):
     # Lock the parent even when it has no revisions yet. Prevent duplicate version allocation.
-    membership_for(actor, company_id, admin=True)
+    require_permission(actor, company_id, "configuration.draft")
     company = get_object_or_404(Company.objects.select_for_update(), pk=company_id, is_active=True)
-    membership_for(actor, company.pk, admin=True)
+    require_permission(actor, company.pk, "configuration.draft")
     validate_configuration(payload)
     published = current_revision(company)
     if base_version != (published.version if published else 0):
@@ -79,9 +80,9 @@ def create_draft(actor, company_id, payload, base_version):
 
 @transaction.atomic
 def publish_revision(actor, company_id, revision_id):
-    membership_for(actor, company_id, admin=True)
+    require_permission(actor, company_id, "configuration.publish")
     company = get_object_or_404(Company.objects.select_for_update(), pk=company_id, is_active=True)
-    membership_for(actor, company.pk, admin=True)
+    require_permission(actor, company.pk, "configuration.publish")
     revision = ConfigurationRevision.objects.filter(company=company, pk=revision_id).first()
     if revision is None:
         raise NotFound("Revision not found.")
@@ -101,10 +102,10 @@ def publish_revision(actor, company_id, revision_id):
 
 @transaction.atomic
 def create_work_reference(actor, company_id, **values):
-    membership = membership_for(actor, company_id, admin=True)
+    membership = require_permission(actor, company_id, "work.create")
     # Serialize writes with configuration publication, including module disablement.
     get_object_or_404(Company.objects.select_for_update(), pk=company_id, is_active=True)
-    membership = membership_for(actor, company_id, admin=True)
+    membership = require_permission(actor, company_id, "work.create")
     config = current_revision(membership.company)
     if config is None or "projects" not in config.payload["modules"]:
         raise PermissionDenied("Work references are not enabled for this company.")

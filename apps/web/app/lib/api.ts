@@ -24,7 +24,15 @@ export interface Bootstrap {
   tenant: { id: string; name: string };
   company: { id: string; name: string; currency: string; timezone: string };
   role: "admin" | "member";
-  permissions: { configure_company: boolean; create_work_reference: boolean };
+  permissions: {
+    configure_company: boolean;
+    draft_configuration: boolean;
+    publish_configuration: boolean;
+    read_work_reference: boolean;
+    create_work_reference: boolean;
+    read_activity: boolean;
+    manage_access: boolean;
+  };
   configuration: { version: number; payload: Configuration };
   module_registry: Record<string, { label: string; available: boolean }>;
 }

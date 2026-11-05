@@ -1,5 +1,4 @@
 import uuid
-from contextlib import contextmanager
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured, ValidationError
@@ -22,7 +21,6 @@ from foundation.services import create_draft, create_work_reference, publish_rev
 from foundation.tenancy import (
     _database_scope,
     current_tenant_id,
-    runtime_role_is_safe,
     tenant_scope,
 )
 
@@ -177,36 +175,6 @@ def test_production_rejects_unprotected_or_privileged_database_role(world):
     with override_settings(ERP_ENFORCE_RUNTIME_ROLE=True), pytest.raises(ImproperlyConfigured):
         with tenant_scope(actor, a.tenant_id):
             pytest.fail("Privileged/development role must not serve production tenant data")
-
-
-@pytest.fixture
-def runtime_role():
-    if connection.vendor != "postgresql":
-        pytest.skip("PostgreSQL runtime-role/RLS verification runs in CI.")
-    role = "erp_test_" + uuid.uuid4().hex[:16]
-    quoted = connection.ops.quote_name(role)
-    with connection.cursor() as cursor:
-        cursor.execute(f"CREATE ROLE {quoted} NOSUPERUSER NOBYPASSRLS NOINHERIT")
-        cursor.execute(f"GRANT USAGE ON SCHEMA public TO {quoted}")
-        cursor.execute(
-            f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {quoted}"
-        )
-        cursor.execute(f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {quoted}")
-
-    @contextmanager
-    def use_role():
-        with transaction.atomic(), override_settings(ERP_ENFORCE_RUNTIME_ROLE=True):
-            with connection.cursor() as cursor:
-                cursor.execute(f"SET LOCAL ROLE {quoted}")
-            assert runtime_role_is_safe()
-            yield
-
-    try:
-        yield use_role
-    finally:
-        with connection.cursor() as cursor:
-            cursor.execute(f"DROP OWNED BY {quoted}")
-            cursor.execute(f"DROP ROLE {quoted}")
 
 
 @pytest.mark.django_db(transaction=True)

@@ -1,8 +1,8 @@
 # Tessuvra ERP — foundation
 
-An independent Django/DRF backend and React Router/Vite staff workspace. The foundation has explicit customer accounts, company access, PostgreSQL row policies and Django-admin-driven configuration. Purchasing, stock and ledger transactions are not implemented yet.
+An independent Django/DRF backend and React Router/Vite staff workspace. The foundation has explicit customer accounts, company access, PostgreSQL row policies, company roles/invitations, authenticator MFA and Django-admin-driven configuration. Purchasing, stock and ledger transactions are not implemented yet.
 
-Omilique IT is building one complete ERP for both hosted SaaS and standalone/dedicated installation, using the same business code, APIs, schema and migrations. Customer tenancy and standalone account selection are implemented; commercial entitlements, production packaging and the remaining ERP modules are follow-up work. See [tenancy and deployment modes](docs/TENANCY.md) and [product direction](docs/SAAS_DIRECTION.md). The studio portfolio repositories are separate from this product.
+Omilique IT is building one complete ERP for both hosted SaaS and standalone/dedicated installation, using the same business code, APIs, schema and migrations. Customer tenancy and standalone account selection are implemented; commercial entitlements, production packaging and the remaining ERP modules are follow-up work. See [access management](docs/ACCESS.md), [tenancy and deployment modes](docs/TENANCY.md) and [product direction](docs/SAAS_DIRECTION.md). The studio portfolio repositories are separate from this product.
 
 ## Quick local development
 
@@ -41,7 +41,7 @@ The frontend proxies API/admin/static requests to Django, keeping the browser on
 4. Switch to the second company and verify it is unchanged.
 5. Alternatively open Django admin → Configuration revisions, add a revision using the current published base version, and use the Publish action. The frontend consumes that publication too.
 
-Only work references are currently available as a module. Planned modules cannot be enabled until implemented. Company administrators cannot edit or delete published revisions or grant themselves global user/membership access.
+Only work references are currently available as a module. Planned modules cannot be enabled until implemented. Company administrators cannot edit or delete published revisions or grant themselves global identity/platform permissions. Company roles can separately grant configuration drafting, publication, work and audit actions.
 
 ## Checks
 
@@ -52,7 +52,7 @@ uv run ruff format --check .
 uv run pytest -q
 ```
 
-The test settings explicitly permit SQLite only when DATABASE_URL is absent. PostgreSQL CI also runs two concurrency tests and three restricted-role/RLS tests; SQLite skips those five checks. The backend suite includes a real schema/data migration test.
+The test settings explicitly permit SQLite only when DATABASE_URL is absent. PostgreSQL CI also runs four concurrency/replay checks and four restricted-role/RLS checks across seven test cases; SQLite skips those seven cases. The backend suite includes a real schema/data migration test.
 
 ```bash
 cd apps/web
@@ -76,9 +76,9 @@ docker compose run --rm api uv run --no-dev python manage.py seed_demo
 docker compose up
 ```
 
-Open http://127.0.0.1:8080. For local operator provisioning, create a platform superuser, add Tenant/TenantMembership records, select the account in Django admin, then add Company/Membership records and publish configuration. Operating company configuration requires explicit customer and company memberships. For standalone, set ERP_DEPLOYMENT_MODE=standalone and ERP_STANDALONE_TENANT_ID to that explicit customer UUID. Both modes retain the same permissions.
+Open http://127.0.0.1:8080. For operator provisioning, create a platform superuser, add Tenant/TenantMembership records, then run the `provision_company` command documented in docs/ACCESS.md to create a company and its first administrator. Other teammates join through explicit invitations. Publish the initial configuration. Operating company configuration requires explicit customer and company memberships. For standalone, set ERP_DEPLOYMENT_MODE=standalone and ERP_STANDALONE_TENANT_ID to that explicit customer UUID. Both modes retain the same permissions.
 
-Compose is development integration only and was not executed in the initial workspace (no Docker daemon). Production needs TLS/reverse-proxy validation, secrets management, security review, MFA, distributed throttling, observability and proven backup/restore before deployment.
+Compose is development integration only and was not executed in the initial workspace (no Docker daemon). Production needs TLS/reverse-proxy validation, secrets management, security review, MFA-key provisioning/recovery, distributed throttling, observability and proven backup/restore before deployment.
 
 ## API surface
 
@@ -87,10 +87,17 @@ Compose is development integration only and was not executed in the initial work
 | GET /api/v1/session/ | Session status, authorized customer/company lists, deployment mode + CSRF cookie |
 | POST /api/v1/auth/login/, logout/ | CSRF-protected session operations |
 | GET /api/v1/tenants/{tenant}/companies/{id}/bootstrap/ | Active customer and company members |
-| GET/POST /api/v1/tenants/{tenant}/companies/{id}/configuration/ | Company administrators within the active customer |
-| POST /api/v1/tenants/{tenant}/companies/{id}/configuration/{revision}/publish/ | Company administrators; base-version conflict checks |
-| GET/POST /api/v1/tenants/{tenant}/companies/{id}/work-references/ | Members read; administrators create when enabled |
-| GET /api/v1/tenants/{tenant}/companies/{id}/activity/ | Company administrators |
+| GET/POST /api/v1/tenants/{tenant}/companies/{id}/configuration/ | Configuration read/draft grants |
+| POST /api/v1/tenants/{tenant}/companies/{id}/configuration/{revision}/publish/ | Configuration publish grant; base-version conflict checks |
+| GET/POST /api/v1/tenants/{tenant}/companies/{id}/work-references/ | Separate work read/create grants; module enablement checked on creation |
+| GET /api/v1/tenants/{tenant}/companies/{id}/activity/ | Audit read grant |
+
+| GET/POST /api/v1/auth/security/; POST confirm/, disable/ | Own authenticator MFA lifecycle; password/code checks |
+| POST /api/v1/auth/mfa/verify/ | Completes a five-minute password-verified login challenge |
+| GET/POST /api/v1/tenants/{tenant}/companies/{id}/roles/; PUT roles/{role}/ | Company administrators |
+| GET /api/v1/tenants/{tenant}/companies/{id}/members/; PUT members/{member}/ | Company administrators; protects the last active administrator |
+| GET/POST /api/v1/tenants/{tenant}/companies/{id}/invitations/; DELETE invitations/{invite}/ | Company administrators; one-time capability returned only at creation |
+| POST /api/v1/auth/invitations/accept/ | Valid invitation capability, invited email and matching existing sign-in or new-account password |
 
 ## Repository workflow
 

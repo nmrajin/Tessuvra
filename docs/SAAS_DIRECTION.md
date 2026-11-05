@@ -143,3 +143,6 @@ Studio context checked through the connected apps:
 Technical references:
 1. [PostgreSQL row security](https://www.postgresql.org/docs/18/ddl-rowsecurity.html)
 2. [OWASP multi-tenant security guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html)
+
+
+The access-management increment now implements company-scoped action roles, revocable invitation capabilities and account authenticator MFA for both delivery modes. See ACCESS.md for current behavior, independent MFA encryption keys and remaining recovery/email/production gates. Full ERP modules remain on the product roadmap.

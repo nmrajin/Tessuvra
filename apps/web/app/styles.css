@@ -1069,3 +1069,99 @@ td {
     transition: none !important;
   }
 }
+
+.account-page {
+  width: min(760px, calc(100% - 36px));
+  margin: 40px auto;
+}
+.account-page > .eyebrow {
+  display: block;
+  margin-top: 30px;
+}
+.account-page h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.account-page .panel {
+  margin-top: 26px;
+}
+.account-page form {
+  display: grid;
+  gap: 18px;
+}
+.setup-key code,
+.invitation-link textarea {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.setup-key code {
+  display: block;
+  padding: 16px;
+  background: #f1f5f4;
+  font-size: 1rem;
+}
+.recovery-panel {
+  padding: 20px;
+  margin-bottom: 24px;
+  background: #f1f5f4;
+  border-radius: 12px;
+}
+.recovery-panel ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding-left: 20px;
+}
+.recovery-panel code {
+  overflow-wrap: anywhere;
+}
+.access-section {
+  margin-top: 24px;
+}
+.access-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid #e6ebe9;
+}
+.access-row > div:first-child {
+  flex: 1;
+  min-width: 180px;
+  overflow-wrap: anywhere;
+}
+.access-row small {
+  display: block;
+  margin-top: 5px;
+  color: #687974;
+}
+.access-row label {
+  margin: 0;
+}
+.access-row .error-notice {
+  width: 100%;
+}
+.settings-form fieldset {
+  border: 1px solid #e0e8e4;
+  border-radius: 10px;
+  padding: 16px;
+  margin: 18px 0;
+}
+.invitation-link {
+  margin-top: 20px;
+  padding-top: 15px;
+  border-top: 1px solid #e0e8e4;
+}
+@media (max-width: 600px) {
+  .recovery-panel ul {
+    grid-template-columns: 1fr;
+  }
+  .access-row select {
+    max-width: 100%;
+  }
+  .access-row label {
+    width: 100%;
+  }
+}

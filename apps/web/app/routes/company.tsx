@@ -8,11 +8,13 @@ import {
   LogOut,
   PanelLeft,
   Settings2,
+  ShieldCheck,
   SquareStack,
 } from "lucide-react";
 import {
   Navigate,
   NavLink,
+  Link,
   Outlet,
   useNavigate,
   useParams,
@@ -54,6 +56,10 @@ export default function CompanyLayout() {
         <h1>Workspace unavailable</h1>
         <ErrorNotice error={session.error || bootstrap.error} />
         <a href="/">Choose an available company</a>
+        <p>
+          <Link to="/security">Account security and MFA</Link> ·{" "}
+          <Link to="/login">Sign in again</Link>
+        </p>
       </main>
     );
   if (!bootstrap.data || !session.data) return <Loading />;
@@ -140,21 +146,32 @@ export default function CompanyLayout() {
               <LayoutDashboard size={19} />
               Overview
             </NavLink>
-            {data.configuration.payload.modules.includes("projects") && (
-              <NavLink
-                to={`${root}/work-references`}
-                onClick={() => setOpen(false)}
-              >
-                <SquareStack size={19} />
-                {data.configuration.payload.labels.work_reference}s
-              </NavLink>
-            )}
+            {data.permissions.read_work_reference &&
+              data.configuration.payload.modules.includes("projects") && (
+                <NavLink
+                  to={`${root}/work-references`}
+                  onClick={() => setOpen(false)}
+                >
+                  <SquareStack size={19} />
+                  {data.configuration.payload.labels.work_reference}s
+                </NavLink>
+              )}
             {data.permissions.configure_company && (
               <NavLink to={`${root}/settings`} onClick={() => setOpen(false)}>
                 <Settings2 size={19} />
                 Company settings
               </NavLink>
             )}
+            {data.permissions.manage_access && (
+              <NavLink to={`${root}/access`} onClick={() => setOpen(false)}>
+                <ShieldCheck size={19} />
+                Team & access
+              </NavLink>
+            )}
+            <NavLink to="/security">
+              <ShieldCheck size={19} />
+              Account security
+            </NavLink>
           </nav>
           <div className="sidebar-bottom">
             <div className="phase-note">

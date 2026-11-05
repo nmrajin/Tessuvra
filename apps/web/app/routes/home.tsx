@@ -1,4 +1,4 @@
-import { Navigate } from "react-router";
+import { Link, Navigate } from "react-router";
 import { ErrorNotice, Loading, useSession } from "../components";
 
 export default function Home() {
@@ -19,6 +19,7 @@ export default function Home() {
         Your account is signed in but has no active company membership. Ask your
         administrator for access.
       </p>
+      <Link to="/security">Account security and MFA</Link>
     </main>
   );
 }

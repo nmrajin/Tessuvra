@@ -24,6 +24,7 @@ export default function Overview() {
   const tenantId = company.tenant.id;
   const work = useQuery({
     queryKey: ["work", tenantId, id, "", 1],
+    enabled: company.permissions.read_work_reference,
     queryFn: () =>
       request<Page<WorkReference>>(
         companyPath(tenantId, id, "work-references/"),
@@ -33,7 +34,7 @@ export default function Overview() {
     queryKey: ["activity", tenantId, id],
     queryFn: () =>
       request<Page<Activity>>(companyPath(tenantId, id, "activity/")),
-    enabled: company.permissions.configure_company,
+    enabled: company.permissions.read_activity,
   });
   const label = company.configuration.payload.labels.work_reference;
   return (
@@ -135,7 +136,7 @@ export default function Overview() {
         <article className="panel">
           <div className="section-heading">
             <h2>
-              {company.permissions.configure_company
+              {company.permissions.read_activity
                 ? "Company activity"
                 : "What comes next"}
             </h2>
@@ -157,7 +158,7 @@ export default function Overview() {
               </div>
             </div>
           ))}
-          {!company.permissions.configure_company && (
+          {!company.permissions.read_activity && (
             <p className="empty">
               Purchasing, inventory and finance will build on this shared
               foundation.

@@ -8,10 +8,13 @@ from django.core.exceptions import ValidationError
 from django.shortcuts import redirect
 from rest_framework.exceptions import APIException
 
+from .access import PERMISSIONS, change_member, permissions_for, save_role
 from .models import (
     AuditEvent,
     Company,
+    CompanyRole,
     ConfigurationRevision,
+    Invitation,
     Membership,
     Tenant,
     TenantMembership,
@@ -81,26 +84,6 @@ class CompanyAdmin(SuperuserOnly, admin.ModelAdmin):
         return tenant_redirect(super().response_change(request, obj), request)
 
 
-@admin.register(Membership)
-class MembershipAdmin(SuperuserOnly, admin.ModelAdmin):
-    list_display = ["user", "company", "role", "is_active"]
-    list_filter = ["company", "role"]
-
-    def has_module_permission(self, request):
-        return super().has_module_permission(request) and current_tenant_id() is not None
-
-    def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        if db_field.name == "user":
-            kwargs["queryset"] = User.objects.filter(
-                tenantmembership__tenant_id=current_tenant_id(),
-                tenantmembership__is_active=True,
-            )
-        return super().formfield_for_foreignkey(db_field, request, **kwargs)
-
-    def response_add(self, request, obj, post_url_continue=None):
-        return tenant_redirect(super().response_add(request, obj, post_url_continue), request)
-
-
 @admin.register(Tenant)
 class TenantAdmin(SuperuserOnly, admin.ModelAdmin):
     list_display = ["name", "slug", "is_active"]
@@ -127,17 +110,27 @@ def tenant_redirect(response, request):
 
 
 class CompanyScopedAdmin(admin.ModelAdmin):
+    action_permission = "configuration.read"
+
+    def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
+        try:
+            return super().changeform_view(request, object_id, form_url, extra_context)
+        except (APIException, ValidationError) as error:
+            if request.method != "POST":
+                raise
+            self.message_user(request, str(error), messages.ERROR)
+            return redirect(request.get_full_path())
+
     def company_ids(self, request):
         try:
             authorized_tenant(request.user, current_tenant_id())
         except APIException:
             return Membership.objects.none().values_list("company_id", flat=True)
-        return Membership.objects.filter(
-            user=request.user,
-            role=Membership.Role.ADMIN,
-            is_active=True,
-            company__is_active=True,
-        ).values_list("company_id", flat=True)
+        members = Membership.objects.filter(
+            user=request.user, is_active=True, company__is_active=True
+        ).select_related("custom_role")
+        allowed = [m.pk for m in members if self.action_permission in permissions_for(m)]
+        return Membership.objects.filter(pk__in=allowed).values_list("company_id", flat=True)
 
     def get_queryset(self, request):
         queryset = super().get_queryset(request)
@@ -207,7 +200,15 @@ class RevisionAdmin(CompanyScopedAdmin):
             return redirect(request.get_full_path())
 
     def has_add_permission(self, request):
-        return self.has_module_permission(request)
+        from .access import require_permission
+
+        for company_id in self.company_ids(request):
+            try:
+                require_permission(request.user, company_id, "configuration.draft")
+                return True
+            except APIException:
+                pass
+        return False
 
     def get_readonly_fields(self, request, obj=None):
         return self.fields if obj else []
@@ -233,11 +234,87 @@ class RevisionAdmin(CompanyScopedAdmin):
 
 @admin.register(AuditEvent)
 class AuditAdmin(CompanyScopedAdmin):
+    action_permission = "audit.read"
     list_display = ["company", "actor", "action", "occurred_at"]
     readonly_fields = [field.name for field in AuditEvent._meta.fields]
 
 
 @admin.register(WorkReference)
 class WorkAdmin(CompanyScopedAdmin):
+    action_permission = "work.read"
     list_display = ["code", "title", "company", "created_at"]
     readonly_fields = [field.name for field in WorkReference._meta.fields]
+
+
+class CompanyRoleForm(forms.ModelForm):
+    permissions = forms.MultipleChoiceField(
+        choices=list(PERMISSIONS.items()), widget=forms.CheckboxSelectMultiple, required=False
+    )
+
+    class Meta:
+        model = CompanyRole
+        fields = ["company", "name", "permissions"]
+
+
+@admin.register(CompanyRole)
+class RoleAdmin(CompanyScopedAdmin):
+    form = CompanyRoleForm
+    action_permission = "access.manage"
+    list_display = ["name", "company", "permissions"]
+    fields = ["company", "name", "permissions"]
+
+    def has_add_permission(self, request):
+        return self.has_module_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self.has_view_permission(request, obj)
+
+    def get_readonly_fields(self, request, obj=None):
+        return ["company"] if obj else []
+
+    def save_model(self, request, obj, form, change):
+        saved = save_role(
+            request.user,
+            obj.company_id,
+            obj.name,
+            obj.permissions,
+            role_id=obj.pk if change else None,
+        )
+        obj.__dict__.update(saved.__dict__)
+
+    def response_change(self, request, obj):
+        return tenant_redirect(super().response_change(request, obj), request)
+
+
+@admin.register(Membership)
+class MembershipAdmin(CompanyScopedAdmin):
+    action_permission = "access.manage"
+    list_display = ["user", "company", "role", "custom_role", "is_active"]
+    fields = ["user", "company", "role", "custom_role", "is_active"]
+    readonly_fields = ["user", "company"]
+
+    def has_change_permission(self, request, obj=None):
+        return self.has_view_permission(request, obj)
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "custom_role":
+            kwargs["queryset"] = CompanyRole.objects.filter(
+                company_id__in=self.company_ids(request)
+            )
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def save_model(self, request, obj, form, change):
+        change_member(
+            request.user, obj.company_id, obj.pk, obj.role, obj.custom_role_id, obj.is_active
+        )
+
+    def response_change(self, request, obj):
+        return tenant_redirect(super().response_change(request, obj), request)
+
+
+@admin.register(Invitation)
+class InvitationAdmin(CompanyScopedAdmin):
+    action_permission = "access.manage"
+    list_display = ["email", "company", "role", "expires_at", "accepted_at", "revoked_at"]
+    exclude = ["token_hash"]
+    readonly_fields = [f.name for f in Invitation._meta.fields if f.name != "token_hash"]
