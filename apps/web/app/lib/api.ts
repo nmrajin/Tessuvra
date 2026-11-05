@@ -73,6 +73,8 @@ export interface Activity {
   occurred_at: string;
 }
 
+export const authenticationSource = crypto.randomUUID();
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -103,9 +105,12 @@ export async function request<T>(
     credentials: "same-origin",
   });
   const announce = (action: string) => {
+    window.dispatchEvent(
+      new CustomEvent("tessuvra-auth-local", { detail: action }),
+    );
     if (typeof BroadcastChannel !== "undefined") {
       const channel = new BroadcastChannel("tessuvra-auth");
-      channel.postMessage(action);
+      channel.postMessage({ action, source: authenticationSource });
       channel.close();
     }
   };

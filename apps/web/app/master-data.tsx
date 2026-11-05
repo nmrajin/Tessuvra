@@ -80,7 +80,7 @@ function MasterList({ kind }: { kind: MasterKind }) {
           <h1>{label}</h1>
           <p className="muted">
             {kind === "items"
-              ? "A shared catalog for future purchasing, sales and inventory workflows."
+              ? "The shared catalog for purchase requests and your company’s future sales and inventory workflows."
               : kind === "units"
                 ? "Define the base units your company uses to describe quantities."
                 : "Keep one record for each business partner, with customer and supplier roles."}

@@ -57,20 +57,30 @@ export default function Overview() {
       <section className="hero-card">
         <div>
           <span className="pill light">
-            <CheckCircle2 size={14} /> FOUNDATION IS CONNECTED
+            <CheckCircle2 size={14} /> YOUR WORKSPACE
           </span>
           <h2>
-            Start with shared work.
+            Keep work moving.
             <br />
-            Build on one source of truth.
+            Make every decision visible.
           </h2>
           <p>
-            Your company configuration and work references are stored in the
-            backend. Changes stay scoped to this company.
+            Manage shared records, raise purchase requests and follow decisions
+            across your company.
           </p>
-          <Link to="work-references" className="hero-link">
-            Open {label.toLowerCase()}s <ArrowUpRight size={18} />
-          </Link>
+          {company.permissions.read_requisitions ? (
+            <Link to="requisitions" className="hero-link">
+              Open purchase requisitions <ArrowUpRight size={18} />
+            </Link>
+          ) : company.permissions.read_work_reference ? (
+            <Link to="work-references" className="hero-link">
+              Open {label.toLowerCase()}s <ArrowUpRight size={18} />
+            </Link>
+          ) : company.permissions.read_catalog ? (
+            <Link to="items" className="hero-link">
+              Browse items <ArrowUpRight size={18} />
+            </Link>
+          ) : null}
         </div>
         <div className="foundation-visual" aria-hidden="true">
           <div className="visual-orbit" />
@@ -91,8 +101,18 @@ export default function Overview() {
       <section className="metrics">
         <article className="metric">
           <span>{label}s</span>
-          <strong>{work.isPending ? "…" : (work.data?.count ?? "—")}</strong>
-          <small>Saved in this company</small>
+          <strong>
+            {!company.permissions.read_work_reference
+              ? "—"
+              : work.isPending
+                ? "…"
+                : (work.data?.count ?? "—")}
+          </strong>
+          <small>
+            {company.permissions.read_work_reference
+              ? "Saved in this company"
+              : "Work-reference access is not assigned"}
+          </small>
         </article>
         <article className="metric">
           <span>Published configuration</span>
@@ -104,7 +124,7 @@ export default function Overview() {
           <strong className="metric-text">
             {company.role === "admin" ? "Administrator" : "Member"}
           </strong>
-          <small>Verified by the backend</small>
+          <small>Your company role</small>
         </article>
       </section>
       {work.error && <ErrorNotice error={work.error} />}
@@ -112,9 +132,11 @@ export default function Overview() {
         <article className="panel">
           <div className="section-heading">
             <h2>Recent work</h2>
-            <Link to="work-references">
-              View all <ArrowUpRight size={15} />
-            </Link>
+            {company.permissions.read_work_reference && (
+              <Link to="work-references">
+                View all <ArrowUpRight size={15} />
+              </Link>
+            )}
           </div>
           {work.data?.results.length ? (
             work.data.results.slice(0, 4).map((row) => (
@@ -130,7 +152,11 @@ export default function Overview() {
               </div>
             ))
           ) : (
-            <p className="empty">No work references registered yet.</p>
+            <p className="empty">
+              {company.permissions.read_work_reference
+                ? "No work references registered yet."
+                : "Your role does not include work references. Use the navigation to open your available tools."}
+            </p>
           )}
         </article>
         <article className="panel">
@@ -160,8 +186,8 @@ export default function Overview() {
           ))}
           {!company.permissions.read_activity && (
             <p className="empty">
-              Purchasing, inventory and finance will build on this shared
-              foundation.
+              Your available tools appear in the navigation. Ask an
+              administrator if you need access to another company workflow.
             </p>
           )}
         </article>

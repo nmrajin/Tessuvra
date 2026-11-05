@@ -28,7 +28,12 @@ export default function PolicyPage() {
   if (policy.error) return <ErrorNotice error={policy.error} />;
   if (!policy.data) return <Loading />;
   return (
-    <PolicyForm key={policy.data.policy?.version ?? 0} data={policy.data} />
+    <>
+      <PolicyForm key={policy.data.policy?.version ?? 0} data={policy.data} />
+      <p role="status" className="muted">
+        Saved policy version: {policy.data.policy?.version ?? "Not configured"}
+      </p>
+    </>
   );
 }
 function PolicyForm({ data }: { data: PolicyEnvelope }) {
@@ -36,15 +41,23 @@ function PolicyForm({ data }: { data: PolicyEnvelope }) {
     client = useQueryClient();
   const [ids, setIds] = useState<string[]>(
       Array.isArray(data.policy?.approver_ids)
-        ? (data.policy.approver_ids as string[])
+        ? (data.policy.approver_ids as string[]).filter((id) =>
+            data.eligible_approvers.some((user) => user.id === id),
+          )
         : [],
     ),
     [required, setRequired] = useState(data.policy?.required_approvals ?? 1);
+  const selected = ids.filter((id) =>
+    data.eligible_approvers.some((user) => user.id === id),
+  );
+  const unavailable = (data.policy?.approver_ids ?? []).filter(
+    (id) => !data.eligible_approvers.some((user) => user.id === id),
+  );
   const save = useMutation({
     mutationFn: () => {
       const body: PurchaseSchemas["PolicyInputRequest"] = {
         version: data.policy?.version ?? 0,
-        approver_ids: ids,
+        approver_ids: selected,
         required_approvals: required,
       };
       return request(
@@ -80,6 +93,13 @@ function PolicyForm({ data }: { data: PolicyEnvelope }) {
           submissions save the policy version; later policy edits apply to
           future submissions.
         </p>
+        {unavailable.length > 0 && (
+          <p role="status">
+            {unavailable.length} saved approver(s) are no longer eligible.
+            Review the active people below; saving will remove unavailable
+            people from the policy for future submissions.
+          </p>
+        )}
         <fieldset>
           <legend>Eligible company approvers</legend>
           {data.eligible_approvers.map((user) => (
@@ -117,7 +137,7 @@ function PolicyForm({ data }: { data: PolicyEnvelope }) {
         <div className="form-actions">
           <button
             className="primary"
-            disabled={save.isPending || ids.length < required}
+            disabled={save.isPending || selected.length < required}
           >
             Save approval policy
           </button>

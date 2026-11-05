@@ -106,10 +106,12 @@ function Lookup({
 
 export function RequisitionEditor({
   record,
+  canSave = true,
   onSaved,
   onClose,
 }: {
   record?: Requisition;
+  canSave?: boolean;
   onSaved: (row: Requisition) => void;
   onClose: () => void;
 }) {
@@ -217,6 +219,7 @@ export function RequisitionEditor({
       <label>
         Purpose
         <textarea
+          aria-label="Purpose"
           maxLength={2000}
           value={purpose}
           onChange={(e) => setPurpose(e.target.value)}
@@ -356,7 +359,10 @@ export function RequisitionEditor({
       )}
       {save.error && <ErrorNotice error={save.error} />}
       <div className="form-actions">
-        <button className="primary" disabled={save.isPending || !lines.length}>
+        <button
+          className="primary"
+          disabled={save.isPending || !lines.length || !canSave}
+        >
           {save.isPending ? "Saving…" : "Save requisition draft"}
         </button>
         <button type="button" className="secondary" onClick={onClose}>

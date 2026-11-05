@@ -11,15 +11,15 @@ async function login(
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page).toHaveURL(/\/tenants\/[^/]+\/companies\/[^/]+$/);
 }
-async function post(page: Page, path: string, body: unknown) {
+async function post(page: Page, path: string, body: unknown, method = "POST") {
   return page.evaluate(
-    async ({ path, body }) => {
+    async ({ path, body, method }) => {
       const csrf = document.cookie
         .split("; ")
         .find((r) => r.startsWith("csrftoken="))!
         .split("=")[1];
       const response = await fetch(path, {
-        method: "POST",
+        method,
         headers: {
           "Content-Type": "application/json",
           "X-CSRFToken": decodeURIComponent(csrf),
@@ -28,7 +28,7 @@ async function post(page: Page, path: string, body: unknown) {
       });
       return { status: response.status, data: await response.json() };
     },
-    { path, body },
+    { path, body, method },
   );
 }
 async function scan(page: Page) {
@@ -151,6 +151,64 @@ test("requester submits and independent approver decides a persisted requisition
         exact: true,
       }),
     ).toBeVisible();
+    const draftId = requester.url().split("/").pop();
+    await requester
+      .getByRole("button", { name: "Edit draft", exact: true })
+      .click();
+    await requester
+      .getByLabel("Purpose", { exact: true })
+      .fill("Unsaved local explanation");
+    const concurrent = await post(
+      requester,
+      api + `/requisitions/${draftId}/`,
+      {
+        title: `Supplies ${nonce}`,
+        purpose: "Changed on another device",
+        version: 1,
+        lines: [{ item_id: item.data.id, quantity: "3" }],
+      },
+      "PUT",
+    );
+    expect(concurrent.status).toBe(200);
+    await requester
+      .getByRole("button", { name: "Refresh document", exact: true })
+      .click();
+    await expect(
+      requester.getByText(
+        "This document changed. Your unsaved draft edits are retained below.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(requester.getByLabel("Purpose", { exact: true })).toHaveValue(
+      "Unsaved local explanation",
+    );
+    await requester
+      .getByRole("button", { name: "Save requisition draft", exact: true })
+      .click();
+    await expect(
+      requester.getByText(
+        "This document changed. Reload it before continuing.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await requester
+      .getByRole("button", {
+        name: "Discard edits and load current draft",
+        exact: true,
+      })
+      .click();
+    await expect(requester.getByLabel("Purpose", { exact: true })).toHaveValue(
+      "Changed on another device",
+    );
+    await requester
+      .getByLabel("Purpose", { exact: true })
+      .fill("Request clarified");
+    await requester
+      .getByRole("button", { name: "Save requisition draft", exact: true })
+      .click();
+    await expect(
+      requester.getByRole("button", { name: "Edit draft", exact: true }),
+    ).toBeVisible();
     await requester
       .getByRole("button", { name: "Submit for approval", exact: true })
       .click();
@@ -175,7 +233,7 @@ test("requester submits and independent approver decides a persisted requisition
       .getByRole("button", { name: "Approve requisition", exact: true })
       .click();
     await expect(
-      page.locator(".pill").filter({ hasText: /Approved · v3/ }),
+      page.locator(".pill").filter({ hasText: /Approved · v5/ }),
     ).toBeVisible();
     await scan(page);
     await requester.reload();

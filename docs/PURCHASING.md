@@ -6,7 +6,7 @@ This increment implements the request and independent-approval portion of purcha
 
 1. Maintain Units and Items. Quantities use each item's immutable base unit and its allowed decimal precision. Optional suppliers must be active supplier Partners in the same company; optional work references must belong to that company.
 2. Grant requester roles `purchasing.read`, `purchasing.create` and `catalog.read`. Add `partners.read` / `work.read` only when their optional selectors are needed. Grant `purchasing.manage` for managing other people's drafts/cancellations, and `purchasing.approve` to independent approvers. Read grants alone never allow writing.
-3. Configure the company Approval policy, in the workspace or Django admin. Select 1–50 active company approvers and require 1–10 decisions. Each selected person must currently have approval permission. Policy edits require `purchasing.configure`, an expected version and production MFA enrollment.
+3. Configure the company Approval policy, in the workspace or Django admin. Select 1–50 active company approvers and require 1–10 decisions. Each selected person must currently have both document-read and approval permission. Inactive or no-longer-eligible selections are excluded from the next policy form; saving that correction still requires explicit review and the current version. Policy edits require `purchasing.configure`, an expected version and production MFA enrollment.
 4. Publish Company settings with **Purchase requisitions** enabled. This exposes the implemented capability only; other unimplemented modules remain unavailable.
 
 ## Document behavior

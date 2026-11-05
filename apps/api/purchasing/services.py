@@ -39,7 +39,9 @@ def eligible_approvers(company_id):
         .select_related("user", "custom_role")
         .order_by("user__email")
     )
-    return [m.user for m in members if "purchasing.approve" in permissions_for(m)]
+    return [
+        m.user for m in members if {"purchasing.read", "purchasing.approve"} <= permissions_for(m)
+    ]
 
 
 def lock_company(actor, company_id, permission):

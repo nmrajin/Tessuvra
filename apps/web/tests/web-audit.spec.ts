@@ -191,3 +191,34 @@ test("production app has no unexpected CSP violations", async ({
   });
   expect(issues).toEqual([]);
 });
+
+test("same-tab sign-in preserves the document while other tabs synchronize", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem(
+      "audit-document-count",
+      String(Number(sessionStorage.getItem("audit-document-count") ?? "0") + 1),
+    ),
+  );
+  await signIn(page);
+  await expect(
+    page.getByRole("heading", { name: "Omilique Demo", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("audit-document-count")),
+  ).toBe("1");
+  await page
+    .getByRole("button", { name: /Demo.*Company administrator/ })
+    .click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByLabel("Email", { exact: true }).fill("owner@example.test");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("local-e2e-password-123!");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page).toHaveURL(/\/tenants\/[^/]+\/companies\/[^/]+$/);
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("audit-document-count")),
+  ).toBe("1");
+});

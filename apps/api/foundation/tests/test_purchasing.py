@@ -364,3 +364,12 @@ def test_parallel_create_retries_and_approval_retries_have_one_effect(world):
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(approve, [0, 1])) == ["approved", "conflict"]
     assert ApprovalDecision.objects.filter(requisition=row).count() == 1
+
+
+def test_approval_policy_rejects_roles_without_document_read(world):
+    owner, requester, company, _, _ = setup(world)
+    role = save_role(owner, company.pk, "No document access", ["purchasing.approve"])
+    member = Membership.objects.get(company=company, user=requester)
+    change_member(owner, company.pk, member.pk, "member", role.pk, True)
+    with pytest.raises(ValidationError):
+        save_policy(owner, company.pk, [requester.pk], 1, 1)

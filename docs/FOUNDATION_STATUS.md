@@ -15,8 +15,8 @@
 
 ## Verification
 
-- Local backend: 78 tests pass on explicit development SQLite; twelve PostgreSQL-only concurrency/RLS cases skip. Both SaaS and standalone requisition lifecycles are exercised.
-- Browser suite: 17 Chromium scenarios against the real backend and production SPA. It covers existing access/MFA/admin/configuration/master flows, independent requester-to-approver requisitions, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
+- Local backend: 79 tests pass on explicit development SQLite; twelve PostgreSQL-only concurrency/RLS cases skip. Both SaaS and standalone requisition lifecycles are exercised.
+- Browser suite: 18 Chromium scenarios against the real backend and production SPA. It covers existing access/MFA/admin/configuration/master flows, independent requester-to-approver requisitions, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
 - Production login Lighthouse after correction: 95 performance, 100 accessibility, 100 best practices in one local mobile lab run. This is not a field metric or certification of all ERP screens.
 - Ruff, Prettier, TypeScript/build, Django system/migration checks and both generated-contract checks pass locally. Installed Python and npm scans find zero known advisories following dependency upgrades.
 - PostgreSQL row locks, composite relationships and restricted-runtime-role tests must pass on the actual remote review commit. Nginx smoke runs in both CI web jobs; Docker image/Compose execution and live TLS deployment are not established by local checks.

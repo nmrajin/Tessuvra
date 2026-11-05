@@ -10,7 +10,7 @@ export default function RequisitionPage() {
   const company = useCompany();
   const { requisitionId } = useParams();
   const client = useQueryClient();
-  const [editing, setEditing] = useState(false),
+  const [editing, setEditing] = useState<Requisition | null>(null),
     [note, setNote] = useState("");
   const key = [
     "requisition",
@@ -83,19 +83,40 @@ export default function RequisitionPage() {
           Refresh document
         </button>
         {row.can_edit && company.permissions.read_catalog && (
-          <button className="secondary" onClick={() => setEditing(!editing)}>
+          <button
+            className="secondary"
+            onClick={() => setEditing(editing ? null : row)}
+          >
             Edit draft
           </button>
         )}
       </div>
-      {editing && row.can_edit && (
+      {editing && row.version !== editing.version && (
+        <div className="panel" role="alert">
+          <p>
+            This document changed. Your unsaved draft edits are retained below.
+          </p>
+          {row.can_edit ? (
+            <button className="secondary" onClick={() => setEditing(row)}>
+              Discard edits and load current draft
+            </button>
+          ) : (
+            <p>
+              The document can no longer be edited. Close the editor when you
+              have finished reviewing your unsaved text.
+            </p>
+          )}
+        </div>
+      )}
+      {editing && (
         <RequisitionEditor
-          key={row.version}
-          record={row}
-          onClose={() => setEditing(false)}
+          key={`${editing.id}:${editing.version}`}
+          record={editing}
+          canSave={row.can_edit}
+          onClose={() => setEditing(null)}
           onSaved={async () => {
-            setEditing(false);
             await refresh();
+            setEditing(null);
           }}
         />
       )}
@@ -159,7 +180,7 @@ export default function RequisitionPage() {
           </p>
         )}
       </section>
-      {(row.can_submit || row.can_cancel || row.can_decide) && (
+      {!editing && (row.can_submit || row.can_cancel || row.can_decide) && (
         <section className="panel settings-form">
           <h2>Document actions</h2>
           {(row.can_cancel || row.can_decide) && (
