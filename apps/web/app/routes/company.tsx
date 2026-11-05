@@ -1,0 +1,177 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Building2,
+  ChevronDown,
+  CircleHelp,
+  LayoutDashboard,
+  Layers3,
+  LogOut,
+  PanelLeft,
+  Settings2,
+  SquareStack,
+} from "lucide-react";
+import {
+  Navigate,
+  NavLink,
+  Outlet,
+  useNavigate,
+  useParams,
+} from "react-router";
+import { useState, type CSSProperties } from "react";
+import {
+  CompanyContext,
+  ErrorNotice,
+  Loading,
+  useSession,
+} from "../components";
+import { bootstrapKey, companyPath, request, type Bootstrap } from "../lib/api";
+
+export default function CompanyLayout() {
+  const { companyId = "" } = useParams();
+  const session = useSession();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const email = session.data?.user?.email ?? "";
+  const bootstrap = useQuery({
+    queryKey: bootstrapKey(companyId, email),
+    queryFn: () => request<Bootstrap>(companyPath(companyId, "bootstrap/")),
+    enabled: Boolean(session.data?.authenticated),
+  });
+  const logout = useMutation({
+    mutationFn: () => request("auth/logout/", { method: "POST" }),
+    onSuccess: () => {
+      client.clear();
+      navigate("/login", { replace: true });
+    },
+  });
+  if (session.data && !session.data.authenticated)
+    return <Navigate to="/login" replace />;
+  if (session.error || bootstrap.error)
+    return (
+      <main className="error-screen">
+        <h1>Workspace unavailable</h1>
+        <ErrorNotice error={session.error || bootstrap.error} />
+        <a href="/">Choose an available company</a>
+      </main>
+    );
+  if (!bootstrap.data || !session.data) return <Loading />;
+  const data = bootstrap.data;
+  const root = `/companies/${companyId}`;
+  const changeCompany = (id: string) => {
+    client.removeQueries({
+      predicate: (query) => query.queryKey[0] !== "session",
+    });
+    setOpen(false);
+    navigate(`/companies/${id}`);
+  };
+  return (
+    <CompanyContext.Provider key={companyId} value={data}>
+      <div
+        className={`workspace ${open ? "nav-open" : ""}`}
+        style={
+          {
+            "--accent": data.configuration.payload.brand.accent,
+          } as CSSProperties
+        }
+      >
+        <aside className="sidebar">
+          <NavLink to={root} className="wordmark">
+            <Layers3 size={24} /> TESSUVRA<span>ERP</span>
+          </NavLink>
+          <div className="company-picker">
+            <Building2 size={19} />
+            <label className="sr-only" htmlFor="company">
+              Company
+            </label>
+            <select
+              id="company"
+              value={companyId}
+              onChange={(e) => changeCompany(e.target.value)}
+            >
+              {session.data.companies.map((company) => (
+                <option key={company.id} value={company.id}>
+                  {company.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} />
+          </div>
+          <span className="nav-caption">WORKSPACE</span>
+          <nav aria-label="Workspace">
+            <NavLink end to={root} onClick={() => setOpen(false)}>
+              <LayoutDashboard size={19} />
+              Overview
+            </NavLink>
+            {data.configuration.payload.modules.includes("projects") && (
+              <NavLink
+                to={`${root}/work-references`}
+                onClick={() => setOpen(false)}
+              >
+                <SquareStack size={19} />
+                {data.configuration.payload.labels.work_reference}s
+              </NavLink>
+            )}
+            {data.permissions.configure_company && (
+              <NavLink to={`${root}/settings`} onClick={() => setOpen(false)}>
+                <Settings2 size={19} />
+                Company settings
+              </NavLink>
+            )}
+          </nav>
+          <div className="sidebar-bottom">
+            <div className="phase-note">
+              <CircleHelp size={18} />
+              <div>
+                Foundation release<small>Company setup & shared work</small>
+              </div>
+            </div>
+            <button
+              className="user-button"
+              onClick={() => logout.mutate()}
+              disabled={logout.isPending}
+            >
+              <span className="avatar">{email.slice(0, 1).toUpperCase()}</span>
+              <span>
+                {session.data.user?.name || "Your account"}
+                <small>
+                  {data.role === "admin" ? "Company administrator" : "Member"}
+                </small>
+              </span>
+              <LogOut size={17} />
+            </button>
+            {logout.error && <ErrorNotice error={logout.error} />}
+          </div>
+        </aside>
+        <div className="workspace-main">
+          <header className="topbar">
+            <button
+              className="mobile-toggle"
+              onClick={() => setOpen(!open)}
+              aria-label="Toggle navigation"
+              aria-expanded={open}
+            >
+              <PanelLeft size={20} />
+            </button>
+            <span className="breadcrumb">
+              Workspace <span>/</span> {data.company.name}
+            </span>
+            <span className="version-chip">
+              <span />
+              Configuration v{data.configuration.version}
+            </span>
+          </header>
+          <main className="page">
+            <Outlet />
+          </main>
+          <footer className="workspace-footer">
+            <span>Tessuvra ERP · Foundation preview</span>
+            <span>
+              {data.company.currency} · {data.company.timezone}
+            </span>
+          </footer>
+        </div>
+      </div>
+    </CompanyContext.Provider>
+  );
+}

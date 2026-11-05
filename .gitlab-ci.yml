@@ -1,0 +1,65 @@
+# Standalone repository entrypoint.
+variables:
+  ERP_ROOT: "."
+  UV_VERSION: 0.13.5
+
+stages: [verify, browser]
+
+foundation-api:
+  stage: verify
+  image: python:3.12-bookworm
+  services:
+    - name: postgres:18
+      alias: postgres
+  variables:
+    POSTGRES_DB: universal_erp
+    POSTGRES_USER: universal_erp
+    POSTGRES_PASSWORD: isolated-ci-database
+    DATABASE_URL: postgresql://universal_erp:isolated-ci-database@postgres:5432/universal_erp
+    DJANGO_DEBUG: "1"
+  script:
+    - pip install "uv==$UV_VERSION"
+    - cd "$ERP_ROOT/apps/api"
+    - uv sync --frozen
+    - uv run ruff check .
+    - uv run ruff format --check .
+    - uv run python manage.py check
+    - uv run python manage.py makemigrations --check --dry-run
+    - uv run pytest -q
+
+foundation-web:
+  stage: verify
+  image: node:24-bookworm
+  script:
+    - cd "$ERP_ROOT/apps/web"
+    - npm ci
+    - npm run format:check
+    - npm run typecheck
+    - npm run build
+
+foundation-browser:
+  stage: browser
+  image: mcr.microsoft.com/playwright:v1.56.1-noble
+  services:
+    - name: postgres:18
+      alias: postgres
+  variables:
+    POSTGRES_DB: universal_erp_browser
+    POSTGRES_USER: universal_erp
+    POSTGRES_PASSWORD: isolated-ci-browser-database
+    DATABASE_URL: postgresql://universal_erp:isolated-ci-browser-database@postgres:5432/universal_erp_browser
+  script:
+    - apt-get update -qq
+    - apt-get install -y python3-venv
+    - python3 -m venv /tmp/ci-python
+    - export PATH="/tmp/ci-python/bin:$PATH"
+    - pip install "uv==$UV_VERSION"
+    - cd "$ERP_ROOT/apps/api"
+    - uv sync --frozen
+    - cd ../web
+    - npm ci
+    - npm run test:e2e
+  artifacts:
+    when: on_failure
+    expire_in: 7 days
+    paths: [apps/web/test-results/]
