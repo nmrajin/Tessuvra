@@ -408,7 +408,7 @@
           },
           "results": {
             "items": {
-              "$ref": "#/components/schemas/RequisitionRead"
+              "$ref": "#/components/schemas/RequisitionSummary"
             },
             "type": "array"
           }
@@ -582,6 +582,63 @@
           "version",
           "work_reference_id",
           "work_snapshot"
+        ],
+        "type": "object"
+      },
+      "RequisitionSummary": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_by": {
+            "format": "email",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "readOnly": true,
+            "type": "string"
+          },
+          "needed_by": {
+            "format": "date",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "number": {
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StatusEnum"
+              }
+            ],
+            "readOnly": true
+          },
+          "title": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "version": {
+            "readOnly": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created_at",
+          "created_by",
+          "id",
+          "needed_by",
+          "number",
+          "status",
+          "title",
+          "version"
         ],
         "type": "object"
       },

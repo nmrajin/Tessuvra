@@ -215,7 +215,7 @@ export interface components {
             next: string | null;
             /** Format: uri */
             previous: string | null;
-            results: components["schemas"]["RequisitionRead"][];
+            results: components["schemas"]["RequisitionSummary"][];
         };
         RequisitionRead: {
             readonly can_cancel: boolean;
@@ -251,6 +251,20 @@ export interface components {
             /** Format: uuid */
             readonly work_reference_id: string | null;
             readonly work_snapshot: components["schemas"]["WorkSnapshot"];
+        };
+        RequisitionSummary: {
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: email */
+            readonly created_by: string;
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: date */
+            readonly needed_by: string | null;
+            readonly number: string | null;
+            readonly status: components["schemas"]["StatusEnum"];
+            readonly title: string;
+            readonly version: number;
         };
         /**
          * @description * `draft` - Draft

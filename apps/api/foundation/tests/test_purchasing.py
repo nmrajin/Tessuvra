@@ -109,6 +109,11 @@ def test_requisition_api_lifecycle_idempotency_and_immutable_snapshots(world, mo
         == 409
     )
     assert client.delete(path).status_code == 405
+    listing = client.get(url(company)).json()
+    assert listing["count"] == 1
+    assert listing["results"][0]["number"] == submitted["number"]
+    assert "lines" not in listing["results"][0]
+    assert "policy_snapshot" not in listing["results"][0]
     assert NumberSequence.objects.get(company=company).value == 1
     assert Requisition.objects.filter(company=company).count() == 1
     assert (

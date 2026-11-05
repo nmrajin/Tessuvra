@@ -283,6 +283,24 @@ class PolicyView(TenantAPIView):
         return Response(PolicyRead(policy).data)
 
 
+class RequisitionSummary(serializers.ModelSerializer):
+    created_by = serializers.EmailField(source="created_by.email", read_only=True)
+
+    class Meta:
+        model = Requisition
+        fields = [
+            "id",
+            "number",
+            "title",
+            "status",
+            "version",
+            "created_by",
+            "needed_by",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
 class RequisitionQuery(StrictInput, serializers.Serializer):
     search = serializers.CharField(max_length=100, required=False, allow_blank=True)
     status = serializers.ChoiceField(choices=Requisition.Status.choices, required=False)
@@ -293,20 +311,20 @@ class RequisitionList(TenantAPIView):
     @extend_schema(
         operation_id="requisitions_list",
         parameters=[RequisitionQuery],
-        responses={200: page_schema("RequisitionPage", RequisitionRead), **ERRORS},
+        responses={200: page_schema("RequisitionPage", RequisitionSummary), **ERRORS},
     )
     def get(self, request, company_id):
         require_permission(request.user, company_id, "purchasing.read")
         data = RequisitionQuery(data=request.query_params.dict())
         data.is_valid(raise_exception=True)
-        records = rows(company_id)
+        records = Requisition.objects.filter(company_id=company_id).select_related("created_by")
         if search := data.validated_data.get("search"):
             records = records.filter(Q(title__icontains=search) | Q(number__icontains=search))
         if status := data.validated_data.get("status"):
             records = records.filter(status=status)
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(records, request)
-        return paginator.get_paginated_response(read(page, request.user, company_id, many=True))
+        return paginator.get_paginated_response(RequisitionSummary(page, many=True).data)
 
     @extend_schema(
         operation_id="requisitions_create",

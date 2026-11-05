@@ -27,7 +27,7 @@ Submission saves item names/codes, unit semantics, supplier/work names and the p
 
 Creating a draft requires a client UUID token. Identical retries return the original document; reuse with different content conflicts. All other writes require the version just read, so stale/replayed actions conflict instead of repeating an effect. The company lock serializes grants, masters, configuration, numbering and document actions. Failed submissions consume no number. Numbers are never reused after cancellation. These are internal request identifiers, not statutory invoice numbering.
 
-Django admin edits approval policy through the same service. Requisition records are read-only there and link to their operational workspace, preserving the shared command path and decision history. Lists and selectors have server pagination and search; no first-page-only selector truncation.
+Django admin edits approval policy through the same service. Requisition records are read-only there and link to their operational workspace, preserving the shared command path and decision history. Lists return document summaries; lines, snapshots and decisions load on the detail endpoint. Lists and selectors have server pagination and search; no first-page-only selector truncation.
 
 ## Isolation and contracts
 
