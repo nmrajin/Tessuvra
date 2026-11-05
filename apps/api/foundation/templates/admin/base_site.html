@@ -1,0 +1,29 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block extrastyle %}
+{{ block.super }}
+<style>.tenant-bar{padding:14px 24px;background:var(--darkened-bg);border-bottom:1px solid var(--hairline-color)}.tenant-bar form{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.tenant-bar select{max-width:65vw}</style>
+{% endblock %}
+{% block nav-global %}
+{{ block.super }}
+{% endblock %}
+{% block messages %}
+{% if user.is_authenticated and user.is_staff %}
+<div class="tenant-bar">
+  <form method="get" action="{% url 'admin:index' %}">
+    <label for="tenant-select">Customer account</label>
+    <select id="tenant-select" name="tenant" required>
+      <option value="">Select an authorized customer</option>
+      {% for account in admin_tenant_choices %}
+      <option value="{{ account.tenant_id }}" {% if request.tenant.pk == account.tenant_id %}selected{% endif %}>{{ account.tenant.name }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">Open account</button>
+    {% if request.tenant %}<strong>{{ request.tenant.name }}</strong>{% endif %}
+  </form>
+  {% if not request.tenant %}<p>Select a customer before opening company records.</p>{% endif %}
+</div>
+{% endif %}
+{{ block.super }}
+{% if request.tenant %}<script src="{% static 'foundation/admin-tenant.js' %}" data-tenant="{{ request.tenant.pk }}" defer></script>{% endif %}
+{% endblock %}

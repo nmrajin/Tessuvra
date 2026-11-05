@@ -1,11 +1,24 @@
 import os
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
+from uuid import UUID
 
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEBUG = os.getenv("DJANGO_DEBUG", "0") == "1"
+ERP_ENFORCE_RUNTIME_ROLE = not DEBUG
+ERP_DEPLOYMENT_MODE = os.getenv("ERP_DEPLOYMENT_MODE", "saas" if DEBUG else "")
+if ERP_DEPLOYMENT_MODE not in {"saas", "standalone"}:
+    raise ImproperlyConfigured("Set ERP_DEPLOYMENT_MODE to saas or standalone.")
+ERP_STANDALONE_TENANT_ID = None
+if ERP_DEPLOYMENT_MODE == "standalone":
+    try:
+        ERP_STANDALONE_TENANT_ID = UUID(os.environ["ERP_STANDALONE_TENANT_ID"])
+    except (KeyError, ValueError):
+        raise ImproperlyConfigured(
+            "Standalone mode requires ERP_STANDALONE_TENANT_ID (UUID)."
+        ) from None
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
     if not DEBUG:
@@ -28,6 +41,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "foundation.middleware.TenantContextMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -36,13 +50,14 @@ WSGI_APPLICATION = "erp.wsgi.application"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "foundation" / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "foundation.context_processors.admin_tenants",
             ]
         },
     }

@@ -7,7 +7,10 @@ async function signIn(page: Page) {
     .getByLabel("Password", { exact: true })
     .fill("local-e2e-password-123!");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page).toHaveURL(/\/companies\/[^/]+$/);
+  await expect(page).toHaveURL(/\/tenants\/[^/]+\/companies\/[^/]+$/);
+  await page
+    .getByLabel("Customer account", { exact: true })
+    .selectOption({ label: "Omilique Demo Account" });
   await page
     .getByLabel("Company", { exact: true })
     .selectOption({ label: "Omilique Demo" });
@@ -126,13 +129,16 @@ test("Django admin publishes configuration consumed by the frontend", async ({
   await signIn(page);
   const companyUrl = page.url();
   const companyId = companyUrl.split("/").pop()!;
+  const tenantId = new URL(companyUrl).pathname.split("/")[2];
   const response = await context.request.get(
-    `/api/v1/companies/${companyId}/bootstrap/`,
+    `/api/v1/tenants/${tenantId}/companies/${companyId}/bootstrap/`,
   );
   const original = await response.json();
   const payload = structuredClone(original.configuration.payload);
   payload.brand.display_name = "Configured in Django admin";
-  await page.goto("/admin/foundation/configurationrevision/add/");
+  await page.goto(
+    `/admin/foundation/configurationrevision/add/?tenant=${tenantId}`,
+  );
   await page.locator("#id_company").selectOption(companyId);
   await page
     .locator("#id_base_version")
@@ -155,13 +161,15 @@ test("Django admin publishes configuration consumed by the frontend", async ({
   ).toBeVisible();
   // Restore the demo profile through the same real API for repeatable runs.
   const current = await (
-    await context.request.get(`/api/v1/companies/${companyId}/bootstrap/`)
+    await context.request.get(
+      `/api/v1/tenants/${tenantId}/companies/${companyId}/bootstrap/`,
+    )
   ).json();
   const token = (await context.cookies()).find(
     (cookie) => cookie.name === "csrftoken",
   )!.value;
   const draftResponse = await context.request.post(
-    `/api/v1/companies/${companyId}/configuration/`,
+    `/api/v1/tenants/${tenantId}/companies/${companyId}/configuration/`,
     {
       headers: { "X-CSRFToken": token },
       data: {
@@ -173,7 +181,7 @@ test("Django admin publishes configuration consumed by the frontend", async ({
   expect(draftResponse.status()).toBe(201);
   const draft = await draftResponse.json();
   const published = await context.request.post(
-    `/api/v1/companies/${companyId}/configuration/${draft.id}/publish/`,
+    `/api/v1/tenants/${tenantId}/companies/${companyId}/configuration/${draft.id}/publish/`,
     { headers: { "X-CSRFToken": token } },
   );
   expect(published.status()).toBe(200);
@@ -194,4 +202,51 @@ test("mobile workspace has no horizontal overflow", async ({ page }) => {
   await expect(
     page.getByRole("link", { name: "Overview", exact: true }),
   ).toBeVisible();
+});
+
+test("customer switching clears company scope and rejects a forged company URL", async ({
+  page,
+  context,
+}) => {
+  await signIn(page);
+  const originalUrl = new URL(page.url());
+  const originalParts = originalUrl.pathname.split("/");
+  const originalCompany = originalParts[4];
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Work packages" })
+    .click();
+  await page.getByRole("button", { name: "New work package" }).click();
+  const privateCode = `TENANT-${Date.now()}`;
+  await page.getByLabel("Code", { exact: true }).fill(privateCode);
+  await page
+    .getByLabel("Title", { exact: true })
+    .fill("Customer-isolated record");
+  await page.getByRole("button", { name: "Save reference" }).click();
+  await expect(page.getByText(privateCode, { exact: true })).toBeVisible();
+  await page
+    .getByLabel("Customer account", { exact: true })
+    .selectOption({ label: "Horizon Demo Account" });
+  await expect(
+    page.getByRole("heading", { name: "Horizon Operations Demo", exact: true }),
+  ).toBeVisible();
+  const foreignTenant = new URL(page.url()).pathname.split("/")[2];
+  const forged = await context.request.get(
+    `/api/v1/tenants/${foreignTenant}/companies/${originalCompany}/bootstrap/`,
+  );
+  expect(forged.status()).toBe(404);
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Projects", exact: true })
+    .click();
+  await page
+    .getByRole("textbox", { name: "Search work references" })
+    .fill(privateCode);
+  await expect(
+    page.getByText("No matching records.", { exact: false }),
+  ).toBeVisible();
+  await page.goto(
+    `/admin/foundation/configurationrevision/add/?tenant=${foreignTenant}`,
+  );
+  await expect(page.locator("#id_company")).not.toContainText("Omilique Demo");
 });

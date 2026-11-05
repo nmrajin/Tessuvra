@@ -12,6 +12,7 @@ import {
 export default function WorkReferences() {
   const company = useCompany();
   const id = company.company.id;
+  const tenantId = company.tenant.id;
   const label = company.configuration.payload.labels.work_reference;
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -20,10 +21,11 @@ export default function WorkReferences() {
   const [title, setTitle] = useState("");
   const client = useQueryClient();
   const list = useQuery({
-    queryKey: ["work", id, search, page],
+    queryKey: ["work", tenantId, id, search, page],
     queryFn: () =>
       request<Page<WorkReference>>(
         companyPath(
+          tenantId,
           id,
           `work-references/?page=${page}&search=${encodeURIComponent(search)}`,
         ),
@@ -31,7 +33,7 @@ export default function WorkReferences() {
   });
   const create = useMutation({
     mutationFn: () =>
-      request(companyPath(id, "work-references/"), {
+      request(companyPath(tenantId, id, "work-references/"), {
         method: "POST",
         body: JSON.stringify({ code, title, description: "" }),
       }),
@@ -40,8 +42,8 @@ export default function WorkReferences() {
       setCode("");
       setTitle("");
       setPage(1);
-      await client.invalidateQueries({ queryKey: ["work", id] });
-      await client.invalidateQueries({ queryKey: ["activity", id] });
+      await client.invalidateQueries({ queryKey: ["work", tenantId, id] });
+      await client.invalidateQueries({ queryKey: ["activity", tenantId, id] });
     },
   });
   function submit(event: FormEvent) {

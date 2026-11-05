@@ -1,3 +1,5 @@
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
@@ -6,8 +8,18 @@ from django.core.exceptions import ValidationError
 from django.shortcuts import redirect
 from rest_framework.exceptions import APIException
 
-from .models import AuditEvent, Company, ConfigurationRevision, Membership, User, WorkReference
+from .models import (
+    AuditEvent,
+    Company,
+    ConfigurationRevision,
+    Membership,
+    Tenant,
+    TenantMembership,
+    User,
+    WorkReference,
+)
 from .services import create_draft, current_revision, publish_revision
+from .tenancy import authorized_tenant, current_tenant_id
 
 
 class SuperuserOnly:
@@ -59,15 +71,67 @@ class AccountAdmin(SuperuserOnly, UserAdmin):
 class CompanyAdmin(SuperuserOnly, admin.ModelAdmin):
     list_display = ["name", "slug", "currency", "timezone", "is_active"]
 
+    def has_module_permission(self, request):
+        return super().has_module_permission(request) and current_tenant_id() is not None
+
+    def response_add(self, request, obj, post_url_continue=None):
+        return tenant_redirect(super().response_add(request, obj, post_url_continue), request)
+
+    def response_change(self, request, obj):
+        return tenant_redirect(super().response_change(request, obj), request)
+
 
 @admin.register(Membership)
 class MembershipAdmin(SuperuserOnly, admin.ModelAdmin):
     list_display = ["user", "company", "role", "is_active"]
     list_filter = ["company", "role"]
 
+    def has_module_permission(self, request):
+        return super().has_module_permission(request) and current_tenant_id() is not None
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "user":
+            kwargs["queryset"] = User.objects.filter(
+                tenantmembership__tenant_id=current_tenant_id(),
+                tenantmembership__is_active=True,
+            )
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def response_add(self, request, obj, post_url_continue=None):
+        return tenant_redirect(super().response_add(request, obj, post_url_continue), request)
+
+
+@admin.register(Tenant)
+class TenantAdmin(SuperuserOnly, admin.ModelAdmin):
+    list_display = ["name", "slug", "is_active"]
+
+
+@admin.register(TenantMembership)
+class TenantMembershipAdmin(SuperuserOnly, admin.ModelAdmin):
+    list_display = ["tenant", "user", "role", "is_active"]
+    list_filter = ["tenant", "role"]
+
+
+def tenant_redirect(response, request):
+    if (
+        response.status_code in {302, 303}
+        and current_tenant_id()
+        and response.has_header("Location")
+    ):
+        parts = urlsplit(response["Location"])
+        if not parts.netloc and parts.path.startswith("/admin/"):
+            query = dict(parse_qsl(parts.query))
+            query["tenant"] = str(current_tenant_id())
+            response["Location"] = urlunsplit(parts._replace(query=urlencode(query)))
+    return response
+
 
 class CompanyScopedAdmin(admin.ModelAdmin):
     def company_ids(self, request):
+        try:
+            authorized_tenant(request.user, current_tenant_id())
+        except APIException:
+            return Membership.objects.none().values_list("company_id", flat=True)
         return Membership.objects.filter(
             user=request.user,
             role=Membership.Role.ADMIN,
@@ -100,6 +164,9 @@ class CompanyScopedAdmin(admin.ModelAdmin):
         if db_field.name == "company":
             kwargs["queryset"] = Company.objects.filter(pk__in=self.company_ids(request))
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def response_add(self, request, obj, post_url_continue=None):
+        return tenant_redirect(super().response_add(request, obj, post_url_continue), request)
 
 
 class RevisionForm(forms.ModelForm):
@@ -137,7 +204,7 @@ class RevisionAdmin(CompanyScopedAdmin):
             # The parent transaction has rolled back. A competing publication or
             # revoked membership must leave a recoverable admin page, not a 500.
             self.message_user(request, str(error), messages.ERROR)
-            return redirect(request.path)
+            return redirect(request.get_full_path())
 
     def has_add_permission(self, request):
         return self.has_module_permission(request)

@@ -4,11 +4,12 @@ This repository is an independent React Router/Vite + Django/DRF product. The le
 
 - Work only in this standalone repository. Do not push new product changes into the legacy DMA ERP repository.
 
-- Product owner: Omilique IT. Build the full previously scoped ERP for both hosted SaaS and standalone/dedicated installation using one business codebase, API contract, schema and migration path. The current build remains company-scoped; see docs/SAAS_DIRECTION.md. Tenant isolation must precede pooled customer onboarding. Standalone mode retains authorization and does not couple normal ERP operations to the hosted billing service.
+- Product owner: Omilique IT. Build the full ERP for hosted SaaS and standalone/dedicated installation using one business codebase, API contract, schema and migration path. Customer/tenant ownership now scopes the existing foundation; see docs/TENANCY.md and docs/SAAS_DIRECTION.md. New models and infrastructure need their own tenant policies/tests before use. Standalone retains authorization and does not couple normal operations to hosted billing.
 - The nmrajin/omilique_it repositories contain the studio portfolio. Do not treat them as empty ERP repositories or upload ERP source into them without an explicit repository-placement instruction.
 
 - Keep business mutations in backend services shared by the API and Django admin.
 - Company scope is mandatory. Do not introduce fallback company IDs, client-trusted role flags, local production seed stores, or customer-specific branches.
+- Tenant scope is mandatory too. Use tenant_scope(actor, id) for commands/jobs. Default model managers fail closed; all_objects is reserved for migrations/operator inspection and is still subject to PostgreSQL RLS. New owned models need row policies, matching tenant relationships and restricted-role tests. Never run production tenant traffic as a database owner or BYPASSRLS/privileged role.
 - Published configuration revisions are immutable through supported interfaces. Drafts have a base revision and publishing must reject stale drafts.
 - Roles are intentionally limited to company admin/member in this milestone. Fine-grained permissions, MFA and approval review are follow-up work.
 - Work-reference reads retain historical access when a module is disabled; creation is blocked server-side.

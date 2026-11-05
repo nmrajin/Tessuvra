@@ -6,6 +6,7 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied
 
 from .configuration import validate_configuration
 from .models import AuditEvent, Company, ConfigurationRevision, Membership, WorkReference
+from .tenancy import authorized_tenant, current_tenant_id
 
 
 class Conflict(APIException):
@@ -15,6 +16,7 @@ class Conflict(APIException):
 
 
 def membership_for(user, company_id, *, admin=False):
+    authorized_tenant(user, current_tenant_id())
     membership = (
         Membership.objects.select_related("company")
         .filter(
@@ -106,7 +108,9 @@ def create_work_reference(actor, company_id, **values):
     config = current_revision(membership.company)
     if config is None or "projects" not in config.payload["modules"]:
         raise PermissionDenied("Work references are not enabled for this company.")
-    work = WorkReference(company=membership.company, created_by=actor, **values)
+    work = WorkReference(
+        tenant_id=membership.tenant_id, company=membership.company, created_by=actor, **values
+    )
     work.full_clean()
     work.save()
     audit(membership.company, actor, "work_reference.created", work, code=work.code)

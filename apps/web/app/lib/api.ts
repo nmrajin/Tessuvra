@@ -3,10 +3,17 @@ export interface CompanySummary {
   name: string;
   role: "admin" | "member";
 }
+export interface TenantSummary {
+  id: string;
+  name: string;
+  role: "admin" | "member";
+  companies: CompanySummary[];
+}
 export interface Session {
   authenticated: boolean;
   user: { email: string; name: string } | null;
-  companies: CompanySummary[];
+  tenants: TenantSummary[];
+  deployment_mode: "saas" | "standalone";
 }
 export interface Configuration {
   brand: { display_name: string; accent: string };
@@ -14,6 +21,7 @@ export interface Configuration {
   labels: { work_reference: string; customer: string; supplier: string };
 }
 export interface Bootstrap {
+  tenant: { id: string; name: string };
   company: { id: string; name: string; currency: string; timezone: string };
   role: "admin" | "member";
   permissions: { configure_company: boolean; create_work_reference: boolean };
@@ -92,8 +100,8 @@ export async function request<T>(
   return body as T;
 }
 
-export const companyPath = (id: string, path: string) =>
-  `companies/${id}/${path}`;
+export const companyPath = (tenantId: string, id: string, path: string) =>
+  `tenants/${tenantId}/companies/${id}/${path}`;
 export const sessionKey = ["session"] as const;
-export const bootstrapKey = (id: string, email: string) =>
-  ["bootstrap", email, id] as const;
+export const bootstrapKey = (tenantId: string, id: string, email: string) =>
+  ["bootstrap", email, tenantId, id] as const;

@@ -21,14 +21,18 @@ import {
 export default function Overview() {
   const company = useCompany();
   const id = company.company.id;
+  const tenantId = company.tenant.id;
   const work = useQuery({
-    queryKey: ["work", id, "", 1],
+    queryKey: ["work", tenantId, id, "", 1],
     queryFn: () =>
-      request<Page<WorkReference>>(companyPath(id, "work-references/")),
+      request<Page<WorkReference>>(
+        companyPath(tenantId, id, "work-references/"),
+      ),
   });
   const activity = useQuery({
-    queryKey: ["activity", id],
-    queryFn: () => request<Page<Activity>>(companyPath(id, "activity/")),
+    queryKey: ["activity", tenantId, id],
+    queryFn: () =>
+      request<Page<Activity>>(companyPath(tenantId, id, "activity/")),
     enabled: company.permissions.configure_company,
   });
   const label = company.configuration.payload.labels.work_reference;

@@ -6,9 +6,12 @@ export default function Home() {
   if (session.isPending) return <Loading />;
   if (session.error) return <ErrorNotice error={session.error} />;
   if (!session.data.authenticated) return <Navigate to="/login" replace />;
-  const company = session.data.companies[0];
+  const tenant = session.data.tenants.find(
+    (account) => account.companies.length > 0,
+  );
+  const company = tenant?.companies[0];
   return company ? (
-    <Navigate to={`/companies/${company.id}`} replace />
+    <Navigate to={`/tenants/${tenant!.id}/companies/${company.id}`} replace />
   ) : (
     <main className="error-screen">
       <h1>No company assigned</h1>

@@ -2,10 +2,12 @@ import uuid
 
 from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.models import AbstractUser
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 
 from .configuration import default_configuration, validate_configuration, validate_timezone
+from .tenancy import current_tenant_id
 
 
 class UserManager(BaseUserManager):
@@ -42,12 +44,10 @@ class User(AbstractUser):
         return self.email
 
 
-class Company(models.Model):
+class Tenant(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=120)
     slug = models.SlugField(unique=True)
-    currency = models.CharField(max_length=3, default="BDT")
-    timezone = models.CharField(max_length=64, default="Asia/Dhaka", validators=[validate_timezone])
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -57,7 +57,92 @@ class Company(models.Model):
         return self.name
 
 
-class Membership(models.Model):
+class TenantMembership(models.Model):
+    class Role(models.TextChoices):
+        ADMIN = "admin", "Customer administrator"
+        MEMBER = "member", "Member"
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.PROTECT)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    role = models.CharField(max_length=10, choices=Role.choices, default=Role.MEMBER)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["tenant", "user"], name="tenant_member")]
+
+
+class TenantQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        if "tenant" in kwargs or "tenant_id" in kwargs:
+            raise ValidationError("Customer ownership cannot be reassigned.")
+        return super().update(**kwargs)
+
+
+class TenantManager(models.Manager.from_queryset(TenantQuerySet)):
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        tenant_id = current_tenant_id()
+        return queryset.filter(tenant_id=tenant_id) if tenant_id else queryset.none()
+
+    def bulk_create(self, objs, **kwargs):
+        objs = list(objs)
+        for obj in objs:
+            obj.ensure_tenant()
+        return super().bulk_create(objs, **kwargs)
+
+
+class TenantOwned(models.Model):
+    tenant = models.ForeignKey(Tenant, on_delete=models.PROTECT, editable=False)
+    objects = TenantManager()
+    # Migration/operator inspection only. PostgreSQL RLS still applies to this manager.
+    all_objects = models.Manager()
+
+    class Meta:
+        abstract = True
+
+    def ensure_tenant(self):
+        tenant_id = current_tenant_id()
+        if tenant_id is None:
+            raise ValidationError("An authorized customer context is required.")
+        if self.tenant_id is None:
+            self.tenant_id = tenant_id
+        if self.tenant_id != tenant_id:
+            raise ValidationError("Customer ownership does not match the active context.")
+        if hasattr(self, "company_id") and self.company_id:
+            if not Company.objects.filter(pk=self.company_id).exists():
+                raise ValidationError("Company not found in the active customer account.")
+        if not self._state.adding and not type(self).objects.filter(pk=self.pk).exists():
+            raise ValidationError("Record not found in the active customer account.")
+
+    def clean(self):
+        super().clean()
+        self.ensure_tenant()
+
+    def save(self, *args, **kwargs):
+        self.ensure_tenant()
+        return super().save(*args, **kwargs)
+
+
+class Company(TenantOwned):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=120)
+    slug = models.SlugField()
+    currency = models.CharField(max_length=3, default="BDT")
+    timezone = models.CharField(max_length=64, default="Asia/Dhaka", validators=[validate_timezone])
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "slug"], name="tenant_company_slug"),
+            models.UniqueConstraint(fields=["id", "tenant"], name="company_tenant_identity"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class Membership(TenantOwned):
     class Role(models.TextChoices):
         ADMIN = "admin", "Company administrator"
         MEMBER = "member", "Member"
@@ -71,7 +156,7 @@ class Membership(models.Model):
         constraints = [models.UniqueConstraint(fields=["user", "company"], name="one_membership")]
 
 
-class ConfigurationRevision(models.Model):
+class ConfigurationRevision(TenantOwned):
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
         PUBLISHED = "published", "Published"
@@ -105,7 +190,7 @@ class ConfigurationRevision(models.Model):
         return f"{self.company} · revision {self.version} ({self.status})"
 
 
-class WorkReference(models.Model):
+class WorkReference(TenantOwned):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
     code = models.CharField(max_length=32)
@@ -124,7 +209,7 @@ class WorkReference(models.Model):
         return f"{self.code} · {self.title}"
 
 
-class AuditEvent(models.Model):
+class AuditEvent(TenantOwned):
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
     actor = models.ForeignKey(User, on_delete=models.PROTECT)
     action = models.CharField(max_length=60)

@@ -264,6 +264,12 @@ input:not([type="checkbox"]):not([type="color"]):focus {
   margin-bottom: 30px;
   background: #fafbf9;
 }
+.scope-caption {
+  display: block;
+  font-size: 0.62rem;
+  color: #687c63;
+  margin: 0 10px 7px;
+}
 .company-picker svg {
   flex-shrink: 0;
   color: #7e8e82;
@@ -366,9 +372,15 @@ nav > a.active {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 14px;
   padding: 0 40px;
 }
 .breadcrumb {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.75rem;
   color: #4d6256;
 }
@@ -377,6 +389,8 @@ nav > a.active {
   color: #b4bdb4;
 }
 .version-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
   border: 1px solid #dfe6dc;
   padding: 6px 10px;
   border-radius: 5px;

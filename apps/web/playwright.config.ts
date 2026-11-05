@@ -18,6 +18,7 @@ export default defineConfig({
       url: "http://127.0.0.1:8000/health/",
       env: {
         DJANGO_DEBUG: "1",
+        ERP_DEPLOYMENT_MODE: "saas",
         ERP_ALLOW_SQLITE: "1",
         ERP_SQLITE_PATH: ".e2e.sqlite3",
         DEMO_PASSWORD: "local-e2e-password-123!",

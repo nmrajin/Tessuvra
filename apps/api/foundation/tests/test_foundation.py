@@ -16,32 +16,13 @@ from foundation.models import (
     WorkReference,
 )
 from foundation.services import Conflict, create_draft, publish_revision
+from foundation.tenancy import tenant_scope
 
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def world():
-    admin = User.objects.create_user("owner@example.test", "test-password-123!", is_staff=True)
-    reader = User.objects.create_user("member@example.test", "test-password-123!")
-    other = User.objects.create_user("other@example.test", "test-password-123!", is_staff=True)
-    a = Company.objects.create(name="Alpha", slug="alpha")
-    b = Company.objects.create(name="Beta", slug="beta")
-    Membership.objects.create(user=admin, company=a, role="admin")
-    Membership.objects.create(user=reader, company=a, role="member")
-    Membership.objects.create(user=other, company=b, role="admin")
-    for company, actor in [(a, admin), (b, other)]:
-        config = default_configuration()
-        config["brand"]["display_name"] = company.name
-        revision = create_draft(actor, company.pk, config, 0)
-        publish_revision(actor, company.pk, revision.pk)
-    client = APIClient()
-    client.force_authenticate(admin)
-    return admin, reader, other, a, b, client
-
-
 def path(company, suffix):
-    return f"/api/v1/companies/{company.pk}/{suffix}"
+    return f"/api/v1/tenants/{company.tenant_id}/companies/{company.pk}/{suffix}"
 
 
 def test_anonymous_cannot_read_company(world):
@@ -61,7 +42,7 @@ def test_company_context_never_defaults_and_unknown_or_foreign_ids_are_hidden(wo
 
 def test_reader_cannot_draft_publish_or_create_but_can_read(world):
     _, reader, _, a, _, client = world
-    client.force_authenticate(reader)
+    client.force_login(reader)
     assert client.get(path(a, "bootstrap/")).status_code == 200
     assert client.get(path(a, "configuration/")).status_code == 403
     assert client.post(path(a, "configuration/"), {}, format="json").status_code == 403
@@ -234,18 +215,20 @@ def test_admin_lists_and_related_company_choices_are_scoped_and_immutable(world)
     browser = Client()
     browser.force_login(admin)
     foreign = ConfigurationRevision.objects.filter(company=b).first()
-    response = browser.get(f"/admin/foundation/configurationrevision/{foreign.pk}/change/")
+    response = browser.get(
+        f"/admin/foundation/configurationrevision/{foreign.pk}/change/?tenant={a.tenant_id}"
+    )
     assert response.status_code in {302, 403, 404}
     assert b"Beta" not in response.content
 
 
 def test_admin_cannot_forge_a_foreign_company_draft(world):
-    admin, _, _, _, b, _ = world
+    admin, _, _, a, b, _ = world
     client = Client()
     client.force_login(admin)
     before = ConfigurationRevision.objects.filter(company=b).count()
     response = client.post(
-        "/admin/foundation/configurationrevision/add/",
+        f"/admin/foundation/configurationrevision/add/?tenant={a.tenant_id}",
         {
             "company": str(b.pk),
             "base_version": 1,
@@ -262,7 +245,7 @@ def test_admin_can_add_valid_draft_through_same_service(world):
     client = Client()
     client.force_login(admin)
     response = client.post(
-        "/admin/foundation/configurationrevision/add/",
+        f"/admin/foundation/configurationrevision/add/?tenant={a.tenant_id}",
         {
             "company": str(a.pk),
             "base_version": 1,
@@ -298,7 +281,7 @@ def test_admin_stale_base_is_a_form_error_and_saves_nothing(world):
     client.force_login(admin)
     before = ConfigurationRevision.objects.filter(company=a).count()
     response = client.post(
-        "/admin/foundation/configurationrevision/add/",
+        f"/admin/foundation/configurationrevision/add/?tenant={a.tenant_id}",
         {
             "company": str(a.pk),
             "base_version": 0,
@@ -322,7 +305,7 @@ def test_admin_recovers_when_configuration_changes_after_form_validation(world, 
 
     monkeypatch.setattr("foundation.admin.create_draft", competing_publication)
     response = client.post(
-        "/admin/foundation/configurationrevision/add/",
+        f"/admin/foundation/configurationrevision/add/?tenant={a.tenant_id}",
         {
             "company": str(a.pk),
             "base_version": 1,
@@ -361,7 +344,8 @@ def test_postgres_concurrent_drafts_allocate_distinct_versions(world):
 
     def run(_):
         try:
-            return create_draft(admin, company.pk, default_configuration(), 1).version
+            with tenant_scope(admin, company.tenant_id):
+                return create_draft(admin, company.pk, default_configuration(), 1).version
         finally:
             connections.close_all()
 
@@ -383,7 +367,8 @@ def test_postgres_concurrent_publications_have_one_winner(world):
 
     def run(revision):
         try:
-            publish_revision(admin, company.pk, revision.pk)
+            with tenant_scope(admin, company.tenant_id):
+                publish_revision(admin, company.pk, revision.pk)
             return "published"
         except Conflict:
             return "conflict"

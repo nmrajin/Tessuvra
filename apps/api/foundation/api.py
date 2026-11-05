@@ -1,11 +1,12 @@
 from collections.abc import Mapping
 
+from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from rest_framework import serializers, status
-from rest_framework.exceptions import NotAuthenticated, PermissionDenied
+from rest_framework.exceptions import NotAuthenticated, NotFound, PermissionDenied
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -14,7 +15,7 @@ from rest_framework.views import APIView
 from rest_framework.views import exception_handler as drf_exception_handler
 
 from .configuration import MODULES, default_configuration
-from .models import AuditEvent, ConfigurationRevision, Membership, WorkReference
+from .models import AuditEvent, ConfigurationRevision, Membership, TenantMembership, WorkReference
 from .services import (
     create_draft,
     create_work_reference,
@@ -22,6 +23,7 @@ from .services import (
     membership_for,
     publish_revision,
 )
+from .tenancy import authorized_tenant, current_tenant_id, tenant_scope
 
 
 def exception_handler(exc, context):
@@ -90,28 +92,54 @@ class SessionView(APIView):
 
     def get(self, request):
         if not request.user.is_authenticated:
-            return Response({"authenticated": False, "user": None, "companies": []})
-        memberships = (
-            Membership.objects.select_related("company")
+            return Response(
+                {
+                    "authenticated": False,
+                    "user": None,
+                    "tenants": [],
+                    "deployment_mode": settings.ERP_DEPLOYMENT_MODE,
+                }
+            )
+        accounts = (
+            TenantMembership.objects.select_related("tenant")
             .filter(
                 user=request.user,
                 is_active=True,
-                company__is_active=True,
+                tenant__is_active=True,
             )
-            .order_by("company__name")
+            .order_by("tenant__name")
         )
+        if settings.ERP_DEPLOYMENT_MODE == "standalone":
+            accounts = accounts.filter(tenant_id=settings.ERP_STANDALONE_TENANT_ID)
+        tenants = []
+        for account in accounts:
+            with tenant_scope(request.user, account.tenant_id):
+                companies = (
+                    Membership.objects.select_related("company")
+                    .filter(
+                        user=request.user,
+                        is_active=True,
+                        company__is_active=True,
+                    )
+                    .order_by("company__name")
+                )
+                tenants.append(
+                    {
+                        "id": str(account.tenant_id),
+                        "name": account.tenant.name,
+                        "role": account.role,
+                        "companies": [
+                            {"id": str(m.company_id), "name": m.company.name, "role": m.role}
+                            for m in companies
+                        ],
+                    }
+                )
         return Response(
             {
                 "authenticated": True,
                 "user": {"email": request.user.email, "name": request.user.get_full_name()},
-                "companies": [
-                    {
-                        "id": str(m.company_id),
-                        "name": m.company.name,
-                        "role": m.role,
-                    }
-                    for m in memberships
-                ],
+                "tenants": tenants,
+                "deployment_mode": settings.ERP_DEPLOYMENT_MODE,
             }
         )
 
@@ -143,7 +171,19 @@ class LogoutView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class BootstrapView(APIView):
+class TenantAPIView(APIView):
+    def dispatch(self, request, *args, **kwargs):
+        kwargs.pop("tenant_id", None)  # Context has been authorized by middleware.
+        return super().dispatch(request, *args, **kwargs)
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if not getattr(request, "tenant", None) or current_tenant_id() != request.tenant.pk:
+            raise NotFound("An authorized customer context is required.")
+        authorized_tenant(request.user, current_tenant_id())
+
+
+class BootstrapView(TenantAPIView):
     def get(self, request, company_id):
         member = membership_for(request.user, company_id)
         revision = current_revision(member.company)
@@ -152,6 +192,7 @@ class BootstrapView(APIView):
             payload["modules"] = []
         return Response(
             {
+                "tenant": {"id": str(request.tenant.pk), "name": request.tenant.name},
                 "company": {
                     "id": str(member.company_id),
                     "name": member.company.name,
@@ -172,7 +213,7 @@ class BootstrapView(APIView):
         )
 
 
-class ConfigurationView(APIView):
+class ConfigurationView(TenantAPIView):
     def get(self, request, company_id):
         member = membership_for(request.user, company_id, admin=True)
         revisions = ConfigurationRevision.objects.filter(company=member.company)[:25]
@@ -186,14 +227,14 @@ class ConfigurationView(APIView):
         return Response(revision_data(revision), status=status.HTTP_201_CREATED)
 
 
-class PublishView(APIView):
+class PublishView(TenantAPIView):
     def post(self, request, company_id, revision_id):
         membership_for(request.user, company_id, admin=True)
         revision = publish_revision(request.user, company_id, revision_id)
         return Response(revision_data(revision))
 
 
-class WorkReferenceView(APIView):
+class WorkReferenceView(TenantAPIView):
     def get(self, request, company_id):
         member = membership_for(request.user, company_id)
         rows = WorkReference.objects.filter(company=member.company)
@@ -214,7 +255,7 @@ class WorkReferenceView(APIView):
         return Response(WorkSerializer(work).data, status=status.HTTP_201_CREATED)
 
 
-class ActivityView(APIView):
+class ActivityView(TenantAPIView):
     def get(self, request, company_id):
         membership_for(request.user, company_id, admin=True)
         rows = AuditEvent.objects.filter(company_id=company_id).select_related("actor")

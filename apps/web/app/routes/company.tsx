@@ -27,15 +27,16 @@ import {
 import { bootstrapKey, companyPath, request, type Bootstrap } from "../lib/api";
 
 export default function CompanyLayout() {
-  const { companyId = "" } = useParams();
+  const { tenantId = "", companyId = "" } = useParams();
   const session = useSession();
   const client = useQueryClient();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const email = session.data?.user?.email ?? "";
   const bootstrap = useQuery({
-    queryKey: bootstrapKey(companyId, email),
-    queryFn: () => request<Bootstrap>(companyPath(companyId, "bootstrap/")),
+    queryKey: bootstrapKey(tenantId, companyId, email),
+    queryFn: () =>
+      request<Bootstrap>(companyPath(tenantId, companyId, "bootstrap/")),
     enabled: Boolean(session.data?.authenticated),
   });
   const logout = useMutation({
@@ -57,16 +58,17 @@ export default function CompanyLayout() {
     );
   if (!bootstrap.data || !session.data) return <Loading />;
   const data = bootstrap.data;
-  const root = `/companies/${companyId}`;
+  const root = `/tenants/${tenantId}/companies/${companyId}`;
+  const account = session.data.tenants.find((tenant) => tenant.id === tenantId);
   const changeCompany = (id: string) => {
     client.removeQueries({
       predicate: (query) => query.queryKey[0] !== "session",
     });
     setOpen(false);
-    navigate(`/companies/${id}`);
+    navigate(`/tenants/${tenantId}/companies/${id}`);
   };
   return (
-    <CompanyContext.Provider key={companyId} value={data}>
+    <CompanyContext.Provider key={`${tenantId}:${companyId}`} value={data}>
       <div
         className={`workspace ${open ? "nav-open" : ""}`}
         style={
@@ -79,6 +81,41 @@ export default function CompanyLayout() {
           <NavLink to={root} className="wordmark">
             <Layers3 size={24} /> TESSUVRA<span>ERP</span>
           </NavLink>
+          <span className="scope-caption">Customer account</span>
+          <div className="company-picker">
+            <Building2 size={19} />
+            <label className="sr-only" htmlFor="tenant">
+              Customer account
+            </label>
+            <select
+              id="tenant"
+              value={tenantId}
+              disabled={session.data.deployment_mode === "standalone"}
+              onChange={(e) => {
+                const next = session.data.tenants.find(
+                  (tenant) => tenant.id === e.target.value,
+                );
+                if (!next?.companies[0]) return;
+                client.removeQueries({
+                  predicate: (query) => query.queryKey[0] !== "session",
+                });
+                setOpen(false);
+                navigate(
+                  `/tenants/${next.id}/companies/${next.companies[0].id}`,
+                );
+              }}
+            >
+              {session.data.tenants
+                .filter((tenant) => tenant.companies.length)
+                .map((tenant) => (
+                  <option key={tenant.id} value={tenant.id}>
+                    {tenant.name}
+                  </option>
+                ))}
+            </select>
+            <ChevronDown size={14} />
+          </div>
+          <span className="scope-caption">Company</span>
           <div className="company-picker">
             <Building2 size={19} />
             <label className="sr-only" htmlFor="company">
@@ -89,7 +126,7 @@ export default function CompanyLayout() {
               value={companyId}
               onChange={(e) => changeCompany(e.target.value)}
             >
-              {session.data.companies.map((company) => (
+              {account?.companies.map((company) => (
                 <option key={company.id} value={company.id}>
                   {company.name}
                 </option>
@@ -154,7 +191,7 @@ export default function CompanyLayout() {
               <PanelLeft size={20} />
             </button>
             <span className="breadcrumb">
-              Workspace <span>/</span> {data.company.name}
+              {data.tenant.name} <span>/</span> {data.company.name}
             </span>
             <span className="version-chip">
               <span />

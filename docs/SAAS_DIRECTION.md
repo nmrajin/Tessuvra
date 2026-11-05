@@ -65,7 +65,7 @@ The studio portfolio can later advertise the product and link to sign-up or a se
 
 ## First change: make customer identity explicit
 
-Proposed first models are Tenant, TenantMembership, Company with a mandatory tenant owner, and company action grants. Introduce a consistent tenant/company context before adding more transaction modules.
+Tenant, TenantMembership, mandatory company ownership and verified tenant/company context are now implemented in the foundation. PostgreSQL policies protect its five current business tables; company action grants remain coarse admin/member roles. See TENANCY.md for migration, runtime-role and deployment details before adding transaction modules.
 
 The API must authorize the selected tenant and then the selected company, including active membership, tenant status and the requested action. URL, host or header values select context but never grant access.
 
@@ -119,7 +119,7 @@ A customer changes supported settings and published templates through scoped adm
 
 ## Current foundation and next implementation order
 
-The existing foundation has email/session login, company memberships, configuration drafts/publication, work references and audit events. It has no Tenant model, subscription implementation or PostgreSQL row policies. Its earlier 24 backend and four browser checks establish the company-scoped foundation; they do not prove SaaS tenant isolation.
+The foundation now includes customer accounts/memberships, company ownership, tenant-aware API/frontend/admin context, PostgreSQL row policies, same-tenant relationship constraints and standalone account selection. It still has no subscription implementation, production installer, file/queue infrastructure or full ERP transaction modules. Runtime-role and migration tests extend the original foundation checks; actual CI results are recorded on the source reviews. This increment does not complete all hosted-SaaS acceptance gates.
 
 | Milestone | Concrete result | Exit evidence |
 |---|---|---|

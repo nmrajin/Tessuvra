@@ -1,8 +1,8 @@
 # Tessuvra ERP — foundation
 
-An independent Django/DRF backend and React Router/Vite staff workspace. This first slice proves company-scoped data and Django-admin-driven configuration. It does not contain purchasing, stock or ledger transactions yet.
+An independent Django/DRF backend and React Router/Vite staff workspace. The foundation has explicit customer accounts, company access, PostgreSQL row policies and Django-admin-driven configuration. Purchasing, stock and ledger transactions are not implemented yet.
 
-Omilique IT is building one complete ERP for both hosted SaaS and standalone/dedicated installation, with the full previously scoped business modules. Both modes share the same business code, APIs, schema and migrations. Customer tenancy, commercial entitlements, deployment packaging and the remaining ERP modules are still implementation work. See [product and delivery direction](docs/SAAS_DIRECTION.md). The studio's portfolio repositories are separate from this product.
+Omilique IT is building one complete ERP for both hosted SaaS and standalone/dedicated installation, using the same business code, APIs, schema and migrations. Customer tenancy and standalone account selection are implemented; commercial entitlements, production packaging and the remaining ERP modules are follow-up work. See [tenancy and deployment modes](docs/TENANCY.md) and [product direction](docs/SAAS_DIRECTION.md). The studio portfolio repositories are separate from this product.
 
 ## Quick local development
 
@@ -13,7 +13,7 @@ Backend (explicit SQLite development convenience):
 ```bash
 cd apps/api
 uv sync --frozen
-export DJANGO_DEBUG=1 ERP_ALLOW_SQLITE=1
+export DJANGO_DEBUG=1 ERP_ALLOW_SQLITE=1 ERP_DEPLOYMENT_MODE=saas
 uv run python manage.py migrate
 # Supply your own local-only password, at least 12 characters:
 export DEMO_PASSWORD='your-local-development-password'
@@ -29,7 +29,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:5173 and sign in with **owner@example.test** and the DEMO_PASSWORD supplied when the account was first created. The seed command never automatically resets an existing user's password. It creates two clearly marked demo companies only when explicitly invoked with development settings; it refuses production settings.
+Open http://127.0.0.1:5173 and sign in with **owner@example.test** and the supplied DEMO_PASSWORD. The seed command never automatically resets an existing password. On a fresh database it explicitly creates two customer accounts and three demo companies; it refuses production settings. Select a customer account, then a company. Older databases receive explicit migrated ownership mappings; see the tenancy notes before importing real data.
 
 The frontend proxies API/admin/static requests to Django, keeping the browser on one origin. No browser access/refresh tokens or production seed fallbacks are used. Fonts are served locally.
 
@@ -52,7 +52,7 @@ uv run ruff format --check .
 uv run pytest -q
 ```
 
-The test settings explicitly permit SQLite only when DATABASE_URL is absent. Set a PostgreSQL DATABASE_URL to run the two concurrency tests; SQLite skips them instead of pretending to verify row locking.
+The test settings explicitly permit SQLite only when DATABASE_URL is absent. PostgreSQL CI also runs two concurrency tests and three restricted-role/RLS tests; SQLite skips those five checks. The backend suite includes a real schema/data migration test.
 
 ```bash
 cd apps/web
@@ -76,7 +76,7 @@ docker compose run --rm api uv run --no-dev python manage.py seed_demo
 docker compose up
 ```
 
-Open http://127.0.0.1:8080. Demo seeding is optional; for real local provisioning, use createsuperuser, add Company and Membership records, and publish an initial configuration. A platform superuser needs an explicit company membership to operate company-scoped configuration.
+Open http://127.0.0.1:8080. For local operator provisioning, create a platform superuser, add Tenant/TenantMembership records, select the account in Django admin, then add Company/Membership records and publish configuration. Operating company configuration requires explicit customer and company memberships. For standalone, set ERP_DEPLOYMENT_MODE=standalone and ERP_STANDALONE_TENANT_ID to that explicit customer UUID. Both modes retain the same permissions.
 
 Compose is development integration only and was not executed in the initial workspace (no Docker daemon). Production needs TLS/reverse-proxy validation, secrets management, security review, MFA, distributed throttling, observability and proven backup/restore before deployment.
 
@@ -84,13 +84,13 @@ Compose is development integration only and was not executed in the initial work
 
 | Endpoint | Access |
 |---|---|
-| GET /api/v1/session/ | Session status + CSRF cookie |
+| GET /api/v1/session/ | Session status, authorized customer/company lists, deployment mode + CSRF cookie |
 | POST /api/v1/auth/login/, logout/ | CSRF-protected session operations |
-| GET /api/v1/companies/{id}/bootstrap/ | Active company members |
-| GET/POST /api/v1/companies/{id}/configuration/ | Company administrators |
-| POST /api/v1/companies/{id}/configuration/{revision}/publish/ | Company administrators; base-version conflict checks |
-| GET/POST /api/v1/companies/{id}/work-references/ | Members read; administrators create when enabled |
-| GET /api/v1/companies/{id}/activity/ | Company administrators |
+| GET /api/v1/tenants/{tenant}/companies/{id}/bootstrap/ | Active customer and company members |
+| GET/POST /api/v1/tenants/{tenant}/companies/{id}/configuration/ | Company administrators within the active customer |
+| POST /api/v1/tenants/{tenant}/companies/{id}/configuration/{revision}/publish/ | Company administrators; base-version conflict checks |
+| GET/POST /api/v1/tenants/{tenant}/companies/{id}/work-references/ | Members read; administrators create when enabled |
+| GET /api/v1/tenants/{tenant}/companies/{id}/activity/ | Company administrators |
 
 ## Repository workflow
 

@@ -30,6 +30,7 @@ export default function SettingsPage() {
 function ConfigurationForm() {
   const company = useCompany();
   const id = company.company.id;
+  const tenantId = company.tenant.id;
   const client = useQueryClient();
   const [payload, setPayload] = useState<Configuration>(() =>
     structuredClone(company.configuration.payload),
@@ -37,13 +38,15 @@ function ConfigurationForm() {
   const [saved, setSaved] = useState<Revision | null>(null);
   const [published, setPublished] = useState(false);
   const history = useQuery({
-    queryKey: ["configuration", id],
+    queryKey: ["configuration", tenantId, id],
     queryFn: () =>
-      request<{ revisions: Revision[] }>(companyPath(id, "configuration/")),
+      request<{ revisions: Revision[] }>(
+        companyPath(tenantId, id, "configuration/"),
+      ),
   });
   const draft = useMutation({
     mutationFn: () =>
-      request<Revision>(companyPath(id, "configuration/"), {
+      request<Revision>(companyPath(tenantId, id, "configuration/"), {
         method: "POST",
         body: JSON.stringify({
           base_version: company.configuration.version,
@@ -53,20 +56,24 @@ function ConfigurationForm() {
     onSuccess: async (revision) => {
       setSaved(revision);
       setPublished(false);
-      await client.invalidateQueries({ queryKey: ["configuration", id] });
+      await client.invalidateQueries({
+        queryKey: ["configuration", tenantId, id],
+      });
     },
   });
   const publish = useMutation({
     mutationFn: (revision: Revision) =>
       request<Revision>(
-        companyPath(id, `configuration/${revision.id}/publish/`),
+        companyPath(tenantId, id, `configuration/${revision.id}/publish/`),
         { method: "POST" },
       ),
     onSuccess: async () => {
       setPublished(true);
       await client.invalidateQueries({ queryKey: ["bootstrap"] });
-      await client.invalidateQueries({ queryKey: ["configuration", id] });
-      await client.invalidateQueries({ queryKey: ["activity", id] });
+      await client.invalidateQueries({
+        queryKey: ["configuration", tenantId, id],
+      });
+      await client.invalidateQueries({ queryKey: ["activity", tenantId, id] });
     },
   });
   function changed(next: Configuration) {
@@ -90,7 +97,7 @@ function ConfigurationForm() {
         </div>
         <a
           className="secondary"
-          href="/admin/foundation/configurationrevision/"
+          href={`/admin/foundation/configurationrevision/?tenant=${tenantId}`}
           target="_blank"
           rel="noreferrer"
         >
