@@ -53,7 +53,7 @@ export default function InvitePage() {
     },
   });
   return (
-    <main className="account-page">
+    <main id="main-content" tabIndex={-1} className="account-page">
       <Link to="/">← Tessuvra</Link>
       <span className="eyebrow">COMPANY INVITATION</span>
       <h1>Join your company</h1>

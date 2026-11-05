@@ -242,6 +242,10 @@ class BootstrapView(TenantAPIView):
                     "manage_catalog": "catalog.manage" in grants,
                     "read_partners": "partners.read" in grants,
                     "manage_partners": "partners.manage" in grants,
+                    **{
+                        f"{verb}_requisitions": f"purchasing.{verb}" in grants
+                        for verb in ["read", "create", "manage", "approve", "configure"]
+                    },
                 },
                 "configuration": {
                     "version": revision.version if revision else 0,

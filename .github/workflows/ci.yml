@@ -47,6 +47,8 @@ jobs:
       - run: uv run python manage.py makemigrations --check --dry-run
       - run: uv run python manage.py export_master_contract --check
         working-directory: apps/api
+      - run: uv run python manage.py export_purchasing_contract --check
+      - run: uv run pip-audit --path .venv/lib/python3.12/site-packages
       - run: uv run pytest -q
 
   web:
@@ -65,9 +67,12 @@ jobs:
       - run: npm ci
       - run: npm run contract:check
         working-directory: apps/web
+      - run: npm run audit:dependencies
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm run build
+      - run: sudo apt-get update -qq && sudo apt-get install -y nginx
+      - run: python ../../scripts/check_edge.py
 
   browser:
     needs: [api, web]
@@ -103,5 +108,15 @@ jobs:
         working-directory: apps/web
       - run: npx playwright install --with-deps chromium --only-shell
         working-directory: apps/web
-      - run: npm run test:e2e
+      - run: npm run build
         working-directory: apps/web
+      - run: npm run test:e2e
+        env:
+          ERP_TEST_BUILD: "1"
+        working-directory: apps/web
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: browser-audit
+          path: apps/web/test-results/
+          retention-days: 7

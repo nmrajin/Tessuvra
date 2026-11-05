@@ -45,6 +45,8 @@ def session_verified(request, security=None):
 def mark_session(request, security):
     request.session["security_version"] = security.version
     request.session["mfa_verified"] = bool(security.confirmed_at)
+    request.session["last_activity"] = time.time()
+    request.session.set_expiry(timezone.now() + timedelta(seconds=settings.SESSION_COOKIE_AGE))
 
 
 def password_required(user, password):

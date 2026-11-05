@@ -13,7 +13,7 @@ export default function Home() {
   return company ? (
     <Navigate to={`/tenants/${tenant!.id}/companies/${company.id}`} replace />
   ) : (
-    <main className="error-screen">
+    <main id="main-content" tabIndex={-1} className="error-screen">
       <h1>No company assigned</h1>
       <p>
         Your account is signed in but has no active company membership. Ask your

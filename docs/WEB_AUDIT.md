@@ -1,0 +1,49 @@
+# Web audit and corrections — 5 November 2026
+
+Scope: implemented Tessuvra foundation, authentication/access/configuration, masters and purchase-requisition screens/API, production SPA output and Nginx rules. This is a source and automated-browser audit, not a penetration-test certification or production deployment acceptance.
+
+## Findings fixed
+
+| Finding | Correction and regression evidence |
+|---|---|
+| Installed Python dependencies had known advisories | DRF 3.16.1 → 3.18.3; cryptography 46.0.7 → 50.0.2; pytest 8.4.2 → 9.2.0. The initial scan reported 14 entries representing 10 distinct advisories across these three packages; duplicate advisory IDs were counted once. Rescan finds zero known advisories. Some cryptography issues affect APIs unused by this app; upgrading also updates its bundled OpenSSL. |
+| Password throttles were worker-local | Database-backed per-normalized-identity HMAC buckets; five failed passwords lock authentication for five minutes, shared across workers and login attempts. Nginx adds IP rate limits. API IP throttle cache is still local; a multi-edge production installation needs shared ingress limits. |
+| Session lifetime could extend with activity; logout did not notify other tabs | Eight-hour absolute and 30-minute idle limits, version checks, cross-tab sign-in/out broadcasts, cache clearing on identity changes/expiry and back-forward-cache reload. Backend/browser regressions verify these. |
+| Missing SPA script policy/security response headers | Build hashes the exact static inline bootstrap scripts; production shell allows self and those hashes, with no script `unsafe-inline`/`unsafe-eval`. CSP blocks injected scripts. Same-origin resource restrictions, no framing, nosniff, referrer/permissions policy and no-store shell/API/admin responses are covered. Inline styles remain allowed for validated company branding and native admin styling. |
+| Faint text and brand-dependent contrast | Darker muted/table/nav/status text, computed black/white foreground for brand buttons and a readable derived brand text color. axe scans login, working screens and create forms after real authentication. |
+| Mobile drawer lacked a complete keyboard boundary | Dialog semantics, inert background/closed navigation, focus entry/trap, Escape/close and focus restoration. Browser checks exercise keyboard behavior. |
+| Error feedback and keyboard entry needed improvement | Focusable live error notices with field messages, a skip-to-content link and named main targets. Decision textarea has an explicit accessible name. |
+| Avoidable font payload and asset caching/compression gaps | Local Latin font files, route-split production build, immutable fingerprinted assets with gzip; missing assets return 404 without immutable caching; HTML remains no-store. |
+| Privileged delegated grants could avoid administrator enrollment policy | Configuration publication and requisition configuration/decisions require MFA enrollment when the production policy is enabled, including custom roles. Enrolled sessions still require factor verification. |
+| Production settings/proxy inputs were too permissive | Validate Fernet keys at startup, explicit production hosts and a sufficiently long independent secret; JSON-only rendering, 1 MiB body bound, explicit trusted-proxy option and proxy-count handling. Nginx overwrites forwarded IP values. |
+
+## Repeatable checks
+
+Both CI pipelines now run installed Python and npm dependency scans, backend lint/system/migration/contract checks, the PostgreSQL suite, frontend formatting/types/build and the production-bundle browser suite. Browser artifacts include axe findings and Lighthouse JSON. `scripts/check_edge.py` starts Nginx with the shipped rules and tests shell CSP/security headers, gzip/immutable assets and missing-asset behavior.
+
+Local SQLite run: **78 passed, 12 PostgreSQL cases skipped**. PostgreSQL runner results must be checked on the exact review commit; they cover actual runtime-role RLS and races, not simulated row locks. See the PR/MR pipeline for the final observed counts.
+
+Initial measured production login on local HTTP/Vite preview, mobile Lighthouse simulation: **Performance 92, Accessibility 100, Best practices 96**, FCP 2.08 s, LCP 2.62 s, TBT 193 ms, CLS 0.030. These are one laboratory run, not user field metrics or an authenticated-workspace performance certification. The preview server is for local inspection only; Nginx is the shipped server. Later runs and raw reports are retained in CI artifacts. SEO is deliberately excluded because this is a private, noindex ERP.
+
+The initial 96 best-practices result exposed Zod probing `new Function` under the strict policy. The app now configures its interpreter mode before schema creation, preserving CSP without permitting eval. A browser regression asserts that legitimate login and navigation produce no Chrome issues; the separate injection test still proves blocking. The corrected local rerun scored **95 performance / 100 accessibility / 100 best practices** (FCP 2.03 s, LCP 2.56 s, TBT 61 ms, CLS 0.030), with no legitimate-navigation Chrome issues; an aggregate score does not establish production acceptance.
+
+## Deployment acceptance still needed
+
+- Install behind HTTPS and test the real trusted proxy chain. `ERP_TRUST_PROXY=1` is allowed only when the API is unreachable except through the trusted ingress that overwrites forwarded headers. The supplied development Compose HTTP listener is not a production TLS configuration. An outer TLS terminator needs an explicitly validated ingress configuration; forwarding HTTP as HTTPS from an untrusted client is not supported.
+- Run `manage.py check --deploy` using the restricted PostgreSQL runtime role after owner-run migrations and runtime grants. Set the explicit deployment mode, host/origin list, independent Django/Fernet secrets and mandatory administrator MFA. Test cookie/CSRF/redirect behavior over actual HTTPS. HSTS starts at one hour; domain-wide/preload policies require deliberate domain ownership review.
+- Schedule `prune_login_buckets` and Django `clearsessions` daily, wire ingress/login alerts, and rehearse key recovery and database backup/restore. The new cleanup command is implemented; no external scheduler was configured by this change.
+- Finish password recovery/email delivery, operator identity recovery, authentication-event reporting, operational monitoring, supported installation/upgrades and load/recovery acceptance before any customer production release.
+
+The full ERP scope is not complete. See FOUNDATION_STATUS.md and PURCHASING.md for implemented operations and the remaining modules.
+
+## Primary guidance consulted
+
+- [Django deployment checklist](https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/)
+- [OWASP HTTP headers](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html)
+- [W3C form notifications](https://www.w3.org/WAI/tutorials/forms/notifications/)
+- [Vite preview configuration](https://vite.dev/config/preview-options.html)
+- [DRF security advisories](https://github.com/encode/django-rest-framework/security/advisories)
+- [cryptography changelog](https://cryptography.io/en/latest/changelog/)
+- [axe Playwright API](https://github.com/dequelabs/axe-core-npm/blob/develop/packages/playwright/README.md)
+
+- [Zod CSP/interpreter configuration](https://zod.dev/compile#content-security-policy)

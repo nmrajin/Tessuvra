@@ -18,6 +18,11 @@ from .models import Company, CompanyRole, Invitation, Membership, TenantMembersh
 from .tenancy import _database_scope, authorized_tenant, current_tenant_id, runtime_role_is_safe
 
 PERMISSIONS = {
+    "purchasing.read": "Read purchase requisitions",
+    "purchasing.create": "Create and submit own requisitions",
+    "purchasing.manage": "Manage company requisition drafts and cancellations",
+    "purchasing.approve": "Approve or reject independent requisitions",
+    "purchasing.configure": "Configure requisition approval policy",
     "catalog.read": "Read items and units",
     "catalog.manage": "Maintain items and units",
     "partners.read": "Read customers and suppliers",
@@ -48,6 +53,20 @@ def require_permission(actor, company_id, permission):
     member = membership_for(actor, company_id)
     if permission not in permissions_for(member):
         raise PermissionDenied("Your company role does not allow this action.")
+    if settings.ERP_REQUIRE_ADMIN_MFA and permission in {
+        "access.manage",
+        "configuration.publish",
+        "purchasing.configure",
+        "purchasing.approve",
+    }:
+        from .security import security_for
+
+        if not security_for(actor).confirmed_at:
+            error = PermissionDenied(
+                "Set up MFA in Account security before this privileged action."
+            )
+            error.default_code = "mfa_enrollment_required"
+            raise error
     return member
 
 

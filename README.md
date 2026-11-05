@@ -1,8 +1,8 @@
 # Tessuvra ERP — foundation
 
-An independent Django/DRF backend and React Router/Vite staff workspace. The foundation has explicit customer accounts, company access, PostgreSQL row policies, company roles/invitations, authenticator MFA, shared item/unit/partner masters and Django-admin-driven configuration. Purchasing, stock and ledger transactions are not implemented yet.
+An independent Django/DRF backend and React Router/Vite staff workspace. The foundation has explicit customer accounts, company access, PostgreSQL row policies, company roles/invitations, authenticator MFA, shared item/unit/partner masters and Django-admin-driven configuration. Purchase requisitions now support versioned drafts, company numbering, independent approvals and historical snapshots. Purchase orders, stock and ledger transactions remain planned.
 
-Omilique IT is building one complete ERP for both hosted SaaS and standalone/dedicated installation, using the same business code, APIs, schema and migrations. Customer tenancy and standalone account selection are implemented; commercial entitlements, production packaging and the remaining ERP modules are follow-up work. See [shared master data](docs/MASTER_DATA.md), [access management](docs/ACCESS.md), [tenancy and deployment modes](docs/TENANCY.md) and [product direction](docs/SAAS_DIRECTION.md). The studio portfolio repositories are separate from this product.
+Omilique IT is building one complete ERP for both hosted SaaS and standalone/dedicated installation, using the same business code, APIs, schema and migrations. Customer tenancy and standalone account selection are implemented; commercial entitlements, production packaging and the remaining ERP modules are follow-up work. See [purchase requisitions](docs/PURCHASING.md), [web audit](docs/WEB_AUDIT.md), [shared master data](docs/MASTER_DATA.md), [access management](docs/ACCESS.md), [tenancy and deployment modes](docs/TENANCY.md) and [product direction](docs/SAAS_DIRECTION.md). The studio portfolio repositories are separate from this product.
 
 ## Quick local development
 
@@ -41,7 +41,7 @@ The frontend proxies API/admin/static requests to Django, keeping the browser on
 4. Switch to the second company and verify it is unchanged.
 5. Alternatively open Django admin → Configuration revisions, add a revision using the current published base version, and use the Publish action. The frontend consumes that publication too.
 
-Work references are the only implemented transaction-module entry point. Shared Units, Items and customer/supplier masters are core company data; they do not implement stock balances, purchasing documents or financial postings. Planned modules cannot be enabled until implemented. Company administrators cannot edit or delete published revisions or grant themselves global identity/platform permissions. Company roles can separately grant configuration drafting, publication, work and audit actions.
+Work references and purchase requisitions are implemented module entry points. Shared Units, Items and customer/supplier masters feed the requisition workflow. They do not implement stock balances, purchase orders or financial postings. Planned modules cannot be enabled until implemented. Company administrators cannot edit or delete published revisions or grant themselves global identity/platform permissions. Company roles can separately grant configuration drafting, publication, work and audit actions.
 
 ## Checks
 
@@ -50,10 +50,12 @@ cd apps/api
 uv run ruff check .
 uv run ruff format --check .
 uv run python manage.py export_master_contract --check
+uv run python manage.py export_purchasing_contract --check
+uv run pip-audit --path .venv/lib/python3.12/site-packages
 uv run pytest -q
 ```
 
-The test settings explicitly permit SQLite only when DATABASE_URL is absent. PostgreSQL CI also runs four concurrency/replay checks and four restricted-role/RLS checks across seven test cases; SQLite skips those seven cases plus two master-data policy/concurrency cases. The backend suite includes a real schema/data migration test.
+The test settings explicitly permit SQLite only when DATABASE_URL is absent. Twelve PostgreSQL-only cases verify concurrency, replay and restricted-role/RLS behavior; SQLite skips those cases. The backend suite includes a real schema/data migration test.
 
 ```bash
 cd apps/web
@@ -62,7 +64,7 @@ npm run format:check
 npm run typecheck
 npm run build
 npx playwright install chromium --only-shell
-npm run test:e2e
+ERP_TEST_BUILD=1 npm run test:e2e
 ```
 
 Browser tests start the real API and frontend on ports 8000/5173 and use an isolated development SQLite file by default, or DATABASE_URL if supplied. They use dedicated example.test accounts. Do not point them at a production database. No production login credentials are bundled.
@@ -80,7 +82,7 @@ docker compose up
 
 Open http://127.0.0.1:8080. For operator provisioning, create a platform superuser, add Tenant/TenantMembership records, then run the `provision_company` command documented in docs/ACCESS.md to create a company and its first administrator. Other teammates join through explicit invitations. Publish the initial configuration. Operating company configuration requires explicit customer and company memberships. For standalone, set ERP_DEPLOYMENT_MODE=standalone and ERP_STANDALONE_TENANT_ID to that explicit customer UUID. Both modes retain the same permissions.
 
-Compose is development integration only and was not executed in the initial workspace (no Docker daemon). Production needs TLS/reverse-proxy validation, secrets management, security review, MFA-key provisioning/recovery, distributed throttling, observability and proven backup/restore before deployment.
+Compose is development integration only and was not executed in the initial workspace (no Docker daemon). Production needs TLS/reverse-proxy validation, secrets management, security review, MFA-key provisioning/recovery, shared ingress throttling, observability and proven backup/restore before deployment.
 
 ## API surface
 
@@ -113,3 +115,5 @@ The private [GitHub](https://github.com/nmrajin/Tessuvra) and [GitLab](https://g
 Both `.github/workflows/ci.yml` and `.gitlab-ci.yml` run backend checks with PostgreSQL, frontend checks/build, and browser tests against the real backend.
 
 See [foundation status](docs/FOUNDATION_STATUS.md) and [agent conventions](AGENTS.md) for current limits and next steps.
+
+Purchase-requisition endpoints and the setup/lifecycle rules are documented in [PURCHASING.md](docs/PURCHASING.md). Production browser/security/dependency checks and remaining deployment acceptance are documented in [WEB_AUDIT.md](docs/WEB_AUDIT.md).

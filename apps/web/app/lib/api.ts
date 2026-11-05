@@ -36,6 +36,11 @@ export interface Bootstrap {
     manage_catalog: boolean;
     read_partners: boolean;
     manage_partners: boolean;
+    read_requisitions: boolean;
+    create_requisitions: boolean;
+    manage_requisitions: boolean;
+    approve_requisitions: boolean;
+    configure_requisitions: boolean;
   };
   configuration: { version: number; payload: Configuration };
   module_registry: Record<string, { label: string; available: boolean }>;
@@ -73,6 +78,7 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    public fields: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -96,19 +102,29 @@ export async function request<T>(
     headers,
     credentials: "same-origin",
   });
+  const announce = (action: string) => {
+    if (typeof BroadcastChannel !== "undefined") {
+      const channel = new BroadcastChannel("tessuvra-auth");
+      channel.postMessage(action);
+      channel.close();
+    }
+  };
+  if (response.ok && path === "auth/logout/") announce("signed-out");
   if (response.status === 204) return undefined as T;
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    const fields =
-      body?.fields && Object.keys(body.fields).length
-        ? ` ${JSON.stringify(body.fields)}`
-        : "";
+    if (body?.code === "authentication_required") {
+      window.dispatchEvent(new Event("tessuvra-auth-expired"));
+    }
     throw new ApiError(
       response.status,
       body?.code ?? "request_failed",
-      (body?.detail ?? "Request failed. Refresh and try again.") + fields,
+      body?.detail ?? "Request failed. Refresh and try again.",
+      body?.fields ?? {},
     );
   }
+  if (["auth/login/", "auth/mfa/verify/"].includes(path) && body?.authenticated)
+    announce("signed-in");
   return body as T;
 }
 

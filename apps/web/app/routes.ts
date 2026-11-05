@@ -13,5 +13,8 @@ export default [
     route("items", "routes/items.tsx"),
     route("units", "routes/units.tsx"),
     route("partners", "routes/partners.tsx"),
+    route("requisitions", "routes/requisitions.tsx"),
+    route("requisitions/:requisitionId", "routes/requisition.tsx"),
+    route("requisition-policy", "routes/requisition-policy.tsx"),
   ]),
 ] satisfies RouteConfig;

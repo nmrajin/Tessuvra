@@ -54,20 +54,24 @@ def runtime_role_is_safe():
                 WHERE datname = current_database()), 'MEMBER') OR EXISTS (
                 SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public'
-                  AND (c.relname LIKE 'foundation_%%' OR c.relname LIKE 'masters_%%')
+                  AND (c.relname LIKE 'foundation_%%' OR c.relname LIKE 'masters_%%'
+                    OR c.relname LIKE 'purchasing_%%')
                   AND pg_has_role(current_user, c.relowner, 'MEMBER') AND c.relrowsecurity
             ) OR EXISTS (
                 SELECT 1 FROM pg_roles privileged
                 WHERE (privileged.rolsuper OR privileged.rolbypassrls)
                   AND pg_has_role(current_user, privileged.oid, 'MEMBER')
-            )) AND (SELECT count(*) = 10 FROM pg_class c
+            )) AND (SELECT count(*) = 15 FROM pg_class c
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public' AND c.relname IN (
                     'foundation_company', 'foundation_membership',
                     'foundation_configurationrevision',
                     'foundation_workreference', 'foundation_auditevent',
                     'foundation_companyrole', 'foundation_invitation',
-                    'masters_unit', 'masters_item', 'masters_partner'
+                    'masters_unit', 'masters_item', 'masters_partner',
+                    'purchasing_approvalpolicy', 'purchasing_numbersequence',
+                    'purchasing_requisition', 'purchasing_requisitionline',
+                    'purchasing_approvaldecision'
                 ) AND c.relrowsecurity AND c.relforcerowsecurity)
             FROM pg_roles r WHERE r.rolname = current_user
         """)

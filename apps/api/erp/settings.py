@@ -3,6 +3,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 from uuid import UUID
 
+from cryptography.fernet import Fernet
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -11,6 +12,11 @@ ERP_ENFORCE_RUNTIME_ROLE = not DEBUG
 ERP_REQUIRE_ADMIN_MFA = os.getenv("ERP_REQUIRE_ADMIN_MFA", "0" if DEBUG else "1") == "1"
 ERP_MFA_ENCRYPTION_KEYS = list(filter(None, os.getenv("ERP_MFA_ENCRYPTION_KEYS", "").split(",")))
 ERP_MFA_ALLOW_DEVELOPMENT_KEY = DEBUG
+try:
+    for key in ERP_MFA_ENCRYPTION_KEYS:
+        Fernet(key)
+except (ValueError, TypeError):
+    raise ImproperlyConfigured("ERP_MFA_ENCRYPTION_KEYS contains an invalid Fernet key.") from None
 if not DEBUG and not ERP_MFA_ENCRYPTION_KEYS:
     raise ImproperlyConfigured("Set ERP_MFA_ENCRYPTION_KEYS outside development.")
 ERP_DEPLOYMENT_MODE = os.getenv("ERP_DEPLOYMENT_MODE", "saas" if DEBUG else "")
@@ -40,6 +46,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "foundation",
     "masters",
+    "purchasing",
     "drf_spectacular",
 ]
 MIDDLEWARE = [
@@ -97,6 +104,7 @@ elif DEBUG and os.getenv("ERP_ALLOW_SQLITE") == "1":
 else:
     raise ImproperlyConfigured("Set DATABASE_URL (or explicitly enable development SQLite).")
 AUTH_USER_MODEL = "foundation.User"
+AUTHENTICATION_BACKENDS = ["foundation.authentication.LimitedModelBackend"]
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -110,6 +118,8 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+SESSION_COOKIE_AGE = 8 * 60 * 60
+ERP_SESSION_IDLE_SECONDS = 30 * 60
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SECURE = not DEBUG
@@ -119,7 +129,24 @@ CSRF_TRUSTED_ORIGINS = list(filter(None, os.getenv("CSRF_TRUSTED_ORIGINS", "").s
 SECURE_SSL_REDIRECT = not DEBUG
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
+DATA_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 1000
+SECURE_REFERRER_POLICY = "same-origin"
+SECURE_HSTS_SECONDS = 0 if DEBUG else 3600
+if os.getenv("ERP_TRUST_PROXY", "0") == "1":
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+if not DEBUG:
+    if not os.getenv("DJANGO_ALLOWED_HOSTS") or "*" in ALLOWED_HOSTS:
+        raise ImproperlyConfigured(
+            "Production requires explicit DJANGO_ALLOWED_HOSTS without wildcard *."
+        )
+    if len(SECRET_KEY) < 50:
+        raise ImproperlyConfigured(
+            "Use an independent DJANGO_SECRET_KEY of at least 50 characters."
+        )
 REST_FRAMEWORK = {
+    "NUM_PROXIES": 1 if os.getenv("ERP_TRUST_PROXY", "0") == "1" else 0,
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import login
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
@@ -85,7 +86,7 @@ class VerifyView(SecurityView):
         user = pending_user(request)
         security = verify_factor(user, **data)
         request.session.flush()
-        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
         request.session.set_expiry(None)
         mark_session(request, security)
         return Response({"authenticated": True})

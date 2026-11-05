@@ -188,19 +188,25 @@ function ConfigurationForm() {
             </label>
           </div>
           <h3>Enabled capabilities</h3>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={payload.modules.includes("projects")}
-              onChange={(e) =>
-                changed({
-                  ...payload,
-                  modules: e.target.checked ? ["projects"] : [],
-                })
-              }
-            />
-            Work references
-          </label>
+          {Object.entries(company.module_registry)
+            .filter(([, item]) => item.available)
+            .map(([key, item]) => (
+              <label className="checkbox" key={key}>
+                <input
+                  type="checkbox"
+                  checked={payload.modules.includes(key)}
+                  onChange={(e) =>
+                    changed({
+                      ...payload,
+                      modules: e.target.checked
+                        ? [...payload.modules, key]
+                        : payload.modules.filter((value) => value !== key),
+                    })
+                  }
+                />
+                {item.label}
+              </label>
+            ))}
           <p className="muted small">
             Disabling hides new entry points and blocks new records. Existing
             records remain available through authorized reads.
@@ -254,7 +260,9 @@ function ConfigurationForm() {
             <p>{payload.labels.work_reference}s</p>
             <small>
               {payload.modules.length
-                ? "Work references enabled"
+                ? payload.modules
+                    .map((key) => company.module_registry[key]?.label)
+                    .join(", ")
                 : "No work module enabled"}
             </small>
           </div>

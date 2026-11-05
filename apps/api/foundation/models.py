@@ -213,6 +213,15 @@ class UserSecurity(models.Model):
     version = models.PositiveIntegerField(default=0)
 
 
+class LoginBucket(models.Model):
+    """Pseudonymous identity-level login limits, shared across application workers."""
+
+    key = models.CharField(primary_key=True, max_length=64)
+    failures = models.PositiveIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class ConfigurationRevision(TenantOwned):
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
@@ -259,7 +268,8 @@ class WorkReference(TenantOwned):
     class Meta:
         ordering = ["-created_at"]
         constraints = [
-            models.UniqueConstraint(fields=["company", "code"], name="company_work_code")
+            models.UniqueConstraint(fields=["company", "code"], name="company_work_code"),
+            models.UniqueConstraint(fields=["id", "company", "tenant"], name="work_scope_identity"),
         ]
 
     def __str__(self):

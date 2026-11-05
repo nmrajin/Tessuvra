@@ -55,6 +55,10 @@ class Item(MasterRecord):
     class Meta(MasterRecord.Meta):
         constraints = [
             models.UniqueConstraint(Lower("code"), "company", name="item_company_code_ci"),
+            models.UniqueConstraint(fields=["id", "company", "tenant"], name="item_scope_identity"),
+            models.UniqueConstraint(
+                fields=["id", "base_unit", "company", "tenant"], name="item_unit_scope_identity"
+            ),
             models.CheckConstraint(
                 condition=Q(kind__in=["stock", "service"]), name="item_kind_valid"
             ),
@@ -71,6 +75,9 @@ class Partner(MasterRecord):
     class Meta(MasterRecord.Meta):
         constraints = [
             models.UniqueConstraint(Lower("code"), "company", name="partner_company_code_ci"),
+            models.UniqueConstraint(
+                fields=["id", "company", "tenant"], name="partner_scope_identity"
+            ),
             models.CheckConstraint(
                 condition=Q(is_customer=True) | Q(is_supplier=True), name="partner_has_role"
             ),

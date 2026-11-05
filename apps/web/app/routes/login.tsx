@@ -8,6 +8,8 @@ import { z } from "zod";
 import { ErrorNotice, useSession } from "../components";
 import { request } from "../lib/api";
 
+z.config({ jitless: true });
+
 const schema = z.object({
   email: z.email(),
   password: z.string().min(1).max(256),
@@ -56,7 +58,7 @@ export default function Login() {
   }
   if (session.data?.authenticated) return <Navigate to="/" replace />;
   return (
-    <main className="login-layout">
+    <main id="main-content" tabIndex={-1} className="login-layout">
       <section className="login-story">
         <div className="wordmark">
           <Layers3 size={26} /> TESSUVRA<span>ERP</span>
@@ -130,6 +132,10 @@ export default function Login() {
               <input
                 type="email"
                 autoComplete="username"
+                aria-invalid={Boolean(form.formState.errors.email)}
+                aria-describedby={
+                  form.formState.errors.email ? "login-email-error" : undefined
+                }
                 {...form.register("email")}
                 required
               />
@@ -138,11 +144,32 @@ export default function Login() {
               Password
               <input
                 type="password"
+                maxLength={256}
                 autoComplete="current-password"
+                aria-invalid={Boolean(form.formState.errors.password)}
+                aria-describedby={
+                  form.formState.errors.password
+                    ? "login-password-error"
+                    : undefined
+                }
                 {...form.register("password")}
                 required
               />
             </label>
+            {form.formState.errors.email && (
+              <p id="login-email-error" role="alert" className="error-notice">
+                Enter a valid email address.
+              </p>
+            )}
+            {form.formState.errors.password && (
+              <p
+                id="login-password-error"
+                role="alert"
+                className="error-notice"
+              >
+                Enter a password of up to 256 characters.
+              </p>
+            )}
             {(login.error || session.error) && (
               <ErrorNotice error={login.error || session.error} />
             )}
@@ -154,8 +181,7 @@ export default function Login() {
               <ArrowRight size={18} />
             </button>
             <p className="login-note">
-              Foundation preview · Financial and purchasing workflows are under
-              development.
+              Tessuvra preview · Sign in to your company workspace.
             </p>
           </form>
         )}

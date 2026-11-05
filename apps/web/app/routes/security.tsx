@@ -71,7 +71,7 @@ export default function SecurityPage() {
     return <ErrorNotice error={session.error || status.error} />;
   if (!status.data) return <Loading />;
   return (
-    <main className="account-page">
+    <main id="main-content" tabIndex={-1} className="account-page">
       <div className="section-heading">
         <Link to="/">← Workspace</Link>
         <button className="text-button" onClick={() => logout.mutate()}>

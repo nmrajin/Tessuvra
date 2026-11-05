@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
+  ClipboardList,
   Boxes,
   Ruler,
   Users,
@@ -21,13 +22,14 @@ import {
   useNavigate,
   useParams,
 } from "react-router";
-import { useState, type CSSProperties } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   CompanyContext,
   ErrorNotice,
   Loading,
   useSession,
 } from "../components";
+import { companyTheme } from "../lib/theme";
 import { bootstrapKey, companyPath, request, type Bootstrap } from "../lib/api";
 
 export default function CompanyLayout() {
@@ -36,12 +38,64 @@ export default function CompanyLayout() {
   const client = useQueryClient();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const asideRef = useRef<HTMLElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 900px)");
+    const sync = () => setMobile(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+  useEffect(() => {
+    if (!mobile || !open) {
+      if (wasOpen.current && mobile) toggleRef.current?.focus();
+      wasOpen.current = false;
+      return;
+    }
+    wasOpen.current = true;
+    const aside = asideRef.current!;
+    aside.querySelector<HTMLButtonElement>(".drawer-close")?.focus();
+    const trap = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+      }
+      if (event.key !== "Tab") return;
+      const controls = [
+        ...aside.querySelectorAll<HTMLElement>(
+          "a[href],button:not([disabled]),select:not([disabled])",
+        ),
+      ];
+      const first = controls[0],
+        last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    aside.addEventListener("keydown", trap);
+    return () => aside.removeEventListener("keydown", trap);
+  }, [mobile, open]);
+  const granted = session.data?.tenants.some(
+    (account) =>
+      account.id === tenantId &&
+      account.companies.some((company) => company.id === companyId),
+  );
   const email = session.data?.user?.email ?? "";
   const bootstrap = useQuery({
     queryKey: bootstrapKey(tenantId, companyId, email),
-    queryFn: () =>
-      request<Bootstrap>(companyPath(tenantId, companyId, "bootstrap/")),
-    enabled: Boolean(session.data?.authenticated),
+    queryFn: ({ signal }) =>
+      request<Bootstrap>(companyPath(tenantId, companyId, "bootstrap/"), {
+        signal,
+      }),
+    enabled: Boolean(session.data?.authenticated && granted),
+    staleTime: 0,
   });
   const logout = useMutation({
     mutationFn: () => request("auth/logout/", { method: "POST" }),
@@ -52,9 +106,13 @@ export default function CompanyLayout() {
   });
   if (session.data && !session.data.authenticated)
     return <Navigate to="/login" replace />;
-  if (session.error || bootstrap.error)
+  if (
+    session.error ||
+    bootstrap.error ||
+    (session.data?.authenticated && !granted)
+  )
     return (
-      <main className="error-screen">
+      <main id="main-content" tabIndex={-1} className="error-screen">
         <h1>Workspace unavailable</h1>
         <ErrorNotice error={session.error || bootstrap.error} />
         <a href="/">Choose an available company</a>
@@ -79,13 +137,33 @@ export default function CompanyLayout() {
     <CompanyContext.Provider key={`${tenantId}:${companyId}`} value={data}>
       <div
         className={`workspace ${open ? "nav-open" : ""}`}
-        style={
-          {
-            "--accent": data.configuration.payload.brand.accent,
-          } as CSSProperties
-        }
+        style={companyTheme(data.configuration.payload.brand.accent)}
       >
-        <aside className="sidebar">
+        {mobile && open && (
+          <div
+            className="drawer-backdrop"
+            aria-hidden="true"
+            onClick={() => setOpen(false)}
+          />
+        )}
+        <aside
+          id="workspace-navigation"
+          ref={asideRef}
+          className="sidebar"
+          inert={mobile && !open}
+          aria-hidden={mobile && !open}
+          role={mobile ? "dialog" : undefined}
+          aria-modal={mobile && open ? true : undefined}
+          aria-label="Workspace navigation"
+        >
+          {mobile && (
+            <button
+              className="drawer-close text-button"
+              onClick={() => setOpen(false)}
+            >
+              Close navigation
+            </button>
+          )}
           <NavLink to={root} className="wordmark">
             <Layers3 size={24} /> TESSUVRA<span>ERP</span>
           </NavLink>
@@ -158,6 +236,24 @@ export default function CompanyLayout() {
                   {data.configuration.payload.labels.work_reference}s
                 </NavLink>
               )}
+            {data.permissions.read_requisitions && (
+              <NavLink
+                to={`${root}/requisitions`}
+                onClick={() => setOpen(false)}
+              >
+                <ClipboardList size={19} />
+                Purchase requisitions
+              </NavLink>
+            )}
+            {data.permissions.configure_requisitions && (
+              <NavLink
+                to={`${root}/requisition-policy`}
+                onClick={() => setOpen(false)}
+              >
+                <ShieldCheck size={19} />
+                Approval policy
+              </NavLink>
+            )}
             {data.permissions.configure_company && (
               <NavLink to={`${root}/settings`} onClick={() => setOpen(false)}>
                 <Settings2 size={19} />
@@ -216,10 +312,12 @@ export default function CompanyLayout() {
             {logout.error && <ErrorNotice error={logout.error} />}
           </div>
         </aside>
-        <div className="workspace-main">
+        <div className="workspace-main" inert={mobile && open}>
           <header className="topbar">
             <button
               className="mobile-toggle"
+              ref={toggleRef}
+              aria-controls="workspace-navigation"
               onClick={() => setOpen(!open)}
               aria-label="Toggle navigation"
               aria-expanded={open}
@@ -234,7 +332,7 @@ export default function CompanyLayout() {
               Configuration v{data.configuration.version}
             </span>
           </header>
-          <main className="page">
+          <main id="main-content" tabIndex={-1} className="page">
             <Outlet />
           </main>
           <footer className="workspace-footer">
