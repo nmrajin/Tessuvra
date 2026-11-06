@@ -68,6 +68,8 @@ function StockWorkspace() {
             className="primary"
             onClick={() => {
               setTab("warehouses");
+              setPage(1);
+              setSearch("");
               setEdit(null);
             }}
           >
