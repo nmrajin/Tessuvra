@@ -1,8 +1,8 @@
 # Tessuvra ERP — foundation
 
-An independent Django/DRF backend and React Router/Vite staff workspace. The foundation has explicit customer accounts, company access, PostgreSQL row policies, company roles/invitations, authenticator MFA, shared item/unit/partner masters and Django-admin-driven configuration. Purchase requisitions now support versioned drafts, company numbering, independent approvals and historical snapshots. Purchase orders, stock and ledger transactions remain planned.
+An independent Django/DRF backend and React Router/Vite staff workspace. The foundation has explicit customer accounts, company access, PostgreSQL row policies, company roles/invitations, authenticator MFA, shared item/unit/partner masters and Django-admin-driven configuration. Purchase requisitions now support versioned drafts, company numbering, independent approvals and historical snapshots. Purchase orders, partial stock/service receipts, warehouse balances and compensating receipt reversals now build on approved requests. Inventory valuation and financial posting remain planned.
 
-Omilique IT is building one complete ERP for both hosted SaaS and standalone/dedicated installation, using the same business code, APIs, schema and migrations. Customer tenancy and standalone account selection are implemented; commercial entitlements, production packaging and the remaining ERP modules are follow-up work. See [purchase requisitions](docs/PURCHASING.md), [web audit](docs/WEB_AUDIT.md), [shared master data](docs/MASTER_DATA.md), [access management](docs/ACCESS.md), [tenancy and deployment modes](docs/TENANCY.md) and [product direction](docs/SAAS_DIRECTION.md). The studio portfolio repositories are separate from this product.
+Omilique IT is building one complete ERP for both hosted SaaS and standalone/dedicated installation, using the same business code, APIs, schema and migrations. Customer tenancy and standalone account selection are implemented; commercial entitlements, production packaging and the remaining ERP modules are follow-up work. See [orders and receipt stock](docs/FULFILLMENT.md), [purchase requisitions](docs/PURCHASING.md), [web audit](docs/WEB_AUDIT.md), [shared master data](docs/MASTER_DATA.md), [access management](docs/ACCESS.md), [tenancy and deployment modes](docs/TENANCY.md) and [product direction](docs/SAAS_DIRECTION.md). The studio portfolio repositories are separate from this product.
 
 ## Quick local development
 
@@ -41,7 +41,7 @@ The frontend proxies API/admin/static requests to Django, keeping the browser on
 4. Switch to the second company and verify it is unchanged.
 5. Alternatively open Django admin → Configuration revisions, add a revision using the current published base version, and use the Publish action. The frontend consumes that publication too.
 
-Work references and purchase requisitions are implemented module entry points. Shared Units, Items and customer/supplier masters feed the requisition workflow. They do not implement stock balances, purchase orders or financial postings. Planned modules cannot be enabled until implemented. Company administrators cannot edit or delete published revisions or grant themselves global identity/platform permissions. Company roles can separately grant configuration drafting, publication, work and audit actions.
+Work references and purchase requisitions are implemented module entry points. Shared Units, Items and customer/supplier masters feed the requisition workflow. Purchase orders and receipt stock use the same masters; stock valuation and financial posting remain unimplemented. Planned modules cannot be enabled until implemented. Company administrators cannot edit or delete published revisions or grant themselves global identity/platform permissions. Company roles can separately grant configuration drafting, publication, work and audit actions.
 
 ## Checks
 
@@ -55,7 +55,7 @@ uv run pip-audit --path .venv/lib/python3.12/site-packages
 uv run pytest -q
 ```
 
-The test settings explicitly permit SQLite only when DATABASE_URL is absent. Twelve PostgreSQL-only cases verify concurrency, replay and restricted-role/RLS behavior; SQLite skips those cases. The backend suite includes a real schema/data migration test.
+The test settings explicitly permit SQLite only when DATABASE_URL is absent. Fifteen PostgreSQL-only cases verify concurrency, replay and restricted-role/RLS behavior; SQLite skips those cases. The backend suite includes a real schema/data migration test.
 
 ```bash
 cd apps/web

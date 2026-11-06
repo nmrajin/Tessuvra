@@ -120,6 +120,26 @@ export default function RequisitionPage() {
           }}
         />
       )}
+      {row.purchase_order_id && (
+        <Link
+          className="secondary"
+          to={`/tenants/${company.tenant.id}/companies/${company.company.id}/purchase-orders/${row.purchase_order_id}`}
+        >
+          View purchase order
+        </Link>
+      )}
+      {!row.purchase_order_id &&
+        row.status === "approved" &&
+        company.permissions.issue_orders &&
+        company.permissions.read_partners &&
+        company.configuration.payload.modules.includes("purchasing") && (
+          <Link
+            className="primary"
+            to={`/tenants/${company.tenant.id}/companies/${company.company.id}/purchase-orders/new?requisition=${row.id}`}
+          >
+            Create purchase order
+          </Link>
+        )}
       <section className="panel document-details">
         <h2>Request details</h2>
         <dl>

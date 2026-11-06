@@ -1,13 +1,13 @@
 # Purchase requisitions
 
-This increment implements the request and independent-approval portion of purchasing in the shared SaaS/standalone application. An approved requisition is permission to proceed with procurement; it does not create a purchase order, reserve stock, record a receipt, accrue a payable or post a ledger entry.
+This increment implements the request and independent-approval portion of purchasing in the shared SaaS/standalone application. An approved requisition is permission to proceed with procurement; it does not itself create a purchase order or stock/accounting entries. Purchase orders and receipt stock now build on approved requests; see FULFILLMENT.md.
 
 ## Company setup
 
 1. Maintain Units and Items. Quantities use each item's immutable base unit and its allowed decimal precision. Optional suppliers must be active supplier Partners in the same company; optional work references must belong to that company.
 2. Grant requester roles `purchasing.read`, `purchasing.create` and `catalog.read`. Add `partners.read` / `work.read` only when their optional selectors are needed. Grant `purchasing.manage` for managing other people's drafts/cancellations, and `purchasing.approve` to independent approvers. Read grants alone never allow writing.
 3. Configure the company Approval policy, in the workspace or Django admin. Select 1–50 active company approvers and require 1–10 decisions. Each selected person must currently have both document-read and approval permission. Inactive or no-longer-eligible selections are excluded from the next policy form; saving that correction still requires explicit review and the current version. Policy edits require `purchasing.configure`, an expected version and production MFA enrollment.
-4. Publish Company settings with **Purchase requisitions** enabled. This exposes the implemented capability only; other unimplemented modules remain unavailable.
+4. Publish Company settings with **Purchasing** enabled. This exposes the implemented capability only; other unimplemented modules remain unavailable.
 
 ## Document behavior
 
@@ -31,8 +31,8 @@ Django admin edits approval policy through the same service. Requisition records
 
 ## Isolation and contracts
 
-Five purchasing tables extend `TenantOwned`. Migration 0002 forces PostgreSQL tenant policies and composite company/document/item-unit/actor/reference relationships. The production runtime-role check now requires all 15 protected business tables. Apply migrations using the separate owner role, grant runtime access to newly created tables/sequences, then check with the restricted runtime role.
+Five purchasing tables extend `TenantOwned`. Migration 0002 forces PostgreSQL tenant policies and composite company/document/item-unit/actor/reference relationships. The production runtime-role check now requires all 22 protected business tables. Apply migrations using the separate owner role, grant runtime access to newly created tables/sequences, then check with the restricted runtime role.
 
 `manage.py export_purchasing_contract` generates `contracts/purchasing.openapi.json`; `npm run contract:generate` generates its TypeScript types alongside master data. Both CI pipelines reject contract drift, run actual PostgreSQL locking/RLS tests, and run the real browser workflow with separate requester/approver identities. SQLite development tests do not establish locking or RLS correctness.
 
-This slice does not implement purchase orders, vendor pricing, tax calculations, currency conversion, receipts/returns, inventory valuation or accounting. Those modules remain explicit follow-up work in the full ERP roadmap.
+Purchase orders with unit prices, partial receipts and entry reversals are now implemented in FULFILLMENT.md. Vendor price lists, tax calculations, currency conversion, physical returns, inventory valuation and accounting remain explicit follow-up work.

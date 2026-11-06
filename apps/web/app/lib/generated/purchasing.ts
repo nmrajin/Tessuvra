@@ -4,6 +4,86 @@
  */
 
 export interface paths {
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/purchase-orders/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["purchase_orders_list"];
+        put?: never;
+        post: operations["purchase_orders_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/purchase-orders/{record_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["purchase_orders_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/purchase-orders/{record_id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["purchase_orders_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/purchase-orders/{record_id}/receipts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["purchase_receipts_list"];
+        put?: never;
+        post: operations["purchase_receipts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/purchase-receipts/{record_id}/reverse/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["purchase_receipts_reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/requisition-policy/": {
         parameters: {
             query?: never;
@@ -100,6 +180,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-balances/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stock_balances_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-movements/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stock_movements_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/warehouses/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["warehouses_list"];
+        put?: never;
+        post: operations["warehouses_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/warehouses/{record_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["warehouses_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -182,6 +326,92 @@ export interface components {
             /** Format: uuid */
             readonly unit_id: string;
         };
+        MovementRead: {
+            /** Format: email */
+            readonly actor: string;
+            /** Format: uuid */
+            readonly id: string;
+            readonly item_code: string;
+            readonly kind: components["schemas"]["StockMovementKindEnum"];
+            /** Format: date-time */
+            readonly occurred_at: string;
+            /** Format: decimal */
+            readonly quantity: string;
+            readonly receipt_number: string;
+            readonly unit_code: string;
+            readonly warehouse_code: string;
+        };
+        OrderInputRequest: {
+            /** @default  */
+            note: string;
+            prices: components["schemas"]["PriceInputRequest"][];
+            /** Format: uuid */
+            requisition_id: string;
+            /** Format: uuid */
+            supplier_id: string;
+            version: number;
+        };
+        OrderLineRead: {
+            /** Format: decimal */
+            readonly amount: string;
+            /** Format: uuid */
+            readonly id: string;
+            readonly outstanding_quantity: string;
+            readonly position: number;
+            /** Format: decimal */
+            readonly quantity: string;
+            readonly received_quantity: string;
+            readonly snapshot: components["schemas"]["ItemSnapshot"];
+            /** Format: decimal */
+            readonly unit_price: string;
+        };
+        OrderRead: {
+            readonly active_receipt_count: number;
+            readonly cancellation_reason: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: email */
+            readonly created_by: string;
+            readonly currency: string;
+            /** Format: uuid */
+            readonly id: string;
+            readonly lines: components["schemas"]["OrderLineRead"][];
+            readonly note: string;
+            readonly number: string;
+            readonly receipt_count: number;
+            /** Format: uuid */
+            readonly requisition_id: string;
+            readonly requisition_number: string;
+            readonly status: components["schemas"]["OrderStatusEnum"];
+            readonly supplier_snapshot: components["schemas"]["SupplierSnapshot"];
+            readonly title: string;
+            /** Format: decimal */
+            readonly total: string;
+            readonly version: number;
+        };
+        /**
+         * @description * `issued` - Issued
+         *     * `cancelled` - Cancelled
+         * @enum {string}
+         */
+        OrderStatusEnum: "issued" | "cancelled";
+        OrderSummary: {
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly currency: string;
+            /** Format: uuid */
+            readonly id: string;
+            readonly number: string;
+            /** Format: uuid */
+            readonly requisition_id: string;
+            readonly requisition_number: string;
+            readonly status: components["schemas"]["OrderStatusEnum"];
+            readonly supplier_snapshot: components["schemas"]["SupplierSnapshot"];
+            readonly title: string;
+            /** Format: decimal */
+            readonly total: string;
+            readonly version: number;
+        };
         PartnerSnapshot: {
             code?: string;
             name?: string;
@@ -209,6 +439,74 @@ export interface components {
             required_approvals?: number;
             version?: number;
         };
+        PriceInputRequest: {
+            /** Format: uuid */
+            line_id: string;
+            /** Format: decimal */
+            unit_price: string;
+        };
+        PurchaseOrderPage: {
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["OrderSummary"][];
+        };
+        ReceiptInputRequest: {
+            /** Format: uuid */
+            client_token: string;
+            lines: components["schemas"]["ReceiptQuantityRequest"][];
+            /** @default  */
+            note: string;
+            version: number;
+            /** Format: uuid */
+            warehouse_id?: string | null;
+        };
+        ReceiptLineRead: {
+            /** Format: uuid */
+            readonly id: string;
+            readonly item_code: string;
+            /** Format: uuid */
+            readonly order_line_id: string;
+            /** Format: decimal */
+            readonly quantity: string;
+            readonly unit_code: string;
+        };
+        ReceiptPage: {
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["ReceiptRead"][];
+        };
+        ReceiptQuantityRequest: {
+            /** Format: uuid */
+            line_id: string;
+            /** Format: decimal */
+            quantity: string;
+        };
+        ReceiptRead: {
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: email */
+            readonly created_by: string;
+            /** Format: uuid */
+            readonly id: string;
+            readonly lines: components["schemas"]["ReceiptLineRead"][];
+            readonly note: string;
+            readonly number: string;
+            readonly reversal_reason: string;
+            /** Format: date-time */
+            readonly reversed_at: string | null;
+            /** Format: email */
+            readonly reversed_by: string | null;
+            readonly version: number;
+            readonly warehouse_code: string | null;
+            /** Format: uuid */
+            readonly warehouse_id: string | null;
+        };
         RequisitionPage: {
             count: number;
             /** Format: uri */
@@ -235,8 +533,10 @@ export interface components {
             readonly needed_by: string | null;
             readonly number: string | null;
             readonly policy_snapshot: components["schemas"]["PolicySnapshot"];
+            /** Format: uuid */
+            readonly purchase_order_id: string | null;
             readonly purpose: string;
-            readonly status: components["schemas"]["StatusEnum"];
+            readonly status: components["schemas"]["RequisitionStatusEnum"];
             /** Format: date-time */
             readonly submitted_at: string | null;
             /** Format: email */
@@ -252,6 +552,15 @@ export interface components {
             readonly work_reference_id: string | null;
             readonly work_snapshot: components["schemas"]["WorkSnapshot"];
         };
+        /**
+         * @description * `draft` - Draft
+         *     * `submitted` - Awaiting approval
+         *     * `approved` - Approved
+         *     * `rejected` - Rejected
+         *     * `cancelled` - Cancelled
+         * @enum {string}
+         */
+        RequisitionStatusEnum: "draft" | "submitted" | "approved" | "rejected" | "cancelled";
         RequisitionSummary: {
             /** Format: date-time */
             readonly created_at: string;
@@ -262,19 +571,54 @@ export interface components {
             /** Format: date */
             readonly needed_by: string | null;
             readonly number: string | null;
-            readonly status: components["schemas"]["StatusEnum"];
+            readonly status: components["schemas"]["RequisitionStatusEnum"];
             readonly title: string;
             readonly version: number;
         };
+        ReverseInputRequest: {
+            note: string;
+            order_version: number;
+            version: number;
+        };
+        StockBalancePage: {
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["StockBalanceRead"][];
+        };
+        StockBalanceRead: {
+            item_code: string;
+            /** Format: uuid */
+            item_id: string;
+            item_name: string;
+            /** Format: decimal */
+            quantity: string;
+            unit_code: string;
+            warehouse_code: string;
+            /** Format: uuid */
+            warehouse_id: string;
+        };
         /**
-         * @description * `draft` - Draft
-         *     * `submitted` - Awaiting approval
-         *     * `approved` - Approved
-         *     * `rejected` - Rejected
-         *     * `cancelled` - Cancelled
+         * @description * `receipt` - Receipt
+         *     * `reversal` - Reversal
          * @enum {string}
          */
-        StatusEnum: "draft" | "submitted" | "approved" | "rejected" | "cancelled";
+        StockMovementKindEnum: "receipt" | "reversal";
+        StockMovementPage: {
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["MovementRead"][];
+        };
+        SupplierSnapshot: {
+            address?: string;
+            code?: string;
+            name?: string;
+        };
         UpdateInputRequest: {
             lines: components["schemas"]["LineInputRequest"][];
             /** Format: date */
@@ -291,6 +635,36 @@ export interface components {
         VersionInputRequest: {
             version: number;
         };
+        WarehouseInputRequest: {
+            code: string;
+            /** @default true */
+            is_active: boolean;
+            name: string;
+        };
+        WarehousePage: {
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["WarehouseRead"][];
+        };
+        WarehouseRead: {
+            readonly code: string;
+            /** Format: uuid */
+            readonly id: string;
+            readonly is_active: boolean;
+            readonly name: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly version: number;
+        };
+        WarehouseUpdateRequest: {
+            code: string;
+            is_active: boolean;
+            name: string;
+            version: number;
+        };
         WorkSnapshot: {
             code?: string;
             title?: string;
@@ -304,6 +678,435 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    purchase_orders_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                search?: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    purchase_orders_issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["OrderInputRequest"];
+                "multipart/form-data": components["schemas"]["OrderInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    purchase_orders_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    purchase_orders_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CancelInputRequest"];
+                "multipart/form-data": components["schemas"]["CancelInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSummary"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    purchase_receipts_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                search?: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    purchase_receipts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReceiptInputRequest"];
+                "multipart/form-data": components["schemas"]["ReceiptInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    purchase_receipts_reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReverseInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReverseInputRequest"];
+                "multipart/form-data": components["schemas"]["ReverseInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     requisition_policy_retrieve: {
         parameters: {
             query?: never;
@@ -421,6 +1224,7 @@ export interface operations {
     requisitions_list: {
         parameters: {
             query?: {
+                orderable?: boolean;
                 page?: number;
                 search?: string;
                 /**
@@ -814,6 +1618,303 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequisitionRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_balances_list: {
+        parameters: {
+            query?: {
+                item_id?: string;
+                page?: number;
+                search?: string;
+                warehouse_id?: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockBalancePage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_movements_list: {
+        parameters: {
+            query?: {
+                item_id?: string;
+                page?: number;
+                search?: string;
+                warehouse_id?: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMovementPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    warehouses_list: {
+        parameters: {
+            query?: {
+                active?: boolean;
+                page?: number;
+                search?: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehousePage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    warehouses_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarehouseInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WarehouseInputRequest"];
+                "multipart/form-data": components["schemas"]["WarehouseInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    warehouses_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarehouseUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WarehouseUpdateRequest"];
+                "multipart/form-data": components["schemas"]["WarehouseUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseRead"];
                 };
             };
             400: {

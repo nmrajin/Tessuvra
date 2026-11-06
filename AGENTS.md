@@ -15,7 +15,9 @@ This repository is an independent React Router/Vite + Django/DRF product. The le
 - Work-reference reads retain historical access when a module is disabled; creation is blocked server-side.
 - Frontend route boundaries use React Router; TanStack Query owns remote-data caching. Clear sensitive cache on logout/company switching.
 - Master-data writes use masters.services.save_master; preserve tenant/company scope, stable codes/unit semantics, expected versions and audit events. New routes must update the generated master OpenAPI/client types and pass both contract drift checks. See docs/MASTER_DATA.md.
-- Requisition mutations use purchasing.services: expected versions, immutable submitted snapshots, retry-safe creation, independent approvals and numbering under the company lock. Preserve disabled-module historical access, generated contracts and the 15-table runtime policy check. See docs/PURCHASING.md.
+- Requisition mutations use purchasing.services: expected versions, immutable submitted snapshots, retry-safe creation, independent approvals and numbering under the company lock. Preserve disabled-module historical access, generated contracts and the 22-table runtime policy check. See docs/PURCHASING.md.
 - Business modules that are not implemented must remain unavailable, not fake working pages.
 - Run API checks/tests and frontend typecheck/build. Browser tests must use the real backend; do not replace them with mocked response tests.
 - PostgreSQL concurrency tests must run in CI. SQLite development checks cannot establish row-lock correctness.
+
+- Purchase order and stock receipt commands use purchasing.fulfillment. Preserve approved-source commitment, decimal prices/snapshots, partial receipt limits, version/idempotency checks and compensating stock entries. See docs/FULFILLMENT.md; the receipt ledger is not valuation or a financial ledger.

@@ -36,6 +36,11 @@ export interface Bootstrap {
     manage_catalog: boolean;
     read_partners: boolean;
     manage_partners: boolean;
+    issue_orders: boolean;
+    receive_orders: boolean;
+    reverse_receipts: boolean;
+    read_inventory: boolean;
+    manage_inventory: boolean;
     read_requisitions: boolean;
     create_requisitions: boolean;
     manage_requisitions: boolean;

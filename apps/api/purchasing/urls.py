@@ -8,6 +8,17 @@ from .api import (
     RequisitionList,
     SubmitView,
 )
+from .fulfillment_api import (
+    OrderCancel,
+    OrderDetail,
+    OrderList,
+    ReceiptPost,
+    ReceiptReverse,
+    StockBalances,
+    StockLedger,
+    WarehouseDetail,
+    WarehouseList,
+)
 
 prefix = "tenants/<uuid:tenant_id>/companies/<uuid:company_id>/"
 urlpatterns = [
@@ -17,4 +28,16 @@ urlpatterns = [
     path(prefix + "requisitions/<uuid:record_id>/submit/", SubmitView.as_view()),
     path(prefix + "requisitions/<uuid:record_id>/decide/", DecisionView.as_view()),
     path(prefix + "requisitions/<uuid:record_id>/cancel/", CancelView.as_view()),
+]
+
+urlpatterns += [
+    path(prefix + "warehouses/", WarehouseList.as_view()),
+    path(prefix + "warehouses/<uuid:record_id>/", WarehouseDetail.as_view()),
+    path(prefix + "purchase-orders/", OrderList.as_view()),
+    path(prefix + "purchase-orders/<uuid:record_id>/", OrderDetail.as_view()),
+    path(prefix + "purchase-orders/<uuid:record_id>/cancel/", OrderCancel.as_view()),
+    path(prefix + "purchase-orders/<uuid:record_id>/receipts/", ReceiptPost.as_view()),
+    path(prefix + "purchase-receipts/<uuid:record_id>/reverse/", ReceiptReverse.as_view()),
+    path(prefix + "stock-balances/", StockBalances.as_view()),
+    path(prefix + "stock-movements/", StockLedger.as_view()),
 ]

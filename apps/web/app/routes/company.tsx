@@ -245,6 +245,21 @@ export default function CompanyLayout() {
                 Purchase requisitions
               </NavLink>
             )}
+            {data.permissions.read_requisitions && (
+              <NavLink
+                to={`${root}/purchase-orders`}
+                onClick={() => setOpen(false)}
+              >
+                <ClipboardList size={19} />
+                Purchase orders
+              </NavLink>
+            )}
+            {data.permissions.read_inventory && (
+              <NavLink to={`${root}/stock`} onClick={() => setOpen(false)}>
+                <Boxes size={19} />
+                Receipt stock ledger
+              </NavLink>
+            )}
             {data.permissions.configure_requisitions && (
               <NavLink
                 to={`${root}/requisition-policy`}

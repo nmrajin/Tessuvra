@@ -155,6 +155,9 @@ class DecisionRead(serializers.ModelSerializer):
 
 
 class RequisitionRead(serializers.ModelSerializer):
+    purchase_order_id = serializers.UUIDField(
+        source="purchase_order.id", read_only=True, allow_null=True
+    )
     policy_snapshot = PolicySnapshot(read_only=True)
     supplier_snapshot = PartnerSnapshot(read_only=True)
     work_snapshot = WorkSnapshot(read_only=True)
@@ -209,6 +212,7 @@ class RequisitionRead(serializers.ModelSerializer):
             "work_reference_id",
             "status",
             "version",
+            "purchase_order_id",
             "policy_snapshot",
             "supplier_snapshot",
             "work_snapshot",
@@ -230,7 +234,7 @@ class RequisitionRead(serializers.ModelSerializer):
 def rows(company_id):
     return (
         Requisition.objects.filter(company_id=company_id)
-        .select_related("created_by", "submitted_by")
+        .select_related("created_by", "submitted_by", "purchase_order")
         .prefetch_related("lines__item", "lines__unit", "decisions__actor")
     )
 
@@ -302,6 +306,7 @@ class RequisitionSummary(serializers.ModelSerializer):
 
 
 class RequisitionQuery(StrictInput, serializers.Serializer):
+    orderable = serializers.BooleanField(required=False)
     search = serializers.CharField(max_length=100, required=False, allow_blank=True)
     status = serializers.ChoiceField(choices=Requisition.Status.choices, required=False)
     page = serializers.IntegerField(min_value=1, required=False)
@@ -322,6 +327,8 @@ class RequisitionList(TenantAPIView):
             records = records.filter(Q(title__icontains=search) | Q(number__icontains=search))
         if status := data.validated_data.get("status"):
             records = records.filter(status=status)
+        if data.validated_data.get("orderable"):
+            records = records.filter(status="approved", purchase_order__isnull=True)
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(records, request)
         return paginator.get_paginated_response(RequisitionSummary(page, many=True).data)

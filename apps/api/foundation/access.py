@@ -18,6 +18,11 @@ from .models import Company, CompanyRole, Invitation, Membership, TenantMembersh
 from .tenancy import _database_scope, authorized_tenant, current_tenant_id, runtime_role_is_safe
 
 PERMISSIONS = {
+    "purchasing.order": "Issue purchase orders",
+    "purchasing.receive": "Post purchase receipts",
+    "purchasing.reverse": "Reverse purchase receipts",
+    "inventory.read": "Read warehouses and stock ledger",
+    "inventory.manage": "Maintain warehouses",
     "purchasing.read": "Read purchase requisitions",
     "purchasing.create": "Create and submit own requisitions",
     "purchasing.manage": "Manage company requisition drafts and cancellations",
@@ -58,6 +63,8 @@ def require_permission(actor, company_id, permission):
         "configuration.publish",
         "purchasing.configure",
         "purchasing.approve",
+        "purchasing.order",
+        "purchasing.reverse",
     }:
         from .security import security_for
 

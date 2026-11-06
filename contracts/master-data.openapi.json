@@ -582,7 +582,7 @@
     }
   },
   "info": {
-    "title": "Tessuvra master-data API",
+    "title": "Tessuvra business API",
     "version": "1.0.0"
   },
   "openapi": "3.0.3",

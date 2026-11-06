@@ -3,7 +3,15 @@ from django.contrib import admin
 
 from foundation.admin import CompanyScopedAdmin, tenant_redirect
 
-from .models import ApprovalPolicy, Requisition
+from .fulfillment import save_warehouse
+from .models import (
+    ApprovalPolicy,
+    GoodsReceipt,
+    PurchaseOrder,
+    Requisition,
+    StockMovement,
+    Warehouse,
+)
 from .services import eligible_approvers, save_policy
 
 
@@ -100,3 +108,69 @@ class RequisitionAdmin(CompanyScopedAdmin):
             obj.company_id,
             obj.pk,
         )
+
+
+class WarehouseForm(forms.ModelForm):
+    expected_version = forms.IntegerField(min_value=1, required=False, widget=forms.HiddenInput)
+
+    class Meta:
+        model = Warehouse
+        fields = ["company", "code", "name", "is_active", "expected_version"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.instance._state.adding:
+            self.fields["expected_version"].required = True
+            self.initial["expected_version"] = self.instance.version
+
+
+@admin.register(Warehouse)
+class WarehouseAdmin(CompanyScopedAdmin):
+    action_permission = "inventory.manage"
+    form = WarehouseForm
+    list_display = ["code", "name", "company", "is_active", "version"]
+
+    def has_add_permission(self, request):
+        return self.has_module_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self.has_view_permission(request, obj)
+
+    def get_readonly_fields(self, request, obj=None):
+        return ["company", "code"] if obj else []
+
+    def save_model(self, request, obj, form, change):
+        row = save_warehouse(
+            request.user,
+            obj.company_id,
+            {"code": obj.code, "name": obj.name, "is_active": obj.is_active},
+            obj.pk if change else None,
+            form.cleaned_data.get("expected_version"),
+        )
+        obj.__dict__.update(row.__dict__)
+
+    def response_change(self, request, obj):
+        return tenant_redirect(super().response_change(request, obj), request)
+
+
+class FulfillmentReadOnly(CompanyScopedAdmin):
+    action_permission = "purchasing.read"
+
+    def get_readonly_fields(self, request, obj=None):
+        return [field.name for field in self.model._meta.fields]
+
+
+@admin.register(PurchaseOrder)
+class PurchaseOrderAdmin(FulfillmentReadOnly):
+    list_display = ["number", "company", "status", "total", "currency", "version"]
+
+
+@admin.register(GoodsReceipt)
+class GoodsReceiptAdmin(FulfillmentReadOnly):
+    list_display = ["number", "company", "order", "created_at", "reversed_at"]
+
+
+@admin.register(StockMovement)
+class StockMovementAdmin(FulfillmentReadOnly):
+    action_permission = "inventory.read"
+    list_display = ["company", "warehouse", "item", "quantity", "kind", "occurred_at"]

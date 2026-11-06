@@ -157,7 +157,18 @@ REST_FRAMEWORK = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Tessuvra master-data API",
+    "TITLE": "Tessuvra business API",
+    "ENUM_NAME_OVERRIDES": {
+        "RequisitionStatusEnum": [
+            ("draft", "Draft"),
+            ("submitted", "Awaiting approval"),
+            ("approved", "Approved"),
+            ("rejected", "Rejected"),
+            ("cancelled", "Cancelled"),
+        ],
+        "OrderStatusEnum": [("issued", "Issued"), ("cancelled", "Cancelled")],
+        "StockMovementKindEnum": [("receipt", "Receipt"), ("reversal", "Reversal")],
+    },
     "VERSION": "1.0.0",
     "COMPONENT_SPLIT_REQUEST": True,
 }

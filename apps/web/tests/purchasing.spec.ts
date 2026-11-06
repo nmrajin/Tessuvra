@@ -42,9 +42,7 @@ async function scan(page: Page) {
 }
 async function publish(page: Page, root: string, enabled: boolean) {
   await page.goto(root + "/settings");
-  await page
-    .getByLabel("Purchase requisitions", { exact: true })
-    .setChecked(enabled);
+  await page.getByLabel("Purchasing", { exact: true }).setChecked(enabled);
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Publish draft", exact: true }),

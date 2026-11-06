@@ -65,7 +65,13 @@ def test_delegated_privileged_actions_require_mfa_enrollment(world):
     from foundation.models import Membership
 
     actor, delegate, _, company, _, _ = world
-    permissions = ["purchasing.approve", "purchasing.configure", "configuration.publish"]
+    permissions = [
+        "purchasing.approve",
+        "purchasing.configure",
+        "configuration.publish",
+        "purchasing.order",
+        "purchasing.reverse",
+    ]
     role = save_role(actor, company.pk, "Privileged delegate", permissions)
     member = Membership.objects.get(company=company, user=delegate)
     change_member(actor, company.pk, member.pk, "member", role.pk, True)

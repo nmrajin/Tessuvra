@@ -243,6 +243,16 @@ class BootstrapView(TenantAPIView):
                     "read_partners": "partners.read" in grants,
                     "manage_partners": "partners.manage" in grants,
                     **{
+                        key: grant in grants
+                        for key, grant in {
+                            "issue_orders": "purchasing.order",
+                            "receive_orders": "purchasing.receive",
+                            "reverse_receipts": "purchasing.reverse",
+                            "read_inventory": "inventory.read",
+                            "manage_inventory": "inventory.manage",
+                        }.items()
+                    },
+                    **{
                         f"{verb}_requisitions": f"purchasing.{verb}" in grants
                         for verb in ["read", "create", "manage", "approve", "configure"]
                     },
