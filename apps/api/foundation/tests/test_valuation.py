@@ -594,3 +594,35 @@ def test_stock_dates_cannot_move_backwards_after_clock_or_timezone_change(world,
         issue(state)
     assert StockMovement.objects.count() == StockValue.objects.count() == 1
     assert not StockDocument.objects.exists()
+
+
+def test_service_only_receipts_keep_fulfillment_rules_after_valuation_activation(world):
+    state = configured(world)
+    owner, company, item, _, _, _, _, period = state
+    from masters.models import Item
+    from masters.services import save_master
+
+    service = save_master(
+        Item,
+        owner,
+        company.pk,
+        {
+            "code": "SERVICE",
+            "name": "Installation",
+            "kind": "service",
+            "base_unit_id": item.base_unit_id,
+        },
+    )
+    service_state = (*state[:2], service, *state[3:])
+    order = another_order(world, service_state, "10")
+    set_period_state(owner, company.pk, period.pk, 1, True, "Close inventory accounting period")
+    revision = current_revision(company)
+    payload = {**revision.payload, "modules": ["purchasing"]}
+    publish_revision(
+        owner, company.pk, create_draft(owner, company.pk, payload, revision.version).pk
+    )
+    receipt, _ = post_receipt(owner, company.pk, order.pk, 1, uuid.uuid4(), None, quantities(order))
+    assert not StockMovement.objects.exists() and not JournalEntry.objects.exists()
+    order.refresh_from_db()
+    reverse_receipt(owner, company.pk, receipt.pk, 1, order.version, "Service was not delivered")
+    assert not StockPosting.objects.exists()

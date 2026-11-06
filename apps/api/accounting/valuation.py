@@ -196,6 +196,11 @@ def signed_accounts(setup, kind, inventory_delta, clearing_delta):
 
 def post_stock(actor, company, source, *, receipt=False, reversal=False):
     """Value movements already appended by the authorized stock command, or roll it all back."""
+    if (
+        receipt
+        and not StockMovement.objects.filter(company=company, receipt_line__receipt=source).exists()
+    ):
+        return None  # Service-only fulfillment has no stock-accounting prerequisites.
     setup = StockValuationSetup.objects.select_related("ledger").filter(company=company).first()
     if not setup:
         return None
