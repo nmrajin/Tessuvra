@@ -253,15 +253,45 @@ test("valuation activation, source journals and reconciled costs use the real ba
     await expect(
       page.getByRole("heading", { name: "Stock valuation", exact: true }),
     ).toBeVisible();
+    // Keep the SPA query cache alive while posting, then return within its 15-second TTL.
+    await page
+      .getByRole("link", { name: "Stock documents", exact: true })
+      .click();
+    await page
+      .getByRole("link", { name: "New stock document", exact: true })
+      .click();
+    await page
+      .getByLabel("Stock operation", { exact: true })
+      .selectOption("issue");
+    for (const [label, code] of [
+      ["Source warehouses", warehouse.code],
+      ["Stock items", item.code],
+    ]) {
+      const group = page.getByRole("group", { name: label, exact: true });
+      await group.getByRole("searchbox").fill(code);
+      await group
+        .getByRole("button", { name: `Select ${code}`, exact: true })
+        .click();
+    }
+    await page.getByLabel("Stock quantity 1", { exact: true }).fill("1");
+    await page
+      .getByLabel("Movement reason", { exact: true })
+      .fill("Costed workshop issue");
+    await page
+      .getByRole("button", { name: "Post stock document", exact: true })
+      .click();
+    await expect(page).toHaveURL(/stock-documents\/[0-9a-f-]+$/);
     const doc = (
-      await api(page, prefix + "/stock-documents/", {
-        kind: "issue",
-        client_token: crypto.randomUUID(),
-        source_warehouse_id: warehouse.id,
-        lines: [{ item_id: item.id, quantity: "1" }],
-        reason: "Costed workshop issue",
-      })
+      await api(
+        page,
+        prefix + `/stock-documents/${page.url().split("/").pop()}/`,
+      )
     ).data;
+    await page
+      .getByRole("link", { name: "Stock valuation", exact: true })
+      .click();
+    const bucket = page.getByRole("row").filter({ hasText: item.code });
+    await expect(bucket.getByText("12.34", { exact: true })).toBeVisible();
     await page.goto(root + `/valuation?document_id=${doc.id}`);
     await expect(
       page

@@ -1,3 +1,4 @@
+import { invalidateStockAccounting } from "../lib/accounting";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -171,6 +172,7 @@ function PostingForm({ kind, source }: { kind: Kind; source?: ReturnSource }) {
       ),
     onSuccess: async (row) => {
       await Promise.all([
+        invalidateStockAccounting(client),
         client.invalidateQueries({ queryKey: ["stock"] }),
         client.invalidateQueries({ queryKey: ["stock-documents"] }),
         client.invalidateQueries({ queryKey: ["purchase-receipts"] }),

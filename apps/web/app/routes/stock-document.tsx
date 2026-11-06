@@ -1,3 +1,4 @@
+import { invalidateStockAccounting } from "../lib/accounting";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
@@ -31,6 +32,7 @@ export default function StockDocument() {
       }),
     onSuccess: async () => {
       await Promise.all([
+        invalidateStockAccounting(client),
         client.invalidateQueries({ queryKey: key }),
         client.invalidateQueries({ queryKey: ["stock"] }),
         client.invalidateQueries({ queryKey: ["stock-documents"] }),

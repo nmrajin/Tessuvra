@@ -1,3 +1,4 @@
+import { invalidateStockAccounting } from "../lib/accounting";
 import { useState, type FormEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
@@ -45,6 +46,7 @@ export default function OrderPage() {
       ),
   });
   const refresh = async () => {
+    await invalidateStockAccounting(client);
     await client.invalidateQueries({ queryKey: key });
     await client.invalidateQueries({ queryKey: ["purchase-receipts"] });
     await client.invalidateQueries({ queryKey: ["stock"] });

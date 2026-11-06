@@ -56,3 +56,5 @@ The stock-control browser extension exercises transfers, issues, supplier return
 The manual-ledger increment adds a two-user preparation/posting/period-close/reversal/trial-balance browser scenario, including axe and mobile checks. Journal list aggregation is bounded to the selected page; report totals explicitly cover all account pages. Money display uses validated decimal strings. Production checks now require the accounting contract and database guards as well.
 
 The valuation increment adds permanent-account activation through paginated lookups, dated all-page cost/control-account reconciliation, source journal/movement detail and automatic-journal correction guidance. Money remains decimal strings, source lists aggregate only the selected page, and the real-backend browser scenario includes axe scans, denied finance reads and mobile table wrapping.
+
+Stock mutations invalidate valuation, journal, trial-balance and period caches together. Manual journal commands invalidate the valuation reconciliation as well, so returning to a recently opened report reflects the control-account change.

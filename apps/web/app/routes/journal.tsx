@@ -92,6 +92,7 @@ function JournalDetail() {
       client.invalidateQueries({ queryKey: key }),
       client.invalidateQueries({ queryKey: ["finance-journals"] }),
       client.invalidateQueries({ queryKey: ["finance-trial"] }),
+      client.invalidateQueries({ queryKey: ["stock-values"] }),
       client.invalidateQueries({ queryKey: ["finance-masters"] }),
     ]);
   };
