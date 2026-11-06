@@ -56,7 +56,7 @@ uv run pip-audit --path .venv/lib/python3.12/site-packages
 uv run pytest -q
 ```
 
-The test settings explicitly permit SQLite only when DATABASE_URL is absent. Twenty-six PostgreSQL-only cases verify concurrency, replay and restricted-role/RLS behavior; SQLite skips those cases. The backend suite includes a real schema/data migration test.
+The test settings explicitly permit SQLite only when DATABASE_URL is absent. Thirty-two PostgreSQL-only cases verify concurrency, replay and restricted-role/RLS behavior; SQLite skips those cases. The backend suite includes a real schema/data migration test.
 
 ```bash
 cd apps/web

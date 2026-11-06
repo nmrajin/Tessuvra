@@ -1,6 +1,6 @@
 # Manual general ledger — 6 November 2026
 
-The General ledger module provides company-scoped accounts, accounting periods, manual journal preparation, posting, exact reversals and a cumulative trial balance. Hosted SaaS and standalone installation use the same services, schema and controls. Procurement and stock documents do not automatically create journal entries; bills/payments, subledgers, valuation and tax settlement remain separate work.
+The General ledger module provides company-scoped accounts, accounting periods, manual journal preparation, posting, exact reversals and a cumulative trial balance. Hosted SaaS and standalone installation use the same services, schema and controls. Clean-history companies can activate warehouse stock valuation and automatic source-linked journals (STOCK_VALUATION.md). Bills/payments, subledgers, historical stock migration and tax settlement remain separate work.
 
 ## Setup and configuration
 

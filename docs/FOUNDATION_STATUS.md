@@ -1,4 +1,4 @@
-# Tessuvra procurement, stock-control and ledger and valuation foundation — 6 November 2026
+# Tessuvra procurement, stock-control, ledger and valuation foundation — 6 November 2026
 
 ## Working
 

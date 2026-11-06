@@ -65,7 +65,7 @@ The studio portfolio can later advertise the product and link to sign-up or a se
 
 ## First change: make customer identity explicit
 
-Tenant, TenantMembership, mandatory company ownership and verified tenant/company context are now implemented in the foundation. PostgreSQL policies now protect ten business tables, including shared masters; company action grants, invitations and account MFA are implemented. See TENANCY.md for migration, runtime-role and deployment details before adding transaction modules.
+Tenant, TenantMembership, mandatory company ownership and verified tenant/company context are now implemented in the foundation. PostgreSQL policies now protect thirty-three business tables, including shared masters and transactional stock/accounting; company action grants, invitations and account MFA are implemented. See TENANCY.md for migration, runtime-role and deployment details before adding transaction modules.
 
 The API must authorize the selected tenant and then the selected company, including active membership, tenant status and the requested action. URL, host or header values select context but never grant access.
 
@@ -147,8 +147,8 @@ Technical references:
 
 The access-management increment now implements company-scoped action roles, revocable invitation capabilities and account authenticator MFA for both delivery modes. See ACCESS.md for current behavior, independent MFA encryption keys and remaining recovery/email/production gates. Full ERP modules remain on the product roadmap.
 
-Shared Unit/Item/Partner masters now support both delivery modes, with version-checked shared services, scoped admin/frontend screens, forced policies/composite relationships and generated master API/client contracts. See MASTER_DATA.md. Requisitions, independent approvals and per-company/year numbering are now implemented; see PURCHASING.md. Purchase orders and receipt quantity tracking/reversals are implemented in FULFILLMENT.md. Quantity transfers/issues/returns are implemented in STOCK_CONTROL.md. The manual ledger, independent posting, period controls, reversals and trial balance are implemented in ACCOUNTING.md. Valuation and automatic financial integration remain planned.
+Shared Unit/Item/Partner masters now support both delivery modes, with version-checked shared services, scoped admin/frontend screens, forced policies/composite relationships and generated master API/client contracts. See MASTER_DATA.md. Requisitions, independent approvals and per-company/year numbering are now implemented; see PURCHASING.md. Purchase orders and receipt quantity tracking/reversals are implemented in FULFILLMENT.md. Quantity transfers/issues/returns are implemented in STOCK_CONTROL.md. The manual ledger, independent posting, period controls, reversals and trial balance are implemented in ACCOUNTING.md. STOCK_VALUATION.md implements opt-in costing and automatic stock journals; historical/opening migration, subledgers and invoice/payment integration remain follow-ups.
 
-Quantity stock control now includes same-company warehouse transfers, company-use issues and physical supplier returns with shared services and compensating reversals in both deployment modes (STOCK_CONTROL.md). Opening balances, valuation and financial settlement remain open.
+Quantity stock control now includes same-company warehouse transfers, company-use issues and physical supplier returns with shared services and compensating reversals in both deployment modes (STOCK_CONTROL.md). STOCK_VALUATION.md adds opt-in moving-average costs and linked financial postings. Opening balances, historical cost migration and financial settlement remain open.
 
 The General ledger module now exposes the implemented single-currency manual ledger in both delivery modes. This does not enable receivables/payables, automatic stock postings, billing or statutory tax/financial statement workflows.

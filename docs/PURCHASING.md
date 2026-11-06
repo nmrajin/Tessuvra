@@ -35,4 +35,4 @@ Five purchasing tables extend `TenantOwned`. Migration 0002 forces PostgreSQL te
 
 `manage.py export_purchasing_contract` generates `contracts/purchasing.openapi.json`; `npm run contract:generate` generates its TypeScript types alongside master data. Both CI pipelines reject contract drift, run actual PostgreSQL locking/RLS tests, and run the real browser workflow with separate requester/approver identities. SQLite development tests do not establish locking or RLS correctness.
 
-Purchase orders with unit prices, partial receipts and entry reversals are now implemented in FULFILLMENT.md. Vendor price lists, tax calculations, currency conversion, physical returns, inventory valuation and accounting remain explicit follow-up work.
+Purchase orders with unit prices, partial receipts and entry reversals are now implemented in FULFILLMENT.md. STOCK_CONTROL.md adds physical returns; STOCK_VALUATION.md adds opt-in costing and automatic stock journals, alongside the manual ledger in ACCOUNTING.md. Vendor price lists, tax calculations, currency conversion, supplier invoice/credit-note matching and financial settlement remain follow-ups.
