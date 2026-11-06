@@ -157,7 +157,8 @@ def protect(apps, schema_editor):
         schema_editor.execute(
             f"CREATE POLICY tenant_isolation ON accounting_{table} USING ({predicate}) WITH CHECK ({predicate})"
         )
-    schema_editor.execute(SQL)
+    # PL/pgSQL %ROWTYPE is literal SQL, not a psycopg parameter placeholder.
+    schema_editor.execute(SQL, params=None)
 
 
 def unprotect(apps, schema_editor):
