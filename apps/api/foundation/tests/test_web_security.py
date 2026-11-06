@@ -71,6 +71,10 @@ def test_delegated_privileged_actions_require_mfa_enrollment(world):
         "configuration.publish",
         "purchasing.order",
         "purchasing.reverse",
+        "purchasing.return",
+        "inventory.transfer",
+        "inventory.issue",
+        "inventory.reverse",
     ]
     role = save_role(actor, company.pk, "Privileged delegate", permissions)
     member = Membership.objects.get(company=company, user=delegate)

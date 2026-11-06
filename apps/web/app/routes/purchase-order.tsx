@@ -209,6 +209,31 @@ export default function OrderPage() {
                 </li>
               ))}
             </ul>
+            {!receipt.reversed_at &&
+              receipt.warehouse_id &&
+              company.permissions.return_stock &&
+              company.permissions.read_inventory &&
+              company.configuration.payload.modules.includes("inventory") &&
+              company.configuration.payload.modules.includes("purchasing") && (
+                <p>
+                  <Link
+                    to={`../../stock-documents/new?receipt=${receipt.id}`}
+                    relative="path"
+                  >
+                    Return {receipt.number} to supplier
+                  </Link>
+                </p>
+              )}
+            {receipt.warehouse_id && company.permissions.read_inventory && (
+              <p>
+                <Link
+                  to={`../../stock-documents?receipt=${receipt.id}`}
+                  relative="path"
+                >
+                  Returns for {receipt.number}
+                </Link>
+              </p>
+            )}
             {receipt.reversed_at ? (
               <p>
                 Reversed by {receipt.reversed_by}: {receipt.reversal_reason}

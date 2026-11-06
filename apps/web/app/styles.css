@@ -1146,6 +1146,7 @@ td {
   width: 100%;
 }
 .settings-form fieldset {
+  min-width: 0;
   border: 1px solid #e0e8e4;
   border-radius: 10px;
   padding: 16px;
@@ -1313,7 +1314,12 @@ textarea {
   padding: 8px 0;
   border-bottom: 1px solid #d5ded7;
 }
+.lookup-results li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .document-details {
+  overflow-wrap: anywhere;
   margin: 20px 0;
 }
 .document-details dl {

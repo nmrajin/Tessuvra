@@ -19,6 +19,12 @@ from .fulfillment_api import (
     WarehouseDetail,
     WarehouseList,
 )
+from .inventory_api import (
+    ReceiptReturnSource,
+    StockDocumentDetail,
+    StockDocumentList,
+    StockDocumentReverse,
+)
 
 prefix = "tenants/<uuid:tenant_id>/companies/<uuid:company_id>/"
 urlpatterns = [
@@ -40,4 +46,13 @@ urlpatterns += [
     path(prefix + "purchase-receipts/<uuid:record_id>/reverse/", ReceiptReverse.as_view()),
     path(prefix + "stock-balances/", StockBalances.as_view()),
     path(prefix + "stock-movements/", StockLedger.as_view()),
+]
+
+urlpatterns += [
+    path(prefix + "stock-documents/", StockDocumentList.as_view()),
+    path(prefix + "stock-documents/<uuid:record_id>/", StockDocumentDetail.as_view()),
+    path(prefix + "stock-documents/<uuid:record_id>/reverse/", StockDocumentReverse.as_view()),
+    path(
+        prefix + "purchase-receipts/<uuid:record_id>/return-source/", ReceiptReturnSource.as_view()
+    ),
 ]

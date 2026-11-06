@@ -25,6 +25,7 @@ from .models import (
     PurchaseOrderLine,
     ReceiptLine,
     Requisition,
+    StockDocument,
     StockMovement,
     Warehouse,
 )
@@ -369,6 +370,8 @@ def reverse_receipt(actor, company_id, record_id, version, order_version, note):
     check_version(row.order, order_version)
     if row.reversed_at:
         raise RequisitionConflict("This receipt has already been reversed.")
+    if StockDocument.objects.filter(receipt=row, reversed_at__isnull=True).exists():
+        raise RequisitionConflict("Reverse active supplier returns before reversing this receipt.")
     if not note.strip() or len(note) > 1000:
         raise ValidationError("Give a reversal reason up to 1000 characters.")
     for movement in StockMovement.objects.filter(

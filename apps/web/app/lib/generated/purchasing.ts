@@ -68,6 +68,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/purchase-receipts/{record_id}/return-source/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["receipt_return_source"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/purchase-receipts/{record_id}/reverse/": {
         parameters: {
             query?: never;
@@ -196,6 +212,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-documents/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stock_documents_list"];
+        put?: never;
+        post: operations["stock_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-documents/{record_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stock_documents_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-documents/{record_id}/reverse/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stock_documents_reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-movements/": {
         parameters: {
             query?: never;
@@ -281,6 +345,12 @@ export interface components {
             readonly id: number;
             readonly note: string;
         };
+        /**
+         * @description * `out` - Out
+         *     * `in` - In
+         * @enum {string}
+         */
+        DirectionEnum: "out" | "in";
         EligibleRead: {
             /** Format: email */
             email: string;
@@ -337,7 +407,10 @@ export interface components {
             readonly occurred_at: string;
             /** Format: decimal */
             readonly quantity: string;
-            readonly receipt_number: string;
+            readonly receipt_number: string | null;
+            /** Format: uuid */
+            readonly stock_document_id: string | null;
+            readonly stock_document_number: string | null;
             readonly unit_code: string;
             readonly warehouse_code: string;
         };
@@ -575,6 +648,31 @@ export interface components {
             readonly title: string;
             readonly version: number;
         };
+        ReturnLineRead: {
+            /** Format: uuid */
+            id: string;
+            item_code: string;
+            item_name: string;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            returnable_quantity: string;
+            /** Format: decimal */
+            returned_quantity: string;
+            unit_code: string;
+        };
+        ReturnSourceRead: {
+            /** Format: uuid */
+            id: string;
+            lines: components["schemas"]["ReturnLineRead"][];
+            number: string;
+            /** Format: uuid */
+            order_id: string;
+            /** Format: date-time */
+            reversed_at: string | null;
+            version: number;
+            warehouse_code: string | null;
+        };
         ReverseInputRequest: {
             note: string;
             order_version: number;
@@ -600,12 +698,107 @@ export interface components {
             /** Format: uuid */
             warehouse_id: string;
         };
+        StockDocumentInputRequest: {
+            /** Format: uuid */
+            client_token: string;
+            /** Format: uuid */
+            destination_warehouse_id?: string | null;
+            kind: components["schemas"]["StockDocumentKindEnum"];
+            lines: components["schemas"]["StockLineInputRequest"][];
+            reason: string;
+            /** Format: uuid */
+            receipt_id?: string | null;
+            receipt_version?: number | null;
+            /** @default  */
+            reference: string;
+            /** Format: uuid */
+            source_warehouse_id?: string | null;
+        };
+        /**
+         * @description * `transfer` - Warehouse transfer
+         *     * `issue` - Stock issue
+         *     * `supplier_return` - Supplier return
+         * @enum {string}
+         */
+        StockDocumentKindEnum: "transfer" | "issue" | "supplier_return";
+        StockDocumentPage: {
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["StockDocumentSummary"][];
+        };
+        StockDocumentRead: {
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: email */
+            readonly created_by: string;
+            readonly entries: components["schemas"]["StockEntryRead"][];
+            /** Format: uuid */
+            readonly id: string;
+            readonly kind: components["schemas"]["StockDocumentKindEnum"];
+            readonly number: string;
+            readonly reason: string;
+            /** Format: uuid */
+            readonly receipt_id: string | null;
+            readonly receipt_number: string | null;
+            readonly reference: string;
+            readonly reversal_reason: string;
+            /** Format: date-time */
+            readonly reversed_at: string | null;
+            /** Format: email */
+            readonly reversed_by: string | null;
+            readonly version: number;
+        };
+        StockDocumentSummary: {
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: email */
+            readonly created_by: string;
+            /** Format: uuid */
+            readonly id: string;
+            readonly kind: components["schemas"]["StockDocumentKindEnum"];
+            readonly number: string;
+            readonly reason: string;
+            /** Format: uuid */
+            readonly receipt_id: string | null;
+            readonly receipt_number: string | null;
+            readonly reference: string;
+            /** Format: date-time */
+            readonly reversed_at: string | null;
+            readonly version: number;
+        };
+        StockEntryRead: {
+            readonly direction: components["schemas"]["DirectionEnum"];
+            /** Format: uuid */
+            readonly id: string;
+            readonly position: number;
+            /** Format: decimal */
+            readonly quantity: string;
+            readonly snapshot: components["schemas"]["ItemSnapshot"];
+            readonly warehouse_code: string;
+            /** Format: uuid */
+            readonly warehouse_id: string;
+        };
+        StockLineInputRequest: {
+            /** Format: uuid */
+            item_id?: string;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: uuid */
+            receipt_line_id?: string;
+        };
         /**
          * @description * `receipt` - Receipt
          *     * `reversal` - Reversal
+         *     * `stock_out` - Stock out
+         *     * `stock_in` - Stock in
+         *     * `undo_out` - Reversal out
+         *     * `undo_in` - Reversal in
          * @enum {string}
          */
-        StockMovementKindEnum: "receipt" | "reversal";
+        StockMovementKindEnum: "receipt" | "reversal" | "stock_out" | "stock_in" | "undo_out" | "undo_in";
         StockMovementPage: {
             count: number;
             /** Format: uri */
@@ -1010,6 +1203,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReceiptRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    receipt_return_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnSourceRead"];
                 };
             };
             400: {
@@ -1677,6 +1925,254 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockBalancePage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_documents_list: {
+        parameters: {
+            query?: {
+                /**
+                 * @description * `transfer` - Warehouse transfer
+                 *     * `issue` - Stock issue
+                 *     * `supplier_return` - Supplier return
+                 */
+                kind?: "transfer" | "issue" | "supplier_return";
+                page?: number;
+                receipt_id?: string;
+                search?: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockDocumentPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_documents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockDocumentInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StockDocumentInputRequest"];
+                "multipart/form-data": components["schemas"]["StockDocumentInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockDocumentRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockDocumentRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_documents_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockDocumentRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_documents_reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CancelInputRequest"];
+                "multipart/form-data": components["schemas"]["CancelInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockDocumentRead"];
                 };
             };
             400: {

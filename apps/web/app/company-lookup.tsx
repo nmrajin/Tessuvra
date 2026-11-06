@@ -8,6 +8,7 @@ export type Choice = {
   number?: string | null;
   name?: string;
   title?: string;
+  base_unit_code?: string;
 };
 export function CompanyLookup({
   endpoint,

@@ -208,7 +208,15 @@ class MovementRead(serializers.ModelSerializer):
     warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
     item_code = serializers.CharField(source="item.code", read_only=True)
     unit_code = serializers.CharField(source="unit.code", read_only=True)
-    receipt_number = serializers.CharField(source="receipt_line.receipt.number", read_only=True)
+    receipt_number = serializers.CharField(
+        source="receipt_line.receipt.number", read_only=True, allow_null=True
+    )
+    stock_document_id = serializers.UUIDField(
+        source="document_line.document_id", read_only=True, allow_null=True
+    )
+    stock_document_number = serializers.CharField(
+        source="document_line.document.number", read_only=True, allow_null=True
+    )
     actor = serializers.EmailField(source="actor.email", read_only=True)
 
     class Meta:
@@ -219,6 +227,8 @@ class MovementRead(serializers.ModelSerializer):
             "item_code",
             "unit_code",
             "receipt_number",
+            "stock_document_id",
+            "stock_document_number",
             "kind",
             "quantity",
             "actor",
@@ -446,7 +456,7 @@ class StockLedger(TenantAPIView):
         require_permission(request.user, company_id, "inventory.read")
         query = params(StockQuery, request)
         rows = StockMovement.objects.filter(company_id=company_id).select_related(
-            "warehouse", "item", "unit", "actor", "receipt_line__receipt"
+            "warehouse", "item", "unit", "actor", "receipt_line__receipt", "document_line__document"
         )
         for field in ["warehouse_id", "item_id"]:
             if field in query:

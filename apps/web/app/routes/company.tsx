@@ -257,7 +257,16 @@ export default function CompanyLayout() {
             {data.permissions.read_inventory && (
               <NavLink to={`${root}/stock`} onClick={() => setOpen(false)}>
                 <Boxes size={19} />
-                Receipt stock ledger
+                Stock control
+              </NavLink>
+            )}
+            {data.permissions.read_inventory && (
+              <NavLink
+                to={`${root}/stock-documents`}
+                onClick={() => setOpen(false)}
+              >
+                <Boxes size={19} />
+                Stock documents
               </NavLink>
             )}
             {data.permissions.configure_requisitions && (

@@ -250,6 +250,10 @@ class BootstrapView(TenantAPIView):
                             "reverse_receipts": "purchasing.reverse",
                             "read_inventory": "inventory.read",
                             "manage_inventory": "inventory.manage",
+                            "transfer_stock": "inventory.transfer",
+                            "issue_stock": "inventory.issue",
+                            "reverse_stock": "inventory.reverse",
+                            "return_stock": "purchasing.return",
                         }.items()
                     },
                     **{

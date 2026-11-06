@@ -9,6 +9,7 @@ from .models import (
     GoodsReceipt,
     PurchaseOrder,
     Requisition,
+    StockDocument,
     StockMovement,
     Warehouse,
 )
@@ -174,3 +175,25 @@ class GoodsReceiptAdmin(FulfillmentReadOnly):
 class StockMovementAdmin(FulfillmentReadOnly):
     action_permission = "inventory.read"
     list_display = ["company", "warehouse", "item", "quantity", "kind", "occurred_at"]
+
+
+@admin.register(StockDocument)
+class StockDocumentAdmin(FulfillmentReadOnly):
+    action_permission = "inventory.read"
+    list_display = ["number", "company", "kind", "created_at", "reversed_at"]
+    search_fields = ["number", "reference"]
+    list_filter = ["kind"]
+
+    def get_readonly_fields(self, request, obj=None):
+        return [*super().get_readonly_fields(request, obj), "workspace"]
+
+    @admin.display(description="Stock workspace")
+    def workspace(self, obj):
+        from django.utils.html import format_html
+
+        return format_html(
+            '<a href="/tenants/{}/companies/{}/stock-documents/{}">Open stock document</a>',
+            obj.tenant_id,
+            obj.company_id,
+            obj.pk,
+        )

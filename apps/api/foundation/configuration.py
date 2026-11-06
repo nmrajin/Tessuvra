@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError
 MODULES = {
     "projects": {"label": "Work references", "available": True},
     "purchasing": {"label": "Purchasing", "available": True},
-    "inventory": {"label": "Receipt stock ledger", "available": True},
+    "inventory": {"label": "Stock control", "available": True},
     "finance": {"label": "Finance", "available": False},
     "sales": {"label": "Sales", "available": False},
     "people": {"label": "People", "available": False},

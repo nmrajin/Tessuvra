@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ErrorNotice, Loading, useCompany } from "../components";
 import { companyPath, request } from "../lib/api";
@@ -57,10 +58,9 @@ function StockWorkspace() {
       <section className="page-heading">
         <div>
           <span className="eyebrow">INVENTORY</span>
-          <h1>Receipt stock ledger</h1>
+          <h1>Stock control</h1>
           <p className="muted">
-            Stock received through purchase orders, with a permanent receipt and
-            reversal trail.
+            Warehouse balances, movements and a permanent document trail.
           </p>
         </div>
         {company.permissions.manage_inventory && (
@@ -78,8 +78,14 @@ function StockWorkspace() {
         )}
       </section>
       <p className="panel">
-        Quantities are tracked by warehouse in each item’s base unit. Valuation,
-        transfers, sales issues and opening adjustments are not included yet.
+        Quantities use each item’s base unit. Transfers, company-use issues and
+        supplier returns preserve posting history. Valuation, sales fulfilment
+        and opening adjustments remain outside this workflow.
+      </p>
+      <p>
+        <Link to="../stock-documents" relative="path">
+          Stock documents
+        </Link>
       </p>
       <div className="form-actions" role="group" aria-label="Stock views">
         {(["balances", "movements", "warehouses"] as const).map((value) => (
@@ -143,7 +149,7 @@ function StockWorkspace() {
                   : tab === "balances"
                     ? ["Warehouse", "Item", "On hand", "Unit"]
                     : [
-                        "Receipt",
+                        "Document",
                         "Warehouse",
                         "Item",
                         "Quantity",
@@ -195,7 +201,18 @@ function StockWorkspace() {
                       data.data as PurchaseSchemas["StockMovementPage"]
                     )?.results.map((row) => (
                       <tr key={row.id}>
-                        <td>{row.receipt_number}</td>
+                        <td>
+                          {row.stock_document_id ? (
+                            <Link
+                              to={`../stock-documents/${row.stock_document_id}`}
+                              relative="path"
+                            >
+                              {row.stock_document_number}
+                            </Link>
+                          ) : (
+                            row.receipt_number
+                          )}
+                        </td>
                         <td>{row.warehouse_code}</td>
                         <td>{row.item_code}</td>
                         <td>{row.quantity}</td>

@@ -148,3 +148,5 @@ Technical references:
 The access-management increment now implements company-scoped action roles, revocable invitation capabilities and account authenticator MFA for both delivery modes. See ACCESS.md for current behavior, independent MFA encryption keys and remaining recovery/email/production gates. Full ERP modules remain on the product roadmap.
 
 Shared Unit/Item/Partner masters now support both delivery modes, with version-checked shared services, scoped admin/frontend screens, forced policies/composite relationships and generated master API/client contracts. See MASTER_DATA.md. Requisitions, independent approvals and per-company/year numbering are now implemented; see PURCHASING.md. Purchase orders and receipt quantity tracking/reversals are implemented in FULFILLMENT.md. Full inventory movements/valuation and financial transactions remain planned.
+
+Quantity stock control now includes same-company warehouse transfers, company-use issues and physical supplier returns with shared services and compensating reversals in both deployment modes (STOCK_CONTROL.md). Opening balances, valuation and financial settlement remain open.

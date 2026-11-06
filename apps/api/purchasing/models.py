@@ -163,7 +163,14 @@ class ApprovalDecision(TenantOwned):
 class DocumentCounter(TenantOwned):
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
     kind = models.CharField(
-        max_length=2, choices=[("PO", "Purchase order"), ("GR", "Goods receipt")]
+        max_length=2,
+        choices=[
+            ("PO", "Purchase order"),
+            ("GR", "Goods receipt"),
+            ("ST", "Stock transfer"),
+            ("SI", "Stock issue"),
+            ("SR", "Supplier return"),
+        ],
     )
     year = models.PositiveSmallIntegerField()
     value = models.PositiveBigIntegerField(default=0)
@@ -172,7 +179,8 @@ class DocumentCounter(TenantOwned):
         constraints = [
             models.UniqueConstraint(fields=["company", "kind", "year"], name="procurement_counter"),
             models.CheckConstraint(
-                condition=Q(kind__in=["PO", "GR"]), name="procurement_counter_kind"
+                condition=Q(kind__in=["PO", "GR", "ST", "SI", "SR"]),
+                name="procurement_counter_kind",
             ),
         ]
 
@@ -285,6 +293,7 @@ class GoodsReceipt(TenantOwned):
         constraints = [
             models.UniqueConstraint(fields=["company", "number"], name="gr_company_number"),
             models.UniqueConstraint(fields=["company", "client_token"], name="gr_idempotency"),
+            models.UniqueConstraint(fields=["id", "company", "tenant"], name="gr_scope"),
             models.UniqueConstraint(
                 fields=["id", "order", "company", "tenant"], name="gr_order_scope"
             ),
@@ -313,6 +322,10 @@ class ReceiptLine(TenantOwned):
                 fields=["id", "warehouse", "item", "unit", "company", "tenant"],
                 name="gr_line_movement_scope",
             ),
+            models.UniqueConstraint(
+                fields=["id", "receipt", "warehouse", "item", "unit", "company", "tenant"],
+                name="gr_line_return_scope",
+            ),
             models.CheckConstraint(condition=Q(quantity__gt=0), name="gr_quantity_positive"),
         ]
 
@@ -320,12 +333,23 @@ class ReceiptLine(TenantOwned):
 class StockMovement(TenantOwned):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
-    receipt_line = models.ForeignKey(ReceiptLine, on_delete=models.PROTECT)
+    receipt_line = models.ForeignKey(ReceiptLine, null=True, blank=True, on_delete=models.PROTECT)
+    document_line = models.ForeignKey(
+        "StockDocumentLine", null=True, blank=True, on_delete=models.PROTECT
+    )
     warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT)
     item = models.ForeignKey(Item, on_delete=models.PROTECT)
     unit = models.ForeignKey(Unit, on_delete=models.PROTECT)
     kind = models.CharField(
-        max_length=8, choices=[("receipt", "Receipt"), ("reversal", "Reversal")]
+        max_length=16,
+        choices=[
+            ("receipt", "Receipt"),
+            ("reversal", "Reversal"),
+            ("stock_out", "Stock out"),
+            ("stock_in", "Stock in"),
+            ("undo_out", "Reversal out"),
+            ("undo_in", "Reversal in"),
+        ],
     )
     quantity = models.DecimalField(max_digits=18, decimal_places=6)
     actor = models.ForeignKey(User, on_delete=models.PROTECT)
@@ -340,8 +364,135 @@ class StockMovement(TenantOwned):
             models.UniqueConstraint(
                 fields=["receipt_line", "kind"], name="stock_receipt_effect_once"
             ),
+            models.UniqueConstraint(
+                fields=["document_line", "kind"], name="stock_document_effect_once"
+            ),
             models.CheckConstraint(
-                condition=Q(kind="receipt", quantity__gt=0) | Q(kind="reversal", quantity__lt=0),
+                condition=(
+                    Q(
+                        receipt_line__isnull=False,
+                        document_line__isnull=True,
+                        kind__in=["receipt", "reversal"],
+                    )
+                    | Q(
+                        receipt_line__isnull=True,
+                        document_line__isnull=False,
+                        kind__in=["stock_out", "stock_in", "undo_out", "undo_in"],
+                    )
+                ),
+                name="stock_movement_source",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind__in=["receipt", "stock_in", "undo_in"], quantity__gt=0)
+                | Q(kind__in=["reversal", "stock_out", "undo_out"], quantity__lt=0),
                 name="stock_movement_sign",
+            ),
+        ]
+
+
+class StockDocument(TenantOwned):
+    class Kind(models.TextChoices):
+        TRANSFER = "transfer", "Warehouse transfer"
+        ISSUE = "issue", "Stock issue"
+        SUPPLIER_RETURN = "supplier_return", "Supplier return"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    number = models.CharField(max_length=32)
+    client_token = models.UUIDField()
+    creation_hash = models.CharField(max_length=64)
+    reason = models.CharField(max_length=1000)
+    reference = models.CharField(max_length=160, blank=True)
+    receipt = models.ForeignKey(GoodsReceipt, null=True, blank=True, on_delete=models.PROTECT)
+    version = models.PositiveIntegerField(default=1)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    reversed_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    reversed_at = models.DateTimeField(null=True, blank=True)
+    reversal_reason = models.CharField(max_length=1000, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "id"]
+        indexes = [
+            models.Index(fields=["company", "kind", "-created_at"], name="stock_document_list")
+        ]
+        constraints = [
+            models.UniqueConstraint(fields=["company", "number"], name="stock_document_number"),
+            models.UniqueConstraint(
+                fields=["company", "client_token"], name="stock_document_retry"
+            ),
+            models.UniqueConstraint(
+                fields=["id", "company", "tenant"], name="stock_document_scope"
+            ),
+            models.UniqueConstraint(
+                fields=["id", "kind", "company", "tenant"], name="stock_document_kind_scope"
+            ),
+            models.UniqueConstraint(
+                fields=["id", "receipt", "company", "tenant"], name="stock_document_receipt_scope"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(kind="supplier_return", receipt__isnull=False)
+                    | Q(kind__in=["transfer", "issue"], receipt__isnull=True)
+                ),
+                name="stock_document_source",
+            ),
+        ]
+
+    def __str__(self):
+        return self.number
+
+
+class StockDocumentLine(TenantOwned):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.PROTECT)
+    document = models.ForeignKey(StockDocument, on_delete=models.PROTECT, related_name="entries")
+    document_kind = models.CharField(max_length=16, choices=StockDocument.Kind.choices)
+    position = models.PositiveSmallIntegerField()
+    direction = models.CharField(max_length=3, choices=[("out", "Out"), ("in", "In")])
+    warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT)
+    item = models.ForeignKey(Item, on_delete=models.PROTECT)
+    unit = models.ForeignKey(Unit, on_delete=models.PROTECT)
+    quantity = models.DecimalField(max_digits=18, decimal_places=6)
+    snapshot = models.JSONField()
+    receipt = models.ForeignKey(GoodsReceipt, null=True, blank=True, on_delete=models.PROTECT)
+    receipt_line = models.ForeignKey(ReceiptLine, null=True, blank=True, on_delete=models.PROTECT)
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["document", "position"], name="stock_document_line_position"
+            ),
+            models.UniqueConstraint(
+                fields=["id", "warehouse", "item", "unit", "company", "tenant"],
+                name="stock_document_line_scope",
+            ),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="stock_document_quantity"),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        document_kind="supplier_return",
+                        direction="out",
+                        receipt__isnull=False,
+                        receipt_line__isnull=False,
+                    )
+                    | Q(
+                        document_kind="issue",
+                        direction="out",
+                        receipt__isnull=True,
+                        receipt_line__isnull=True,
+                    )
+                    | Q(
+                        document_kind="transfer",
+                        direction__in=["out", "in"],
+                        receipt__isnull=True,
+                        receipt_line__isnull=True,
+                    )
+                ),
+                name="stock_document_line_source",
             ),
         ]

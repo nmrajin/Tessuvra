@@ -1,0 +1,224 @@
+from decimal import Decimal
+
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
+from rest_framework.response import Response
+
+from foundation.access import require_permission
+from foundation.api import StrictInput, TenantAPIView
+from masters.api import ERRORS, page_schema
+
+from .api import CancelInput, ItemSnapshot
+from .fulfillment_api import ListQuery, inputs, paginate, params
+from .inventory import post_document, returned_quantities, reverse_document
+from .models import GoodsReceipt, StockDocument, StockDocumentLine
+
+
+class StockLineInput(StrictInput, serializers.Serializer):
+    item_id = serializers.UUIDField(required=False)
+    receipt_line_id = serializers.UUIDField(required=False)
+    quantity = serializers.DecimalField(
+        max_digits=18, decimal_places=6, min_value=Decimal(".000001")
+    )
+
+
+class StockDocumentInput(StrictInput, serializers.Serializer):
+    kind = serializers.ChoiceField(choices=StockDocument.Kind.choices)
+    client_token = serializers.UUIDField()
+    source_warehouse_id = serializers.UUIDField(allow_null=True, default=None)
+    destination_warehouse_id = serializers.UUIDField(allow_null=True, default=None)
+    receipt_id = serializers.UUIDField(allow_null=True, default=None)
+    receipt_version = serializers.IntegerField(min_value=1, allow_null=True, default=None)
+    lines = StockLineInput(many=True, min_length=1, max_length=50)
+    reason = serializers.CharField(max_length=1000)
+    reference = serializers.CharField(max_length=160, allow_blank=True, default="")
+
+
+class StockDocumentQuery(ListQuery):
+    kind = serializers.ChoiceField(choices=StockDocument.Kind.choices, required=False)
+    receipt_id = serializers.UUIDField(required=False)
+
+
+class StockDocumentSummary(serializers.ModelSerializer):
+    receipt_id = serializers.UUIDField(read_only=True, allow_null=True)
+    receipt_number = serializers.CharField(source="receipt.number", read_only=True, allow_null=True)
+    created_by = serializers.EmailField(source="created_by.email", read_only=True)
+
+    class Meta:
+        model = StockDocument
+        fields = [
+            "id",
+            "kind",
+            "number",
+            "reason",
+            "reference",
+            "receipt_id",
+            "receipt_number",
+            "version",
+            "created_by",
+            "created_at",
+            "reversed_at",
+        ]
+        read_only_fields = fields
+
+
+class StockEntryRead(serializers.ModelSerializer):
+    warehouse_id = serializers.UUIDField(read_only=True)
+    warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
+    snapshot = ItemSnapshot(read_only=True)
+
+    class Meta:
+        model = StockDocumentLine
+        fields = [
+            "id",
+            "position",
+            "direction",
+            "warehouse_id",
+            "warehouse_code",
+            "snapshot",
+            "quantity",
+        ]
+        read_only_fields = fields
+
+
+class StockDocumentRead(StockDocumentSummary):
+    entries = StockEntryRead(many=True, read_only=True)
+    reversed_by = serializers.EmailField(
+        source="reversed_by.email", read_only=True, allow_null=True
+    )
+
+    class Meta(StockDocumentSummary.Meta):
+        fields = [*StockDocumentSummary.Meta.fields, "entries", "reversed_by", "reversal_reason"]
+        read_only_fields = fields
+
+
+class ReturnLineRead(serializers.Serializer):
+    id = serializers.UUIDField()
+    item_code = serializers.CharField()
+    item_name = serializers.CharField()
+    unit_code = serializers.CharField()
+    quantity = serializers.DecimalField(max_digits=18, decimal_places=6)
+    returned_quantity = serializers.DecimalField(max_digits=18, decimal_places=6)
+    returnable_quantity = serializers.DecimalField(max_digits=18, decimal_places=6)
+
+
+class ReturnSourceRead(serializers.Serializer):
+    id = serializers.UUIDField()
+    number = serializers.CharField()
+    version = serializers.IntegerField()
+    order_id = serializers.UUIDField()
+    warehouse_code = serializers.CharField(allow_null=True)
+    reversed_at = serializers.DateTimeField(allow_null=True)
+    lines = ReturnLineRead(many=True)
+
+
+def documents(company_id):
+    return StockDocument.objects.filter(company_id=company_id).select_related(
+        "receipt", "created_by", "reversed_by"
+    )
+
+
+class StockDocumentList(TenantAPIView):
+    @extend_schema(
+        operation_id="stock_documents_list",
+        parameters=[StockDocumentQuery],
+        responses={200: page_schema("StockDocumentPage", StockDocumentSummary), **ERRORS},
+    )
+    def get(self, request, company_id):
+        require_permission(request.user, company_id, "inventory.read")
+        query = params(StockDocumentQuery, request)
+        rows = documents(company_id)
+        for key in ["kind", "receipt_id"]:
+            if key in query:
+                rows = rows.filter(**{key: query[key]})
+        if search := query.get("search"):
+            rows = rows.filter(
+                Q(number__icontains=search)
+                | Q(reference__icontains=search)
+                | Q(reason__icontains=search)
+            )
+        return paginate(request, rows, StockDocumentSummary)
+
+    @extend_schema(
+        operation_id="stock_documents_post",
+        request=StockDocumentInput,
+        responses={201: StockDocumentRead, 200: StockDocumentRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        # Authorize scope before validating user-supplied document content.
+        require_permission(request.user, company_id, "inventory.read")
+        row, created = post_document(
+            request.user, company_id, **inputs(StockDocumentInput, request)
+        )
+        row = documents(company_id).prefetch_related("entries__warehouse").get(pk=row.pk)
+        return Response(StockDocumentRead(row).data, status=201 if created else 200)
+
+
+class StockDocumentDetail(TenantAPIView):
+    @extend_schema(
+        operation_id="stock_documents_retrieve", responses={200: StockDocumentRead, **ERRORS}
+    )
+    def get(self, request, company_id, record_id):
+        require_permission(request.user, company_id, "inventory.read")
+        row = get_object_or_404(
+            documents(company_id).prefetch_related("entries__warehouse"), pk=record_id
+        )
+        return Response(StockDocumentRead(row).data)
+
+
+class StockDocumentReverse(TenantAPIView):
+    @extend_schema(
+        operation_id="stock_documents_reverse",
+        request=CancelInput,
+        responses={200: StockDocumentRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        require_permission(request.user, company_id, "inventory.reverse")
+        row = reverse_document(request.user, company_id, record_id, **inputs(CancelInput, request))
+        row = documents(company_id).prefetch_related("entries__warehouse").get(pk=row.pk)
+        return Response(StockDocumentRead(row).data)
+
+
+class ReceiptReturnSource(TenantAPIView):
+    @extend_schema(
+        operation_id="receipt_return_source", responses={200: ReturnSourceRead, **ERRORS}
+    )
+    def get(self, request, company_id, record_id):
+        require_permission(request.user, company_id, "inventory.read")
+        require_permission(request.user, company_id, "purchasing.read")
+        row = get_object_or_404(
+            GoodsReceipt.objects.select_related("warehouse"), company_id=company_id, pk=record_id
+        )
+        totals = returned_quantities(row.pk)
+        lines = []
+        for line in row.lines.filter(item__kind="stock").select_related("order_line"):
+            returned = totals.get(str(line.pk), Decimal(0))
+            snapshot = line.order_line.snapshot
+            lines.append(
+                {
+                    "id": line.pk,
+                    "item_code": snapshot["item_code"],
+                    "item_name": snapshot["item_name"],
+                    "unit_code": snapshot["unit_code"],
+                    "quantity": line.quantity,
+                    "returned_quantity": returned,
+                    "returnable_quantity": Decimal(0)
+                    if row.reversed_at
+                    else line.quantity - returned,
+                }
+            )
+        return Response(
+            ReturnSourceRead(
+                {
+                    "id": row.pk,
+                    "number": row.number,
+                    "version": row.version,
+                    "order_id": row.order_id,
+                    "warehouse_code": row.warehouse.code if row.warehouse else None,
+                    "reversed_at": row.reversed_at,
+                    "lines": lines,
+                }
+            ).data
+        )

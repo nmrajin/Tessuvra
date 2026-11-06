@@ -41,6 +41,10 @@ export interface Bootstrap {
     reverse_receipts: boolean;
     read_inventory: boolean;
     manage_inventory: boolean;
+    transfer_stock: boolean;
+    issue_stock: boolean;
+    reverse_stock: boolean;
+    return_stock: boolean;
     read_requisitions: boolean;
     create_requisitions: boolean;
     manage_requisitions: boolean;

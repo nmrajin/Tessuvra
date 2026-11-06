@@ -50,3 +50,5 @@ The full ERP scope is not complete. See FOUNDATION_STATUS.md and PURCHASING.md f
 - [axe Playwright API](https://github.com/dequelabs/axe-core-npm/blob/develop/packages/playwright/README.md)
 
 - [Zod CSP/interpreter configuration](https://zod.dev/compile#content-security-policy)
+
+The stock-control browser extension exercises transfers, issues, supplier returns, dependency-blocked reversals and mobile forms. Repeated sign-ins from the one loopback IP exposed a suite rate-budget collision. The browser server now uses an explicit development-only settings module with a 200/minute login-IP budget; normal settings retain 20/minute and the database password lockout remains active in browser tests. The browser module fails closed outside explicit development mode.

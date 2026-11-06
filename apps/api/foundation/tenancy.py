@@ -61,7 +61,7 @@ def runtime_role_is_safe():
                 SELECT 1 FROM pg_roles privileged
                 WHERE (privileged.rolsuper OR privileged.rolbypassrls)
                   AND pg_has_role(current_user, privileged.oid, 'MEMBER')
-            )) AND (SELECT count(*) = 22 FROM pg_class c
+            )) AND (SELECT count(*) = 24 FROM pg_class c
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public' AND c.relname IN (
                     'foundation_company', 'foundation_membership',
@@ -74,7 +74,8 @@ def runtime_role_is_safe():
                     'purchasing_approvaldecision', 'purchasing_documentcounter',
                     'purchasing_warehouse', 'purchasing_purchaseorder',
                     'purchasing_purchaseorderline', 'purchasing_goodsreceipt',
-                    'purchasing_receiptline', 'purchasing_stockmovement'
+                    'purchasing_receiptline', 'purchasing_stockmovement',
+                    'purchasing_stockdocument', 'purchasing_stockdocumentline'
                 ) AND c.relrowsecurity AND c.relforcerowsecurity)
             FROM pg_roles r WHERE r.rolname = current_user
         """)
