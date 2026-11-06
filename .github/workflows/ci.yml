@@ -48,6 +48,7 @@ jobs:
       - run: uv run python manage.py export_master_contract --check
         working-directory: apps/api
       - run: uv run python manage.py export_purchasing_contract --check
+      - run: uv run python manage.py export_accounting_contract --check
       - run: uv run pip-audit --path .venv/lib/python3.12/site-packages
       - run: uv run pytest -q
 

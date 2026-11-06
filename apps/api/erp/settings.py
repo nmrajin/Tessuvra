@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "foundation",
     "masters",
     "purchasing",
+    "accounting",
     "drf_spectacular",
 ]
 MIDDLEWARE = [
@@ -159,6 +160,14 @@ REST_FRAMEWORK = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "Tessuvra business API",
     "ENUM_NAME_OVERRIDES": {
+        "FinanceAccountKindEnum": [
+            ("asset", "Asset"),
+            ("liability", "Liability"),
+            ("equity", "Equity"),
+            ("income", "Income"),
+            ("expense", "Expense"),
+        ],
+        "JournalStatusEnum": [("draft", "Draft"), ("posted", "Posted"), ("cancelled", "Cancelled")],
         "RequisitionStatusEnum": [
             ("draft", "Draft"),
             ("submitted", "Awaiting approval"),

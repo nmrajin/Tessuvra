@@ -269,6 +269,12 @@ export default function CompanyLayout() {
                 Stock documents
               </NavLink>
             )}
+            {data.permissions.read_finance && (
+              <NavLink to={`${root}/accounting`} onClick={() => setOpen(false)}>
+                <Boxes size={19} />
+                General ledger
+              </NavLink>
+            )}
             {data.permissions.configure_requisitions && (
               <NavLink
                 to={`${root}/requisition-policy`}

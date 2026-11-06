@@ -254,6 +254,13 @@ class BootstrapView(TenantAPIView):
                             "issue_stock": "inventory.issue",
                             "reverse_stock": "inventory.reverse",
                             "return_stock": "purchasing.return",
+                            "read_finance": "finance.read",
+                            "configure_finance": "finance.configure",
+                            "manage_accounts": "finance.accounts",
+                            "manage_periods": "finance.periods",
+                            "draft_journals": "finance.draft",
+                            "post_journals": "finance.post",
+                            "reverse_journals": "finance.reverse",
                         }.items()
                     },
                     **{

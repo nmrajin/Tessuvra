@@ -55,13 +55,13 @@ def runtime_role_is_safe():
                 SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public'
                   AND (c.relname LIKE 'foundation_%%' OR c.relname LIKE 'masters_%%'
-                    OR c.relname LIKE 'purchasing_%%')
+                    OR c.relname LIKE 'purchasing_%%' OR c.relname LIKE 'accounting_%%')
                   AND pg_has_role(current_user, c.relowner, 'MEMBER') AND c.relrowsecurity
             ) OR EXISTS (
                 SELECT 1 FROM pg_roles privileged
                 WHERE (privileged.rolsuper OR privileged.rolbypassrls)
                   AND pg_has_role(current_user, privileged.oid, 'MEMBER')
-            )) AND (SELECT count(*) = 24 FROM pg_class c
+            )) AND (SELECT count(*) = 30 FROM pg_class c
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public' AND c.relname IN (
                     'foundation_company', 'foundation_membership',
@@ -75,8 +75,16 @@ def runtime_role_is_safe():
                     'purchasing_warehouse', 'purchasing_purchaseorder',
                     'purchasing_purchaseorderline', 'purchasing_goodsreceipt',
                     'purchasing_receiptline', 'purchasing_stockmovement',
-                    'purchasing_stockdocument', 'purchasing_stockdocumentline'
+                    'purchasing_stockdocument', 'purchasing_stockdocumentline',
+                    'accounting_ledgersetup', 'accounting_account', 'accounting_accountingperiod',
+                    'accounting_journalcounter', 'accounting_journalentry', 'accounting_journalline'
                 ) AND c.relrowsecurity AND c.relforcerowsecurity)
+            AND (SELECT count(*) = 5 FROM pg_trigger t
+                JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='public' AND c.relname LIKE 'accounting_%%'
+                AND t.tgname IN ('acct_setup_guard','acct_account_guard','acct_period_guard',
+                    'acct_entry_guard','acct_line_guard') AND NOT t.tgisinternal
+                AND t.tgenabled IN ('O','A'))
             FROM pg_roles r WHERE r.rolname = current_user
         """)
         return cursor.fetchone()[0]

@@ -1,14 +1,19 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
-export async function api(page: Page, path: string, body?: unknown) {
+export async function api(
+  page: Page,
+  path: string,
+  body?: unknown,
+  method = body ? "POST" : "GET",
+) {
   return page.evaluate(
-    async ({ path, body }) => {
+    async ({ path, body, method }) => {
       const csrf = document.cookie
         .split("; ")
         .find((row) => row.startsWith("csrftoken="))
         ?.split("=")[1];
       const response = await fetch(path, {
-        method: body ? "POST" : "GET",
+        method,
         headers: {
           "Content-Type": "application/json",
           ...(csrf ? { "X-CSRFToken": decodeURIComponent(csrf) } : {}),
@@ -17,7 +22,7 @@ export async function api(page: Page, path: string, body?: unknown) {
       });
       return { status: response.status, data: await response.json() };
     },
-    { path, body },
+    { path, body, method },
   );
 }
 export async function login(

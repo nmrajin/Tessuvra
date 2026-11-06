@@ -66,6 +66,11 @@ def test_delegated_privileged_actions_require_mfa_enrollment(world):
 
     actor, delegate, _, company, _, _ = world
     permissions = [
+        "finance.configure",
+        "finance.accounts",
+        "finance.periods",
+        "finance.post",
+        "finance.reverse",
         "purchasing.approve",
         "purchasing.configure",
         "configuration.publish",

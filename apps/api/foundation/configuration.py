@@ -8,7 +8,7 @@ MODULES = {
     "projects": {"label": "Work references", "available": True},
     "purchasing": {"label": "Purchasing", "available": True},
     "inventory": {"label": "Stock control", "available": True},
-    "finance": {"label": "Finance", "available": False},
+    "finance": {"label": "General ledger", "available": True},
     "sales": {"label": "Sales", "available": False},
     "people": {"label": "People", "available": False},
     "manufacturing": {"label": "Manufacturing", "available": False},

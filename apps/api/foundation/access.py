@@ -18,6 +18,13 @@ from .models import Company, CompanyRole, Invitation, Membership, TenantMembersh
 from .tenancy import _database_scope, authorized_tenant, current_tenant_id, runtime_role_is_safe
 
 PERMISSIONS = {
+    "finance.read": "Read ledger and reports",
+    "finance.configure": "Configure ledger policy",
+    "finance.accounts": "Maintain chart of accounts",
+    "finance.periods": "Maintain and close accounting periods",
+    "finance.draft": "Prepare company journal drafts",
+    "finance.post": "Post balanced journal entries",
+    "finance.reverse": "Reverse posted journals",
     "inventory.transfer": "Transfer stock between warehouses",
     "inventory.issue": "Issue stock for company use",
     "inventory.reverse": "Reverse stock documents",
@@ -64,6 +71,11 @@ def require_permission(actor, company_id, permission):
         raise PermissionDenied("Your company role does not allow this action.")
     if settings.ERP_REQUIRE_ADMIN_MFA and permission in {
         "access.manage",
+        "finance.configure",
+        "finance.accounts",
+        "finance.periods",
+        "finance.post",
+        "finance.reverse",
         "configuration.publish",
         "purchasing.configure",
         "purchasing.approve",

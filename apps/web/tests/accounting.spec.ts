@@ -1,0 +1,315 @@
+import { test, expect, type Page } from "@playwright/test";
+import { api, login, scan } from "./helpers/erp";
+async function choose(page: Page, label: string, code: string) {
+  const group = page.getByRole("group", { name: label, exact: true });
+  await group.getByRole("searchbox").fill(code);
+  await group
+    .getByRole("button", { name: `Select ${code}`, exact: true })
+    .click();
+}
+async function narrow(page: Page) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+}
+test("general ledger independently posts, closes periods and reverses with balanced reports", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(15_000);
+  await login(page);
+  await page
+    .getByLabel("Customer account", { exact: true })
+    .selectOption({ label: "Omilique Demo Account" });
+  await page
+    .getByLabel("Company", { exact: true })
+    .selectOption({ label: "Northstar Services Demo" });
+  const root = page.url(),
+    prefix = root.replace("/tenants/", "/api/v1/tenants/"),
+    nonce = Date.now();
+  const boot = (await api(page, prefix + "/bootstrap/")).data,
+    payload = structuredClone(boot.configuration.payload);
+  payload.modules = [...new Set([...payload.modules, "finance"])];
+  const revision = await api(page, prefix + "/configuration/", {
+    base_version: boot.configuration.version,
+    payload,
+  });
+  expect(
+    (
+      await api(
+        page,
+        prefix + `/configuration/${revision.data.id}/publish/`,
+        {},
+      )
+    ).status,
+  ).toBe(200);
+  await page.goto(root + "/accounting");
+  await page
+    .getByRole("button", { name: "Configure ledger", exact: true })
+    .click();
+  await page
+    .getByLabel("Require independent posting for new journals", { exact: true })
+    .check();
+  await page
+    .getByRole("button", { name: "Save posting policy", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Posting policy", exact: true }),
+  ).not.toBeVisible();
+  const today = (await api(page, prefix + "/ledger/")).data.company_date,
+    year = Number(today.slice(0, 4));
+  // Clean only old draft fixtures from prior runs of this development-only scenario.
+  const stale = (
+    await api(
+      page,
+      prefix + "/journals/?status=draft&search=Ledger%20browser%20regression",
+    )
+  ).data;
+  for (const row of stale.results) {
+    expect(
+      (
+        await api(page, prefix + `/journals/${row.id}/cancel/`, {
+          version: row.version,
+          note: "Retire an earlier integration-test draft",
+        })
+      ).status,
+    ).toBe(200);
+  }
+  for (const [code, name, kind] of [
+    [`BA${nonce}`, "Regression bank", "asset"],
+    [`CE${nonce}`, "Regression capital", "equity"],
+  ]) {
+    await page
+      .getByRole("button", { name: "New account", exact: true })
+      .click();
+    await page.getByLabel("Account code", { exact: true }).fill(code);
+    await page.getByLabel("Account name", { exact: true }).fill(name);
+    await page
+      .getByLabel("Account classification", { exact: true })
+      .selectOption(kind);
+    await page
+      .getByRole("button", { name: "Save account", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Create account", exact: true }),
+    ).not.toBeVisible();
+  }
+  await scan(page);
+  async function ensurePeriod(value: number) {
+    const result = (
+      await api(page, prefix + `/accounting-periods/?search=FY${value}`)
+    ).data.results.find((p: { code: string }) => p.code === `FY${value}`);
+    await page.goto(root + "/accounting");
+    await page
+      .getByRole("button", { name: "Accounting periods", exact: true })
+      .click();
+    if (!result) {
+      await page
+        .getByRole("button", { name: "New period", exact: true })
+        .click();
+      await page.getByLabel("Period code", { exact: true }).fill(`FY${value}`);
+      await page
+        .getByLabel("Period name", { exact: true })
+        .fill(`Financial year ${value}`);
+      await page
+        .getByLabel("Period starts", { exact: true })
+        .fill(`${value}-01-01`);
+      await page
+        .getByLabel("Period ends", { exact: true })
+        .fill(`${value}-12-31`);
+      await page
+        .getByRole("button", { name: "Save period", exact: true })
+        .click();
+      await expect(
+        page.getByRole("heading", {
+          name: "Create accounting period",
+          exact: true,
+        }),
+      ).not.toBeVisible();
+    } else if (result.is_closed) {
+      await page
+        .getByRole("button", { name: `Reopen FY${value}`, exact: true })
+        .click();
+      await page
+        .getByLabel("Period state reason", { exact: true })
+        .fill("Reopen the integration-test period");
+      await page
+        .getByRole("button", { name: "Confirm period state", exact: true })
+        .click();
+      await expect(
+        page.getByRole("button", { name: `Close FY${value}`, exact: true }),
+      ).toBeVisible();
+    }
+  }
+  await ensurePeriod(year);
+  await ensurePeriod(year + 1);
+  await scan(page);
+  const role = await api(page, prefix + "/roles/", {
+    name: `Finance preparation ${nonce}`,
+    permissions: ["finance.read", "finance.draft", "finance.post"],
+  });
+  expect(role.status).toBe(201);
+  const email = `finance-${nonce}@example.test`,
+    password = "finance-preparer-password-123!",
+    invite = await api(page, prefix + "/invitations/", {
+      email,
+      role: "member",
+      custom_role_id: role.data.id,
+    });
+  const [tenant_id, token] = invite.data.accept_path.split("#")[1].split(":");
+  const context = await browser.newContext(),
+    preparer = await context.newPage();
+  preparer.setDefaultTimeout(15_000);
+  try {
+    await preparer.goto("/login");
+    await expect(preparer.getByLabel("Email", { exact: true })).toBeVisible();
+    expect(
+      (
+        await api(preparer, "/api/v1/auth/invitations/accept/", {
+          tenant_id,
+          token,
+          email,
+          password,
+        })
+      ).status,
+    ).toBe(200);
+    await login(preparer, email, password);
+    await preparer.goto(root + "/journals/new");
+    await preparer
+      .getByLabel("Journal date", { exact: true })
+      .fill(`${year}-06-01`);
+    await preparer
+      .getByLabel("Journal description", { exact: true })
+      .fill(`Ledger browser regression ${nonce}`);
+    await preparer
+      .getByLabel("Journal reference", { exact: true })
+      .fill(`REF-${nonce}-${"R".repeat(120)}`);
+    await choose(preparer, "Journal account 1", `BA${nonce}`);
+    await choose(preparer, "Journal account 2", `CE${nonce}`);
+    await preparer.getByLabel("Debit 1", { exact: true }).fill("100.10");
+    await preparer.getByLabel("Credit 2", { exact: true }).fill("100.10");
+    await scan(preparer);
+    await narrow(preparer);
+    await preparer
+      .getByRole("button", { name: "Save journal draft", exact: true })
+      .click();
+    await expect(
+      preparer.getByRole("heading", { name: "Journal draft", exact: true }),
+    ).toBeVisible();
+    const journalUrl = preparer.url(),
+      id = journalUrl.split("/").pop();
+    await expect(
+      preparer.getByText(/A finance poster who has not prepared/),
+    ).toBeVisible();
+    expect(
+      (await api(preparer, prefix + `/journals/${id}/post/`, { version: 1 }))
+        .status,
+    ).toBe(403);
+    await page.goto(journalUrl);
+    await page
+      .getByRole("button", { name: "Post journal", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: /^JV-\d{4}-\d{6}$/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Edit journal draft", exact: true }),
+    ).not.toBeVisible();
+    await scan(page);
+    await narrow(page);
+    async function trial(value: number, expected: string) {
+      await page.goto(root + "/trial-balance");
+      await page
+        .getByLabel("Trial balance as of", { exact: true })
+        .fill(`${value}-12-31`);
+      await page
+        .getByRole("button", { name: "Run trial balance", exact: true })
+        .click();
+      await expect(
+        page.getByRole("heading", {
+          name: `As of ${value}-12-31 · BDT`,
+          exact: true,
+        }),
+      ).toBeVisible();
+      const row = page.getByRole("row").filter({ hasText: `BA${nonce}` });
+      for (
+        let i = 0;
+        i < 10 &&
+        (await row.count()) === 0 &&
+        (await page
+          .getByRole("button", { name: "Next accounts", exact: true })
+          .isEnabled());
+        i++
+      ) {
+        await page
+          .getByRole("button", { name: "Next accounts", exact: true })
+          .click();
+        await expect(
+          page.getByText(`Page ${i + 2} ·`, { exact: false }),
+        ).toBeVisible();
+      }
+      await expect(row.getByRole("cell").nth(4)).toHaveText(expected);
+      await expect(
+        page.getByText("Trial balance is balanced", { exact: true }),
+      ).toBeVisible();
+      await scan(page);
+    }
+    await trial(year, "100.10");
+    await page.goto(root + "/accounting");
+    await page
+      .getByRole("button", { name: "Accounting periods", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: `Close FY${year}`, exact: true })
+      .click();
+    await page
+      .getByLabel("Period state reason", { exact: true })
+      .fill("Reconciled and closed");
+    await page
+      .getByRole("button", { name: "Confirm period state", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: `Reopen FY${year}`, exact: true }),
+    ).toBeVisible();
+    await page.goto(journalUrl);
+    await page
+      .getByRole("button", { name: "Reverse journal", exact: true })
+      .click();
+    await page
+      .getByLabel("Reversal posting date", { exact: true })
+      .fill(`${year}-06-02`);
+    await page
+      .getByLabel("Journal correction reason", { exact: true })
+      .fill("Correct contribution in the next open period");
+    await page
+      .getByRole("button", { name: "Confirm journal reversal", exact: true })
+      .click();
+    await expect(
+      page.getByText(/must fall in an open accounting period/),
+    ).toBeVisible();
+    await page
+      .getByLabel("Reversal posting date", { exact: true })
+      .fill(`${year + 1}-01-01`);
+    await page
+      .getByRole("button", { name: "Confirm journal reversal", exact: true })
+      .click();
+    await expect(
+      page.getByText("posted · Reversed · v2", { exact: true }),
+    ).toBeVisible();
+    await scan(page);
+    await trial(year + 1, "0.00");
+    await narrow(page);
+    await page.goto(root + "/journals");
+    await page
+      .getByLabel("Search journals", { exact: true })
+      .fill(`Ledger browser regression ${nonce}`);
+    await expect(page.getByRole("link", { name: /^JV-/ })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

@@ -1,0 +1,155 @@
+from django import forms
+from django.contrib import admin
+from django.utils.html import format_html
+
+from foundation.admin import CompanyScopedAdmin, tenant_redirect
+
+from .models import Account, AccountingPeriod, JournalEntry, LedgerSetup
+from .services import save_account, save_period, save_setup, set_period_state
+
+
+class VersionForm(forms.ModelForm):
+    expected_version = forms.IntegerField(min_value=0, required=False, widget=forms.HiddenInput)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial["expected_version"] = (
+            0 if self.instance._state.adding else self.instance.version
+        )
+        self.fields["expected_version"].required = not self.instance._state.adding
+
+
+class WritableAdmin(CompanyScopedAdmin):
+    def has_add_permission(self, request):
+        return self.has_module_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self.has_view_permission(request, obj)
+
+    def response_change(self, request, obj):
+        return tenant_redirect(super().response_change(request, obj), request)
+
+
+class SetupForm(VersionForm):
+    class Meta:
+        model = LedgerSetup
+        fields = ["company", "decimal_places", "independent_posting", "expected_version"]
+
+
+@admin.register(LedgerSetup)
+class LedgerAdmin(WritableAdmin):
+    form = SetupForm
+    action_permission = "finance.configure"
+    list_display = ["company", "currency", "decimal_places", "independent_posting", "version"]
+
+    def get_readonly_fields(self, request, obj=None):
+        return ["company", "currency", "decimal_places"] if obj else ["currency"]
+
+    def save_model(self, request, obj, form, change):
+        row = save_setup(
+            request.user,
+            obj.company_id,
+            form.cleaned_data.get("expected_version") or 0,
+            obj.decimal_places,
+            obj.independent_posting,
+        )
+        obj.__dict__.update(row.__dict__)
+
+
+class AccountForm(VersionForm):
+    class Meta:
+        model = Account
+        fields = ["company", "code", "name", "kind", "is_active", "expected_version"]
+
+
+@admin.register(Account)
+class ChartAdmin(WritableAdmin):
+    form = AccountForm
+    action_permission = "finance.accounts"
+    list_display = ["code", "name", "kind", "company", "is_active", "version"]
+    search_fields = ["code", "name"]
+
+    def get_readonly_fields(self, request, obj=None):
+        return ["company", "code", "kind"] if obj else []
+
+    def save_model(self, request, obj, form, change):
+        row = save_account(
+            request.user,
+            obj.company_id,
+            {field: getattr(obj, field) for field in ["code", "name", "kind", "is_active"]},
+            obj.pk if change else None,
+            form.cleaned_data.get("expected_version"),
+        )
+        obj.__dict__.update(row.__dict__)
+
+
+class PeriodForm(VersionForm):
+    state_reason = forms.CharField(
+        max_length=1000, required=False, help_text="Required when closing or reopening a period."
+    )
+
+    class Meta:
+        model = AccountingPeriod
+        fields = [
+            "company",
+            "code",
+            "name",
+            "starts_on",
+            "ends_on",
+            "is_closed",
+            "expected_version",
+            "state_reason",
+        ]
+
+
+@admin.register(AccountingPeriod)
+class PeriodAdmin(WritableAdmin):
+    form = PeriodForm
+    action_permission = "finance.periods"
+    list_display = ["code", "company", "starts_on", "ends_on", "is_closed", "version"]
+
+    def get_readonly_fields(self, request, obj=None):
+        if not obj:
+            return []
+        return ["company", "code"] + (
+            ["starts_on", "ends_on"] if JournalEntry.objects.filter(period=obj).exists() else []
+        )
+
+    def save_model(self, request, obj, form, change):
+        wanted = obj.is_closed
+        row = save_period(
+            request.user,
+            obj.company_id,
+            {field: getattr(obj, field) for field in ["code", "name", "starts_on", "ends_on"]},
+            obj.pk if change else None,
+            form.cleaned_data.get("expected_version"),
+        )
+        if row.is_closed != wanted:
+            row = set_period_state(
+                request.user,
+                obj.company_id,
+                row.pk,
+                row.version,
+                wanted,
+                form.cleaned_data["state_reason"],
+            )
+        obj.__dict__.update(row.__dict__)
+
+
+@admin.register(JournalEntry)
+class JournalAdmin(CompanyScopedAdmin):
+    action_permission = "finance.read"
+    list_display = ["number", "company", "entry_date", "description", "status"]
+    search_fields = ["number", "description", "reference"]
+
+    def get_readonly_fields(self, request, obj=None):
+        return [field.name for field in self.model._meta.fields] + ["workspace"]
+
+    @admin.display(description="Journal workspace")
+    def workspace(self, obj):
+        return format_html(
+            '<a href="/tenants/{}/companies/{}/journals/{}">Open journal</a>',
+            obj.tenant_id,
+            obj.company_id,
+            obj.pk,
+        )

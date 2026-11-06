@@ -45,6 +45,13 @@ export interface Bootstrap {
     issue_stock: boolean;
     reverse_stock: boolean;
     return_stock: boolean;
+    read_finance: boolean;
+    configure_finance: boolean;
+    manage_accounts: boolean;
+    manage_periods: boolean;
+    draft_journals: boolean;
+    post_journals: boolean;
+    reverse_journals: boolean;
     read_requisitions: boolean;
     create_requisitions: boolean;
     manage_requisitions: boolean;

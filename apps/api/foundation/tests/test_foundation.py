@@ -100,7 +100,7 @@ def test_unsupported_configuration_rejected(world, change):
     elif change == "script":
         payload["brand"]["accent"] = "url(javascript:untrusted)"
     elif change == "planned_module":
-        payload["modules"] = ["finance"]
+        payload["modules"] = ["manufacturing"]
     else:
         payload["modules"] = ["projects", "projects"]
     response = client.post(
