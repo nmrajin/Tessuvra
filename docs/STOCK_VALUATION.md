@@ -1,0 +1,57 @@
+# Perpetual stock valuation and linked accounting — 6 November 2026
+
+Valuation is an opt-in extension of the existing purchasing and stock commands, using the same code and schema for SaaS and standalone. It uses moving weighted-average cost **per warehouse and item**, in the company's fixed ledger currency. It does not certify statutory accounting compliance or replace invoice matching.
+
+## Activation and transition
+
+Enable General ledger, configure its precision/chart/open accounting periods, then open **Stock valuation**. Activation requires `finance.read`, `finance.configure`, `inventory.read` and `inventory.manage`; the production finance-configure MFA policy applies. Native Django admin calls the same activation service.
+
+Select four distinct active accounts: inventory asset (asset), goods received not invoiced / GRNI (liability), company-use consumption (expense) and supplier-return variance (expense). Mappings are permanent in this increment and mapped accounts cannot be archived. Activation is serialized against stock commands. Identical setup retries return the existing setup; different mappings conflict.
+
+Activation is available only when the company has **no stock-movement history**, including fully reversed history. Existing quantity balances have no reliable historical cost. An explicit opening/migration workflow is still required for those companies; costs are never inferred or silently backfilled. Companies that have not activated valuation retain quantity-only stock behavior.
+
+## Costs and posting rules
+
+Every stock command already holds the company row lock and an atomic transaction. After activation it adds immutable cost records, a source posting, optional journal and audit before committing. Failure rolls back stock, costs, document/journal counters and versions together. Receiving/stock action grants authorize these narrowly generated journals; they do not grant arbitrary manual journal posting or visibility of costs.
+
+| Operation | Cost | Accounting |
+| --- | --- | --- |
+| Stock receipt | Received quantity × frozen PO unit price, rounded per receipt line | Debit inventory; credit GRNI |
+| Warehouse transfer | Source warehouse moving average; exact same value added to destination | No journal: one inventory control account, zero net company value |
+| Company-use issue | Source warehouse moving average | Debit consumption expense; credit inventory |
+| Supplier return | Remove current warehouse moving-average value; allocate the original receipt's clearing value | Debit GRNI, credit inventory; difference to configured return-variance expense account |
+| Source reversal | Exact inverse of the original cost entries and journal | New linked journal with swapped original lines, if the original had one |
+
+All currency arithmetic uses Decimal/PostgreSQL NUMERIC. Costs round half up to the ledger's configured 0–4 decimal places. Exhausting a stock bucket consumes its exact remaining value, so a zero quantity cannot retain a rounding residual. Partial returns allocate the original receipt value cumulatively; the last returned unit carries its remaining clearing cent. Purchase-order totals remain four-place commercial amounts and can differ from receipt valuation totals due to receipt-line currency rounding.
+
+All posting dates use the company's current local date; no stock backdating input is exposed, and dates cannot move backwards after a timezone/clock change. A matching open accounting period is required, including transfers and free stock. Company, PO and ledger currency must match. New valued transactions require finance enabled; authorized source corrections remain possible when modules are disabled. Service receipt lines have no stock cost or automatic journal. Mixed receipts value only their stock lines. Free stock and zero-value transfers retain the full cost trail without a zero-total journal.
+
+## Corrections and dependencies
+
+Posted cost records, source postings and valued quantity movements cannot be edited or deleted. Automatic journals identify their stock origin and cannot be edited, cancelled, independently posted or reversed through manual journal commands. Correct the source receipt or stock document instead.
+
+A correction rejects later **active** valued movements for each affected warehouse/item. Reverse those dependent documents first, in reverse order. Fully unwound later transactions no longer block, but the current quantity/value must still match the original document's final bucket state. A reversal can restore the original exact value without silently repricing intervening operations. Existing stock availability and supplier-return receipt dependencies also apply. Closed target dates reject corrections atomically; original closed-period history stays intact.
+
+## Workspace, API and reconciliation
+
+The generated accounting contract now includes:
+
+- `stock-valuation/` GET and activation POST;
+- `stock-postings/` paginated source history, optional `receipt_id` / `document_id`, and `stock-postings/{id}/` bounded movement detail;
+- `stock-values/?as_of=YYYY-MM-DD&page=...` warehouse/item values and all-page totals.
+
+All endpoints require both finance and inventory read grants, with verified tenant/company scope. The workspace uses decimal-string money display, paginated account lookups, explicit permanent-mapping acknowledgement, accessible labels/tables, and mobile horizontal table scrolling. Journals link back to the accounting trail. Source history includes reversal records and zero-value postings.
+
+As-of valuation selects the last finalized cost record per warehouse/item through the chosen business date. It compares the all-page inventory total with the actual posted inventory-account balance through that date. Manual journals against the control account are permitted but produce a visible difference. Shared company report locks keep rows, totals and ledger sums consistent with concurrent commands. This is a value reconciliation, not a complete stock-count or accounting-completeness certification.
+
+## Database safeguards and validation
+
+Three new tables have forced tenant RLS and composite setup/source/journal/movement/item/warehouse/actor scope constraints. Runtime deployment checks now require **33 protected tables and ten enabled guards**, including the five existing general-ledger guards. New guards enforce fixed setup, append-only ordered cost chains, source movement coverage, receipt/average/transfer cost formulas, cumulative return clearing, balanced source-matching journals, finite amounts, exact reversals and immutable valued movements. Functions use the invoking role and company locks, without SECURITY DEFINER. Validation occurs before posting/finalization inside the active tenant transaction, not after tenant context is reset. Supported services never commit an unfinished posting; incomplete direct database writes are outside the application command interface.
+
+Backend tests exercise SaaS/standalone lifecycles, weighted averages/transfers/exhaustion, returns/variances/last-cent allocation, free stock, historical migration rejection, delegated receiving, currency/period/module controls, and manual-control-account differences. PostgreSQL-only cases cover exact large values, restricted-role RLS, immutable records, tampered cost/journal rejection and concurrent issues. Browser coverage uses the production build and real backend for activation, source journals, reconciliation, source corrections, denied reads, axe and mobile checks. See exact runner results in the draft PR/MR.
+
+## Remaining scope
+
+Opening/count adjustments and historical stock migration, inventory write-downs/NRV, landed costs/tax/freight/discount allocation, invoice price adjustments, AP/credit notes/payments, FX, lots/serials, alternative costing methods, posting-account remapping and backdated stock reconstruction remain open. A supplier return is a physical return and GRNI/variance adjustment, not a supplier credit note. Sales fulfilment/COGS and production costing await their business modules. Operational, identity-recovery, commercial and installer release gates still apply.
+
+Design references: [IAS 2 inventory cost overview](https://www.ifrs.org/issued-standards/list-of-standards/ias-2-inventories/) and [PostgreSQL 18 exact numeric types](https://www.postgresql.org/docs/18/datatype-numeric.html). Weighted-average cost is one supported formula; full inventory accounting also needs the unimplemented adjustments described above.

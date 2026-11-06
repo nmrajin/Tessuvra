@@ -362,6 +362,9 @@ class StockMovement(TenantOwned):
         ]
         constraints = [
             models.UniqueConstraint(
+                fields=["id", "warehouse", "item", "company", "tenant"], name="movement_value_scope"
+            ),
+            models.UniqueConstraint(
                 fields=["receipt_line", "kind"], name="stock_receipt_effect_once"
             ),
             models.UniqueConstraint(

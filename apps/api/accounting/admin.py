@@ -4,7 +4,7 @@ from django.utils.html import format_html
 
 from foundation.admin import CompanyScopedAdmin, tenant_redirect
 
-from .models import Account, AccountingPeriod, JournalEntry, LedgerSetup
+from .models import Account, AccountingPeriod, JournalEntry, LedgerSetup, StockValuationSetup
 from .services import save_account, save_period, save_setup, set_period_state
 
 
@@ -153,3 +153,35 @@ class JournalAdmin(CompanyScopedAdmin):
             obj.company_id,
             obj.pk,
         )
+
+
+class ValuationForm(forms.ModelForm):
+    class Meta:
+        model = StockValuationSetup
+        fields = [
+            "company",
+            "inventory_account",
+            "clearing_account",
+            "issue_account",
+            "variance_account",
+        ]
+
+
+@admin.register(StockValuationSetup)
+class ValuationAdmin(WritableAdmin):
+    form = ValuationForm
+    action_permission = "finance.configure"
+    list_display = ["company", "created_at"]
+
+    def get_readonly_fields(self, request, obj=None):
+        return [field.name for field in self.model._meta.fields] if obj else []
+
+    def save_model(self, request, obj, form, change):
+        from .valuation import ACCOUNT_KINDS, activate
+
+        row, _ = activate(
+            request.user,
+            obj.company_id,
+            {f"{key}_id": getattr(obj, f"{key}_id") for key in ACCOUNT_KINDS},
+        )
+        obj.__dict__.update(row.__dict__)

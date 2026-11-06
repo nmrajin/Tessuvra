@@ -1,6 +1,6 @@
 # Stock control — 6 November 2026
 
-Stock control now tracks receipt quantities, warehouse transfers, issues for company use and physical supplier returns. One shared quantity ledger serves SaaS and standalone installations. These documents do not recognize expenses, supplier credit notes, valuation or general-ledger postings.
+Stock control now tracks receipt quantities, warehouse transfers, issues for company use and physical supplier returns. One shared quantity ledger serves SaaS and standalone installations. Companies can opt into weighted-average valuation and source-linked financial posting before their first movement; see STOCK_VALUATION.md. Physical returns do not create supplier credit notes.
 
 ## Working operations
 
@@ -37,10 +37,10 @@ All four new posting/reversal permissions require MFA enrollment when production
 
 Migrations 0006/0007 add two tenant-owned document/entry tables, forced tenant RLS, company/actor/warehouse/item-unit/receipt relationships and a composite link from ledger movements to their exact document entry. Movement constraints require exactly one source: a purchase receipt line or a stock-document entry. Signed ledger kinds and source uniqueness prevent duplicate posting/reversal effects. Nullable optional receipt links also have explicit kind/source checks; required scope links do not depend on nullable foreign keys.
 
-The runtime guard now checks **30 forced-policy business tables**. Apply with the migration connection and grant the restricted runtime role access to new tables/sequences before runtime checks. SQLite development tests cannot prove PostgreSQL locking or RLS. CI tests concurrent issues, returns and duplicate transfer reversal, along with missing/wrong tenant context and forged composite references. Browser coverage exercises actual transfers, issues, blocked reversals, supplier returns, corrections, grants, accessibility and mobile layout against the real backend.
+The runtime guard now checks **33 forced-policy business tables**. Apply with the migration connection and grant the restricted runtime role access to new tables/sequences before runtime checks. SQLite development tests cannot prove PostgreSQL locking or RLS. CI tests concurrent issues, returns and duplicate transfer reversal, along with missing/wrong tenant context and forged composite references. Browser coverage exercises actual transfers, issues, blocked reversals, supplier returns, corrections, grants, accessibility and mobile layout against the real backend.
 
 ## Still open
 
-Opening balances/count adjustments, reservations, lots/serials, alternate units, in-transit transfers, sales fulfilment, valuation/costing, landed costs, financial posting, return inspection and approval/budget thresholds remain separate increments. Monitoring, rehearsed backups/recovery, identity recovery/email, hosted billing and supported standalone installation/upgrades remain release gates. This is a working procurement and quantity-stock foundation, not the completed universal ERP or a production-ready release.
+Opening balances/count adjustments, reservations, lots/serials, alternate units, in-transit transfers, sales fulfilment, alternative costing methods, landed costs, return inspection and approval/budget thresholds remain separate increments. Monitoring, rehearsed backups/recovery, identity recovery/email, hosted billing and supported standalone installation/upgrades remain release gates. This is a working procurement and quantity-stock foundation, not the completed universal ERP or a production-ready release.
 
 Manual journals and trial balance are implemented in ACCOUNTING.md. These quantity workflows still do not automatically post financial entries.

@@ -191,6 +191,17 @@ function JournalDetail() {
             </tbody>
           </table>
         </div>
+        {row.origin === "stock" && (
+          <p>
+            Automatic stock journal. Correct it through its source stock
+            document.{" "}
+            {c.permissions.read_inventory && (
+              <Link to="../../valuation" relative="path">
+                Open stock accounting trail
+              </Link>
+            )}
+          </p>
+        )}
         {row.reverses_id && (
           <p>
             Reverses{" "}
@@ -257,6 +268,7 @@ function JournalDetail() {
           {row.status === "posted" &&
             !row.reverses_id &&
             !row.reversal_id &&
+            row.origin === "manual" &&
             c.permissions.reverse_journals &&
             !correction && (
               <button

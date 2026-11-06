@@ -186,6 +186,7 @@ class JournalSummary(serializers.ModelSerializer):
             "reference",
             "description",
             "status",
+            "origin",
             "version",
             "period_code",
             "currency",
@@ -210,7 +211,8 @@ class JournalRead(JournalSummary):
 
     def get_can_post(self, obj) -> bool:
         return (
-            obj.status == "draft"
+            obj.origin == "manual"
+            and obj.status == "draft"
             and not obj.reverses_id
             and "finance.post" in self.context.get("grants", set())
             and (

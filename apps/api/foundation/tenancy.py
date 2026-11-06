@@ -61,7 +61,7 @@ def runtime_role_is_safe():
                 SELECT 1 FROM pg_roles privileged
                 WHERE (privileged.rolsuper OR privileged.rolbypassrls)
                   AND pg_has_role(current_user, privileged.oid, 'MEMBER')
-            )) AND (SELECT count(*) = 30 FROM pg_class c
+            )) AND (SELECT count(*) = 33 FROM pg_class c
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public' AND c.relname IN (
                     'foundation_company', 'foundation_membership',
@@ -77,13 +77,19 @@ def runtime_role_is_safe():
                     'purchasing_receiptline', 'purchasing_stockmovement',
                     'purchasing_stockdocument', 'purchasing_stockdocumentline',
                     'accounting_ledgersetup', 'accounting_account', 'accounting_accountingperiod',
-                    'accounting_journalcounter', 'accounting_journalentry', 'accounting_journalline'
+                    'accounting_journalcounter', 'accounting_journalentry',
+                    'accounting_journalline',
+                    'accounting_stockvaluationsetup', 'accounting_stockposting',
+                    'accounting_stockvalue'
                 ) AND c.relrowsecurity AND c.relforcerowsecurity)
-            AND (SELECT count(*) = 5 FROM pg_trigger t
+            AND (SELECT count(*) = 10 FROM pg_trigger t
                 JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
-                WHERE n.nspname='public' AND c.relname LIKE 'accounting_%%'
+                WHERE n.nspname='public' AND (c.relname LIKE 'accounting_%%'
+                    OR c.relname='purchasing_stockmovement')
                 AND t.tgname IN ('acct_setup_guard','acct_account_guard','acct_period_guard',
-                    'acct_entry_guard','acct_line_guard') AND NOT t.tgisinternal
+                    'acct_entry_guard','acct_line_guard','acct_stock_setup_guard',
+                    'acct_stock_posting_guard','acct_stock_value_guard','acct_stock_movement_guard',
+                    'acct_stock_entry_guard') AND NOT t.tgisinternal
                 AND t.tgenabled IN ('O','A'))
             FROM pg_roles r WHERE r.rolname = current_user
         """)

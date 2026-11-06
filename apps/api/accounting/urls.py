@@ -14,9 +14,14 @@ from .api import (
     SetupView,
     TrialBalance,
 )
+from .valuation_api import PostingDetail, PostingList, ValuationSetupView, ValueReport
 
 prefix = "tenants/<uuid:tenant_id>/companies/<uuid:company_id>/"
 urlpatterns = [
+    path(prefix + "stock-valuation/", ValuationSetupView.as_view()),
+    path(prefix + "stock-postings/", PostingList.as_view()),
+    path(prefix + "stock-postings/<int:record_id>/", PostingDetail.as_view()),
+    path(prefix + "stock-values/", ValueReport.as_view()),
     path(prefix + "ledger/", SetupView.as_view()),
     path(prefix + "accounts/", AccountList.as_view()),
     path(prefix + "accounts/<uuid:record_id>/", AccountDetail.as_view()),

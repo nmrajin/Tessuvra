@@ -123,6 +123,9 @@ class JournalEntry(TenantOwned):
     reverses = models.OneToOneField(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversal_entry"
     )
+    origin = models.CharField(
+        max_length=10, choices=[("manual", "Manual"), ("stock", "Stock")], default="manual"
+    )
     cancellation_reason = models.CharField(max_length=1000, blank=True)
 
     class Meta:
@@ -131,6 +134,9 @@ class JournalEntry(TenantOwned):
             models.Index(fields=["company", "status", "entry_date"], name="journal_report_dates")
         ]
         constraints = [
+            models.CheckConstraint(
+                condition=Q(origin__in=["manual", "stock"]), name="journal_origin"
+            ),
             models.UniqueConstraint(fields=["id", "company", "tenant"], name="journal_scope"),
             models.UniqueConstraint(fields=["company", "client_token"], name="journal_retry"),
             models.UniqueConstraint(fields=["company", "number"], name="journal_company_number"),
@@ -175,5 +181,97 @@ class JournalLine(TenantOwned):
             models.CheckConstraint(
                 condition=(Q(debit__gt=0, credit=0) | Q(credit__gt=0, debit=0)),
                 name="journal_line_one_side",
+            ),
+        ]
+
+
+class StockValuationSetup(TenantOwned):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.OneToOneField(Company, on_delete=models.PROTECT)
+    ledger = models.ForeignKey(LedgerSetup, on_delete=models.PROTECT)
+    inventory_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    clearing_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    issue_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    variance_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["id", "company", "tenant"], name="valuation_setup_scope"
+            )
+        ]
+
+
+class StockPosting(TenantOwned):
+    company = models.ForeignKey(Company, on_delete=models.PROTECT)
+    setup = models.ForeignKey(StockValuationSetup, on_delete=models.PROTECT)
+    receipt = models.ForeignKey(
+        "purchasing.GoodsReceipt", null=True, blank=True, on_delete=models.PROTECT
+    )
+    document = models.ForeignKey(
+        "purchasing.StockDocument", null=True, blank=True, on_delete=models.PROTECT
+    )
+    is_reversal = models.BooleanField(default=False)
+    reverses = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversal_posting"
+    )
+    journal = models.OneToOneField(
+        JournalEntry, null=True, blank=True, on_delete=models.PROTECT, related_name="stock_posting"
+    )
+    finalized = models.BooleanField(default=False)
+    clearing_delta = models.DecimalField(max_digits=24, decimal_places=4, default=0)
+    posting_date = models.DateField()
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["id", "company", "tenant"], name="stock_posting_scope"),
+            models.UniqueConstraint(
+                fields=["receipt", "is_reversal"], name="stock_receipt_posting_once"
+            ),
+            models.UniqueConstraint(
+                fields=["document", "is_reversal"], name="stock_document_posting_once"
+            ),
+            models.CheckConstraint(
+                condition=Q(receipt__isnull=False, document__isnull=True)
+                | Q(receipt__isnull=True, document__isnull=False),
+                name="stock_posting_source",
+            ),
+            models.CheckConstraint(
+                condition=Q(is_reversal=True, reverses__isnull=False)
+                | Q(is_reversal=False, reverses__isnull=True),
+                name="stock_posting_reversal",
+            ),
+        ]
+
+
+class StockValue(TenantOwned):
+    company = models.ForeignKey(Company, on_delete=models.PROTECT)
+    posting = models.ForeignKey(StockPosting, on_delete=models.PROTECT, related_name="entries")
+    movement = models.OneToOneField(
+        "purchasing.StockMovement", on_delete=models.PROTECT, related_name="valuation"
+    )
+    warehouse = models.ForeignKey("purchasing.Warehouse", on_delete=models.PROTECT)
+    item = models.ForeignKey("masters.Item", on_delete=models.PROTECT)
+    value_delta = models.DecimalField(max_digits=24, decimal_places=4)
+    quantity_after = models.DecimalField(max_digits=30, decimal_places=6)
+    value_after = models.DecimalField(max_digits=24, decimal_places=4)
+
+    class Meta:
+        ordering = ["id"]
+        indexes = [
+            models.Index(fields=["company", "warehouse", "item", "-id"], name="stock_value_latest")
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity_after__gte=0, value_after__gte=0),
+                name="stock_value_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=Q(quantity_after__gt=0) | Q(value_after=0), name="empty_stock_zero_value"
             ),
         ]

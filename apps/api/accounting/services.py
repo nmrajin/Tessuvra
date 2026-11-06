@@ -198,6 +198,19 @@ def save_account(actor, company_id, values, record_id=None, expected_version=Non
         values["is_active"],
         actor,
     )
+    if not row.is_active:
+        from .models import StockValuationSetup
+
+        if any(
+            StockValuationSetup.objects.filter(company=company, **{field: row.pk}).exists()
+            for field in [
+                "inventory_account_id",
+                "clearing_account_id",
+                "issue_account_id",
+                "variance_account_id",
+            ]
+        ):
+            raise ValidationError("Active stock valuation accounts cannot be archived.")
     row.full_clean()
     row.save()
     audit(
@@ -341,7 +354,7 @@ def save_journal(
     )
     if record_id:
         version(row, expected_version)
-        if row.status != "draft" or row.reverses_id:
+        if row.status != "draft" or row.reverses_id or row.origin != "manual":
             raise LedgerConflict("Only manual journal drafts can be edited.")
         row.version += 1
         row.preparer_ids = list(dict.fromkeys([*row.preparer_ids, str(actor.pk)]))
@@ -429,7 +442,7 @@ def post_journal(actor, company_id, record_id, expected_version):
     ):
         return row, False
     version(row, expected_version)
-    if row.status != "draft" or row.reverses_id:
+    if row.status != "draft" or row.reverses_id or row.origin != "manual":
         raise LedgerConflict("Only manual journal drafts can be posted.")
     enabled(company)
     return _post(actor, row), True
@@ -440,7 +453,7 @@ def cancel_journal(actor, company_id, record_id, expected_version, note):
     company = lock(actor, company_id, "finance.draft")
     row = get_object_or_404(JournalEntry.objects, company=company, pk=record_id)
     version(row, expected_version)
-    if row.status != "draft" or row.reverses_id:
+    if row.status != "draft" or row.reverses_id or row.origin != "manual":
         raise LedgerConflict("Only manual journal drafts can be cancelled.")
     row.cancellation_reason = text(note, 1000, "Cancellation reason")
     for line in row.lines.select_related("account"):
@@ -471,6 +484,8 @@ def reverse_journal(actor, company_id, record_id, expected_version, entry_date, 
         JournalEntry.objects.select_related("ledger", "company"), company=company, pk=record_id
     )
     version(source, expected_version)
+    if source.origin == "stock":
+        raise LedgerConflict("Reverse the source stock document to correct its linked journal.")
     if source.status != "posted" or source.reverses_id:
         raise LedgerConflict(
             "Reverse an original posted journal. Correct a reversal with a new manual journal."

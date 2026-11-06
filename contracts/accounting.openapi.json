@@ -346,6 +346,14 @@
             "readOnly": true,
             "type": "string"
           },
+          "origin": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OriginEnum"
+              }
+            ],
+            "readOnly": true
+          },
           "period_code": {
             "readOnly": true,
             "type": "string"
@@ -432,6 +440,7 @@
           "is_balanced",
           "lines",
           "number",
+          "origin",
           "period_code",
           "posted_at",
           "posted_by",
@@ -485,6 +494,14 @@
             "nullable": true,
             "readOnly": true,
             "type": "string"
+          },
+          "origin": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OriginEnum"
+              }
+            ],
+            "readOnly": true
           },
           "period_code": {
             "readOnly": true,
@@ -548,6 +565,7 @@
           "entry_date",
           "id",
           "number",
+          "origin",
           "period_code",
           "reference",
           "reversal_id",
@@ -626,6 +644,14 @@
           "debit"
         ],
         "type": "object"
+      },
+      "OriginEnum": {
+        "description": "* `manual` - Manual\n* `stock` - Stock",
+        "enum": [
+          "manual",
+          "stock"
+        ],
+        "type": "string"
       },
       "PeriodInputRequest": {
         "additionalProperties": false,
@@ -795,6 +821,174 @@
         ],
         "type": "object"
       },
+      "PostingRead": {
+        "properties": {
+          "clearing_delta": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "document_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ValueRead"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "id": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "inventory_delta": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "is_reversal": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "journal_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "journal_number": {
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "kind": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "posting_date": {
+            "format": "date",
+            "readOnly": true,
+            "type": "string"
+          },
+          "receipt_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "source_number": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "clearing_delta",
+          "created_at",
+          "document_id",
+          "entries",
+          "id",
+          "inventory_delta",
+          "is_reversal",
+          "journal_id",
+          "journal_number",
+          "kind",
+          "posting_date",
+          "receipt_id",
+          "source_number"
+        ],
+        "type": "object"
+      },
+      "PostingSummary": {
+        "properties": {
+          "clearing_delta": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "document_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "inventory_delta": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "is_reversal": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "journal_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "journal_number": {
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "kind": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "posting_date": {
+            "format": "date",
+            "readOnly": true,
+            "type": "string"
+          },
+          "receipt_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "source_number": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "clearing_delta",
+          "created_at",
+          "document_id",
+          "id",
+          "inventory_delta",
+          "is_reversal",
+          "journal_id",
+          "journal_number",
+          "kind",
+          "posting_date",
+          "receipt_id",
+          "source_number"
+        ],
+        "type": "object"
+      },
       "ReasonInputRequest": {
         "additionalProperties": false,
         "properties": {
@@ -912,6 +1106,36 @@
           "id",
           "independent_posting",
           "version"
+        ],
+        "type": "object"
+      },
+      "StockPostingPage": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PostingSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
         ],
         "type": "object"
       },
@@ -1049,6 +1273,281 @@
           "kind",
           "name",
           "version"
+        ],
+        "type": "object"
+      },
+      "ValuationEnvelope": {
+        "properties": {
+          "has_stock_history": {
+            "type": "boolean"
+          },
+          "setup": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValuationSetupRead"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "has_stock_history",
+          "setup"
+        ],
+        "type": "object"
+      },
+      "ValuationInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "clearing_account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inventory_account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issue_account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "variance_account_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "clearing_account_id",
+          "inventory_account_id",
+          "issue_account_id",
+          "variance_account_id"
+        ],
+        "type": "object"
+      },
+      "ValuationSetupRead": {
+        "properties": {
+          "clearing_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountRead"
+              }
+            ],
+            "readOnly": true
+          },
+          "created_at": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "currency": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "decimal_places": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "readOnly": true,
+            "type": "string"
+          },
+          "inventory_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountRead"
+              }
+            ],
+            "readOnly": true
+          },
+          "issue_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountRead"
+              }
+            ],
+            "readOnly": true
+          },
+          "variance_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountRead"
+              }
+            ],
+            "readOnly": true
+          }
+        },
+        "required": [
+          "clearing_account",
+          "created_at",
+          "currency",
+          "decimal_places",
+          "id",
+          "inventory_account",
+          "issue_account",
+          "variance_account"
+        ],
+        "type": "object"
+      },
+      "ValueBalanceRead": {
+        "properties": {
+          "id": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "item_code": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "item_name": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "quantity_after": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,24}(?:\\.\\d{0,6})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "unit_code": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "value_after": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "warehouse_code": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item_code",
+          "item_name",
+          "quantity_after",
+          "unit_code",
+          "value_after",
+          "warehouse_code"
+        ],
+        "type": "object"
+      },
+      "ValueRead": {
+        "properties": {
+          "id": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "item_code": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "quantity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,12}(?:\\.\\d{0,6})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "quantity_after": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,24}(?:\\.\\d{0,6})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "unit_code": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "value_after": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "value_delta": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "warehouse_code": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item_code",
+          "quantity",
+          "quantity_after",
+          "unit_code",
+          "value_after",
+          "value_delta",
+          "warehouse_code"
+        ],
+        "type": "object"
+      },
+      "ValueReportRead": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "decimal_places": {
+            "type": "integer"
+          },
+          "difference": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "ledger_value": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ValueBalanceRead"
+            },
+            "type": "array"
+          },
+          "total_value": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "as_of",
+          "count",
+          "currency",
+          "decimal_places",
+          "difference",
+          "ledger_value",
+          "next",
+          "previous",
+          "results",
+          "total_value"
         ],
         "type": "object"
       },
@@ -2824,6 +3323,508 @@
         ],
         "tags": [
           "ledger"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-postings/": {
+      "get": {
+        "operationId": "stock_postings_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "document_id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "receipt_id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockPostingPage"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "stock-postings"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-postings/{record_id}/": {
+      "get": {
+        "operationId": "stock_postings_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostingRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "stock-postings"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-valuation/": {
+      "get": {
+        "operationId": "stock_valuation_setup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuationEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "stock-valuation"
+        ]
+      },
+      "post": {
+        "operationId": "stock_valuation_activate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValuationInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ValuationInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ValuationInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuationSetupRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuationSetupRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "stock-valuation"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-values/": {
+      "get": {
+        "operationId": "stock_valuation_report",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValueReportRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "stock-values"
         ]
       }
     },

@@ -75,6 +75,13 @@ export default function Accounting() {
           Trial balance
         </Link>
       </p>
+      {company.permissions.read_inventory && (
+        <p>
+          <Link to="../valuation" relative="path">
+            Stock valuation and accounting trail
+          </Link>
+        </p>
+      )}
       <section className="panel document-details">
         <h2>Ledger setup</h2>
         {ledger.error && <ErrorNotice error={ledger.error} />}{" "}
@@ -88,7 +95,7 @@ export default function Accounting() {
             </p>
             <p className="muted small">
               Manual journals and trial balance are available. Tax settlement,
-              bills, payments and stock valuation are separate workflows.
+              bills, payments and tax settlement remain separate workflows.
             </p>
             {company.permissions.configure_finance && (
               <button

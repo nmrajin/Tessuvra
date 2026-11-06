@@ -1,4 +1,4 @@
-"""Append-only quantity stock commands; no valuation or financial posting."""
+"""Append-only stock commands with optional transactional valuation and ledger posting."""
 
 from collections import defaultdict
 from decimal import Decimal
@@ -10,6 +10,7 @@ from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from accounting.valuation import post_stock
 from foundation.access import require_permission
 from foundation.services import audit
 from masters.models import Item
@@ -227,6 +228,7 @@ def post_document(
                 quantity=Decimal(quantity) * (-1 if direction == "out" else 1),
                 actor=actor,
             )
+    post_stock(actor, company, row)
     if receipt:
         receipt.version += 1
         receipt.save(update_fields=["version"])
@@ -276,6 +278,7 @@ def reverse_document(actor, company_id, record_id, version, note):
             quantity=entry.quantity * (-1 if direction == "out" else 1),
             actor=actor,
         )
+    post_stock(actor, company, row, reversal=True)
     row.reversed_at, row.reversed_by, row.reversal_reason = timezone.now(), actor, note.strip()
     row.version += 1
     row.save()

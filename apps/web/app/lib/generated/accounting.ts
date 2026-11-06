@@ -180,6 +180,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-postings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stock_postings_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-postings/{record_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stock_postings_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-valuation/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stock_valuation_setup"];
+        put?: never;
+        post: operations["stock_valuation_activate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-values/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stock_valuation_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/trial-balance/": {
         parameters: {
             query?: never;
@@ -297,6 +361,7 @@ export interface components {
             readonly is_balanced: boolean;
             readonly lines: components["schemas"]["JournalLineRead"][];
             readonly number: string | null;
+            readonly origin: components["schemas"]["OriginEnum"];
             readonly period_code: string;
             /** Format: date-time */
             readonly posted_at: string | null;
@@ -334,6 +399,7 @@ export interface components {
             /** Format: uuid */
             readonly id: string;
             readonly number: string | null;
+            readonly origin: components["schemas"]["OriginEnum"];
             readonly period_code: string;
             readonly reference: string;
             /** Format: uuid */
@@ -368,6 +434,12 @@ export interface components {
             /** @default  */
             memo: string;
         };
+        /**
+         * @description * `manual` - Manual
+         *     * `stock` - Stock
+         * @enum {string}
+         */
+        OriginEnum: "manual" | "stock";
         PeriodInputRequest: {
             code: string;
             /** Format: date */
@@ -411,6 +483,49 @@ export interface components {
             starts_on: string;
             version: number;
         };
+        PostingRead: {
+            /** Format: decimal */
+            readonly clearing_delta: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: uuid */
+            readonly document_id: string | null;
+            readonly entries: components["schemas"]["ValueRead"][];
+            readonly id: number;
+            /** Format: decimal */
+            readonly inventory_delta: string;
+            readonly is_reversal: boolean;
+            /** Format: uuid */
+            readonly journal_id: string | null;
+            readonly journal_number: string | null;
+            readonly kind: string;
+            /** Format: date */
+            readonly posting_date: string;
+            /** Format: uuid */
+            readonly receipt_id: string | null;
+            readonly source_number: string;
+        };
+        PostingSummary: {
+            /** Format: decimal */
+            readonly clearing_delta: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: uuid */
+            readonly document_id: string | null;
+            readonly id: number;
+            /** Format: decimal */
+            readonly inventory_delta: string;
+            readonly is_reversal: boolean;
+            /** Format: uuid */
+            readonly journal_id: string | null;
+            readonly journal_number: string | null;
+            readonly kind: string;
+            /** Format: date */
+            readonly posting_date: string;
+            /** Format: uuid */
+            readonly receipt_id: string | null;
+            readonly source_number: string;
+        };
         ReasonInputRequest: {
             note: string;
             version: number;
@@ -438,6 +553,14 @@ export interface components {
             readonly id: string;
             readonly independent_posting: boolean;
             readonly version: number;
+        };
+        StockPostingPage: {
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["PostingSummary"][];
         };
         TrialRead: {
             /** Format: date */
@@ -475,6 +598,75 @@ export interface components {
             readonly kind: components["schemas"]["FinanceAccountKindEnum"];
             readonly name: string;
             readonly version: number;
+        };
+        ValuationEnvelope: {
+            has_stock_history: boolean;
+            setup: components["schemas"]["ValuationSetupRead"] | null;
+        };
+        ValuationInputRequest: {
+            /** Format: uuid */
+            clearing_account_id: string;
+            /** Format: uuid */
+            inventory_account_id: string;
+            /** Format: uuid */
+            issue_account_id: string;
+            /** Format: uuid */
+            variance_account_id: string;
+        };
+        ValuationSetupRead: {
+            readonly clearing_account: components["schemas"]["AccountRead"];
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly currency: string;
+            readonly decimal_places: number;
+            /** Format: uuid */
+            readonly id: string;
+            readonly inventory_account: components["schemas"]["AccountRead"];
+            readonly issue_account: components["schemas"]["AccountRead"];
+            readonly variance_account: components["schemas"]["AccountRead"];
+        };
+        ValueBalanceRead: {
+            readonly id: number;
+            readonly item_code: string;
+            readonly item_name: string;
+            /** Format: decimal */
+            readonly quantity_after: string;
+            readonly unit_code: string;
+            /** Format: decimal */
+            readonly value_after: string;
+            readonly warehouse_code: string;
+        };
+        ValueRead: {
+            readonly id: number;
+            readonly item_code: string;
+            /** Format: decimal */
+            readonly quantity: string;
+            /** Format: decimal */
+            readonly quantity_after: string;
+            readonly unit_code: string;
+            /** Format: decimal */
+            readonly value_after: string;
+            /** Format: decimal */
+            readonly value_delta: string;
+            readonly warehouse_code: string;
+        };
+        ValueReportRead: {
+            /** Format: date */
+            as_of: string;
+            count: number;
+            currency: string;
+            decimal_places: number;
+            /** Format: decimal */
+            difference: string;
+            /** Format: decimal */
+            ledger_value: string;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["ValueBalanceRead"][];
+            /** Format: decimal */
+            total_value: string;
         };
         VersionInputRequest: {
             version: number;
@@ -1430,6 +1622,298 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SetupRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_postings_list: {
+        parameters: {
+            query?: {
+                document_id?: string;
+                page?: number;
+                receipt_id?: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockPostingPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_postings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: number;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostingRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_valuation_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationEnvelope"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_valuation_activate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValuationInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ValuationInputRequest"];
+                "multipart/form-data": components["schemas"]["ValuationInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationSetupRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationSetupRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_valuation_report: {
+        parameters: {
+            query: {
+                as_of: string;
+                page?: number;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValueReportRead"];
                 };
             };
             400: {

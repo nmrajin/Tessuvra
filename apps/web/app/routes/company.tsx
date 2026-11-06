@@ -275,6 +275,16 @@ export default function CompanyLayout() {
                 General ledger
               </NavLink>
             )}
+            {data.permissions.read_finance &&
+              data.permissions.read_inventory && (
+                <NavLink
+                  to={`${root}/valuation`}
+                  onClick={() => setOpen(false)}
+                >
+                  <Boxes size={19} />
+                  Stock valuation
+                </NavLink>
+              )}
             {data.permissions.configure_requisitions && (
               <NavLink
                 to={`${root}/requisition-policy`}
