@@ -63,6 +63,13 @@ test("sales staff confirm and cancel a customer order through the workspace", as
     .fill(`CUSTOMER-${nonce}`);
   await page.getByLabel("Quantity 1", { exact: true }).fill("2");
   await page.getByLabel("Unit price 1", { exact: true }).fill("12.3456");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await scan(page);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
   await page
     .getByRole("button", { name: "Confirm sales order", exact: true })
     .click();
@@ -71,7 +78,6 @@ test("sales staff confirm and cancel a customer order through the workspace", as
   ).toBeVisible();
   await expect(page.getByText("24.6912 BDT", { exact: true })).toBeVisible();
   await scan(page);
-  await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

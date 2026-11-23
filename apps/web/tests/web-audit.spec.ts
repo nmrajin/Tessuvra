@@ -75,6 +75,23 @@ test("WCAG audit of login and working screens", async ({ page }, testInfo) => {
       await scan(suffix + "/form");
     }
   }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(root + "/items");
+  await expect(
+    page.getByRole("button", { name: "Download filtered CSV", exact: true }),
+  ).toBeVisible();
+  await scan("items/mobile");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await page.goto("/security");
+  await expect(
+    page.getByRole("heading", { name: "Change password", exact: true }),
+  ).toBeVisible();
+  await scan("security/mobile");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
   await testInfo.attach("accessibility-findings", {
     body: JSON.stringify(findings, null, 2),
     contentType: "application/json",

@@ -24,7 +24,7 @@ Scope: implemented Tessuvra foundation, authentication/access/configuration, mas
 
 Both CI pipelines now run installed Python and npm dependency scans, backend lint/system/migration/contract checks, the PostgreSQL suite, frontend formatting/types/build and the production-bundle browser suite. Browser artifacts include axe findings and Lighthouse JSON. `scripts/check_edge.py` starts Nginx with the shipped rules and tests shell CSP/security headers, gzip/immutable assets and missing-asset behavior.
 
-Local SQLite run: **79 passed, 12 PostgreSQL cases skipped**. PostgreSQL runner results must be checked on the exact review commit; they cover actual runtime-role RLS and races, not simulated row locks. See the PR/MR pipeline for the final observed counts.
+The initial local SQLite run passed 79 tests and skipped 12 PostgreSQL cases. See [foundation status](FOUNDATION_STATUS.md) for the current local coverage and the draft PR/MR pipelines for production-build browser and PostgreSQL results. PostgreSQL CI exercises the restricted runtime role, row-level policies and concurrent transactions.
 
 Initial measured production login on local HTTP/Vite preview, mobile Lighthouse simulation: **Performance 92, Accessibility 100, Best practices 96**, FCP 2.08 s, LCP 2.62 s, TBT 193 ms, CLS 0.030. Performance varied from 76 to 95 across shared-workspace runs. These are laboratory observations, not user field metrics or an authenticated-workspace performance certification. The preview server is for local inspection only; Nginx is the shipped server. Later runs and raw reports are retained in CI artifacts. SEO is deliberately excluded because this is a private, noindex ERP.
 
@@ -58,3 +58,5 @@ The manual-ledger increment adds a two-user preparation/posting/period-close/rev
 The valuation increment adds permanent-account activation through paginated lookups, dated all-page cost/control-account reconciliation, source journal/movement detail and automatic-journal correction guidance. Money remains decimal strings, source lists aggregate only the selected page, and the real-backend browser scenario includes axe scans, denied finance reads and mobile table wrapping.
 
 Stock mutations invalidate valuation, journal, trial-balance and period caches together. Manual journal commands invalidate the valuation reconciliation as well, so returning to a recently opened report reflects the control-account change.
+
+The 23 November checks include 390-pixel layouts for the catalog CSV action, account security and the sales order form. Chromium checks horizontal overflow and runs axe against those rendered views. Supplier aging, supplier bills and confirmed sales order detail also have axe coverage. The same pipelines retain dependency scans, the login Lighthouse run, the production CSP checks and the Nginx smoke test. GitHub also runs the dedicated HTTPS installer and PostgreSQL restore drills.
