@@ -27,6 +27,8 @@ from .payables_api import (
 )
 from .receivables_api import (
     BillableFulfillments,
+    CustomerCreditApplication,
+    CustomerRefund,
     CustomerReturn,
     ReceivableCollection,
     ReceivableDetail,
@@ -48,6 +50,11 @@ urlpatterns = [
     path(prefix + "receivables/<uuid:record_id>/", ReceivableDetail.as_view()),
     path(prefix + "receivables/<uuid:record_id>/collections/", ReceivableCollection.as_view()),
     path(prefix + "receivables/<uuid:record_id>/returns/", CustomerReturn.as_view()),
+    path(prefix + "receivables/<uuid:record_id>/refunds/", CustomerRefund.as_view()),
+    path(
+        prefix + "receivables/<uuid:record_id>/credit-applications/",
+        CustomerCreditApplication.as_view(),
+    ),
     path(prefix + "receivables/<uuid:record_id>/reverse/", ReceivableReverse.as_view()),
     path(prefix + "payable-setup/", PayableSetupView.as_view()),
     path(prefix + "payables/", PayableList.as_view()),

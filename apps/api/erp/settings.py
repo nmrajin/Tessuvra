@@ -185,6 +185,8 @@ SPECTACULAR_SETTINGS = {
             ("invoice", "Customer invoice"),
             ("collection", "Customer collection"),
             ("credit", "Customer credit note"),
+            ("refund", "Customer refund"),
+            ("apply_credit", "Customer credit application"),
         ],
         "JournalStatusEnum": [("draft", "Draft"), ("posted", "Posted"), ("cancelled", "Cancelled")],
         "RequisitionStatusEnum": [

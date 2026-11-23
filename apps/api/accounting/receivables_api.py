@@ -1,7 +1,6 @@
 from decimal import Decimal, localcontext
 
-from django.db.models import Case, Exists, F, OuterRef, Q, Subquery, Sum, Value, When
-from django.db.models.functions import Coalesce
+from django.db.models import Exists, F, OuterRef, Q, Sum
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
@@ -17,15 +16,18 @@ from .api import MONEY, AccountRead, ListQuery, validate
 from .models import JournalLine, ReceivableEntry, ReceivableSetup
 from .receivables import (
     configure,
+    credit_targets,
     invoice_lines,
     invoice_total,
     post,
     post_return,
     return_options,
     reverse,
+    settle_credit,
+    with_outstanding,
 )
 from .services import ledger_for, report_scope
-from .settlements import active, settlement_effect
+from .settlements import active
 from .valuation import company_day
 
 
@@ -57,11 +59,18 @@ class ReceivableInvoiceInput(StrictInput, serializers.Serializer):
     note = serializers.CharField(max_length=1000, default="", allow_blank=True)
 
 
-class ReceivableCollectionInput(StrictInput, serializers.Serializer):
+class ReceivableAmountInput(StrictInput, serializers.Serializer):
     client_token = serializers.UUIDField()
-    reference = serializers.CharField(max_length=100)
     amount = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(".0001"))
     note = serializers.CharField(max_length=1000, default="", allow_blank=True)
+
+
+class ReceivableCollectionInput(ReceivableAmountInput):
+    reference = serializers.CharField(max_length=100)
+
+
+class CustomerCreditApplicationInput(ReceivableAmountInput):
+    target_id = serializers.UUIDField()
 
 
 class ReceivableReverseInput(StrictInput, serializers.Serializer):
@@ -85,6 +94,7 @@ class CustomerReturnInput(StrictInput, serializers.Serializer):
 class ReceivableQuery(ListQuery):
     invoice_id = serializers.UUIDField(required=False)
     open_only = serializers.BooleanField(required=False)
+    credit_only = serializers.BooleanField(required=False)
 
 
 class ReceivableRead(serializers.ModelSerializer):
@@ -100,6 +110,7 @@ class ReceivableRead(serializers.ModelSerializer):
     order_id = serializers.UUIDField(source="fulfillment.order_id", read_only=True)
     order_number = serializers.CharField(source="fulfillment.order.number", read_only=True)
     invoice_id = serializers.UUIDField(read_only=True, allow_null=True)
+    target_invoice_id = serializers.UUIDField(read_only=True, allow_null=True)
     journal_id = serializers.UUIDField(read_only=True)
     reverses_id = serializers.UUIDField(read_only=True, allow_null=True)
     reversal_id = serializers.UUIDField(source="reversal.pk", read_only=True, allow_null=True)
@@ -120,6 +131,7 @@ class ReceivableRead(serializers.ModelSerializer):
             "entry_date",
             "due_date",
             "invoice_id",
+            "target_invoice_id",
             "journal_id",
             "currency",
             "decimal_places",
@@ -227,29 +239,10 @@ def setup_rows(company_id):
 
 
 def entry_rows(company_id):
-    settlements = (
-        ReceivableEntry.objects.filter(invoice_id=OuterRef("id"), journal__status="posted")
-        .order_by()
-        .values("invoice_id")
-        .annotate(total=Sum(settlement_effect(), output_field=MONEY))
-        .values("total")
-    )
-    return (
-        ReceivableEntry.objects.filter(company_id=company_id, journal__status="posted")
-        .select_related("reversal", "journal__ledger", "fulfillment__order")
-        .annotate(
-            outstanding=Case(
-                When(
-                    kind="invoice",
-                    reverses__isnull=True,
-                    reversal__isnull=True,
-                    then=F("amount")
-                    - Coalesce(Subquery(settlements), Value(Decimal(0)), output_field=MONEY),
-                ),
-                default=None,
-                output_field=MONEY,
-            )
-        )
+    return with_outstanding(
+        ReceivableEntry.objects.filter(
+            company_id=company_id, journal__status="posted"
+        ).select_related("reversal", "journal__ledger", "fulfillment__order")
     )
 
 
@@ -309,9 +302,11 @@ class ReceivableList(TenantAPIView):
         values = validate(ReceivableQuery, request.query_params.dict())
         rows = entry_rows(company_id)
         if invoice_id := values.get("invoice_id"):
-            rows = rows.filter(invoice_id=invoice_id)
+            rows = rows.filter(Q(invoice_id=invoice_id) | Q(target_invoice_id=invoice_id))
         if values.get("open_only"):
             rows = rows.filter(outstanding__gt=0)
+        if values.get("credit_only"):
+            rows = rows.filter(outstanding__lt=0)
         if search := values.get("search"):
             rows = rows.filter(
                 Q(reference__icontains=search)
@@ -426,6 +421,59 @@ class ReceivableCollection(TenantAPIView):
             "collection",
             record_id,
             **validate(ReceivableCollectionInput, request.data),
+        )
+        return respond(company_id, row, created)
+
+
+class CustomerRefund(TenantAPIView):
+    @extend_schema(
+        operation_id="receivable_refund_post",
+        request=ReceivableCollectionInput,
+        responses={201: ReceivableRead, 200: ReceivableRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        authorize(request.user, company_id)
+        row, created = settle_credit(
+            request.user,
+            company_id,
+            "refund",
+            record_id,
+            **validate(ReceivableCollectionInput, request.data),
+        )
+        return respond(company_id, row, created)
+
+
+class CustomerCreditApplication(TenantAPIView):
+    @extend_schema(
+        operation_id="receivable_credit_targets",
+        parameters=[ListQuery],
+        responses={200: page_schema("CreditTargetPage", ReceivableRead), **ERRORS},
+    )
+    def get(self, request, company_id, record_id):
+        authorize(request.user, company_id)
+        query = validate(ListQuery, request.query_params.dict())
+        invoices = active(entry_rows(company_id)).filter(kind="invoice")
+        source = get_object_or_404(invoices, pk=record_id)
+        targets = credit_targets(invoices, source).filter(outstanding__gt=0)
+        if search := query.get("search"):
+            targets = targets.filter(reference__icontains=search)
+        pager = PageNumberPagination()
+        page = pager.paginate_queryset(targets, request)
+        return pager.get_paginated_response(ReceivableRead(page, many=True).data)
+
+    @extend_schema(
+        operation_id="receivable_credit_apply",
+        request=CustomerCreditApplicationInput,
+        responses={201: ReceivableRead, 200: ReceivableRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        authorize(request.user, company_id)
+        row, created = settle_credit(
+            request.user,
+            company_id,
+            "apply_credit",
+            record_id,
+            **validate(CustomerCreditApplicationInput, request.data),
         )
         return respond(company_id, row, created)
 

@@ -396,6 +396,8 @@ class ReceivableEntry(TenantOwned):
         INVOICE = "invoice", "Customer invoice"
         COLLECTION = "collection", "Customer collection"
         CREDIT = "credit", "Customer credit note"
+        REFUND = "refund", "Customer refund"
+        APPLICATION = "apply_credit", "Customer credit application"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
@@ -403,6 +405,9 @@ class ReceivableEntry(TenantOwned):
     fulfillment = models.ForeignKey("sales.SalesFulfillment", on_delete=models.PROTECT)
     invoice = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="settlements"
+    )
+    target_invoice = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="credit_applications"
     )
     stock_return = models.ForeignKey(
         "purchasing.StockDocument", null=True, blank=True, on_delete=models.PROTECT
@@ -413,7 +418,7 @@ class ReceivableEntry(TenantOwned):
     journal = models.OneToOneField(
         JournalEntry, on_delete=models.PROTECT, related_name="receivable_entry"
     )
-    kind = models.CharField(max_length=10, choices=Kind.choices)
+    kind = models.CharField(max_length=12, choices=Kind.choices)
     reference = models.CharField(max_length=100)
     note = models.CharField(max_length=1000, blank=True)
     amount = models.DecimalField(max_digits=24, decimal_places=4)
@@ -438,21 +443,41 @@ class ReceivableEntry(TenantOwned):
             models.CheckConstraint(
                 condition=Q(
                     kind="invoice",
+                    target_invoice__isnull=True,
                     invoice__isnull=True,
                     due_date__isnull=False,
                     stock_return__isnull=True,
                 )
                 | Q(
                     kind="collection",
+                    target_invoice__isnull=True,
                     invoice__isnull=False,
                     due_date__isnull=True,
                     stock_return__isnull=True,
                 )
                 | Q(
                     kind="credit",
+                    target_invoice__isnull=True,
                     invoice__isnull=False,
                     due_date__isnull=True,
                     stock_return__isnull=False,
+                )
+                | Q(
+                    kind="refund",
+                    invoice__isnull=False,
+                    due_date__isnull=True,
+                    stock_return__isnull=True,
+                    target_invoice__isnull=True,
+                )
+                | (
+                    Q(
+                        kind="apply_credit",
+                        invoice__isnull=False,
+                        due_date__isnull=True,
+                        stock_return__isnull=True,
+                        target_invoice__isnull=False,
+                    )
+                    & ~Q(target_invoice=models.F("invoice"))
                 ),
                 name="receivable_source_kind",
             ),

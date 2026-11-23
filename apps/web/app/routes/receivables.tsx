@@ -17,7 +17,23 @@ const accountFields = [
 ] as const;
 
 type Entry = S["ReceivableRead"];
-type Mode = "invoice" | "collection" | "reverse";
+type Mode = "invoice" | "collection" | "refund" | "apply_credit" | "reverse";
+
+const documentLabels = {
+  invoice: "Invoice",
+  collection: "Collection",
+  credit: "Credit note",
+  refund: "Refund",
+  apply_credit: "Credit application",
+} satisfies Record<Entry["kind"], string>;
+
+const postingLabels: Record<Mode, string> = {
+  invoice: "Post customer invoice",
+  collection: "Post collection",
+  refund: "Post refund",
+  apply_credit: "Apply credit",
+  reverse: "Confirm customer reversal",
+};
 
 function amount(
   value: string,
@@ -33,6 +49,7 @@ export default function CustomerAccounting() {
   const page = Math.max(1, Number.parseInt(params.get("page") ?? "", 10) || 1);
   const search = params.get("search")?.slice(0, 100) ?? "";
   const openOnly = params.get("open") === "1";
+  const creditOnly = params.get("credits") === "1";
   const entry = params.get("entry");
   const fulfillment = params.get("fulfillment");
   const invoice = params.get("invoice");
@@ -70,6 +87,7 @@ export default function CustomerAccounting() {
   });
   const filters = new URLSearchParams({ search, page: String(page) });
   if (invoice) filters.set("invoice_id", invoice);
+  else if (creditOnly) filters.set("credit_only", "true");
   else if (openOnly) filters.set("open_only", "true");
   const history = useQuery({
     queryKey: ["receivables", ...scope, filters.toString()],
@@ -102,6 +120,7 @@ export default function CustomerAccounting() {
         "receivable",
         "receivables",
         "receivable-summary",
+        "receivable-credit-targets",
         "receivable-preview",
         "customer-return-source",
         "lookup",
@@ -277,16 +296,36 @@ export default function CustomerAccounting() {
           />
         </label>
         {!invoice && (
-          <label className="inline-check">
-            <input
-              type="checkbox"
-              checked={openOnly}
-              onChange={(event) => {
-                updateList({ open: event.target.checked ? "1" : "", page: "" });
-              }}
-            />
-            Open invoices only
-          </label>
+          <div className="form-actions">
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                checked={openOnly && !creditOnly}
+                onChange={(event) =>
+                  updateList({
+                    open: event.target.checked ? "1" : "",
+                    credits: "",
+                    page: "",
+                  })
+                }
+              />
+              Open invoices only
+            </label>
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                checked={creditOnly}
+                onChange={(event) =>
+                  updateList({
+                    credits: event.target.checked ? "1" : "",
+                    open: "",
+                    page: "",
+                  })
+                }
+              />
+              Customer credits only
+            </label>
+          </div>
         )}
         {history.error && <ErrorNotice error={history.error} />}
         {history.isPending && <Loading />}
@@ -318,7 +357,8 @@ export default function CustomerAccounting() {
                       </th>
                       <td>{row.customer_name}</td>
                       <td>
-                        {row.reverses_id ? `${row.kind} reversal` : row.kind}
+                        {documentLabels[row.kind]}
+                        {row.reverses_id ? " reversal" : ""}
                       </td>
                       <td>{amount(row.amount, row)}</td>
                       <td>
@@ -481,18 +521,22 @@ function EntryDetail({
   const [mode, setMode] = useState<Mode | "return" | null>(null);
   const isInvoice = row.kind === "invoice";
   const active = !row.reverses_id && !row.reversal_id;
+  const hasCredit =
+    active && finance && isInvoice && Number(row.outstanding) < 0;
+  const actionRoutes = {
+    invoice: "",
+    collection: "collections",
+    refund: "refunds",
+    apply_credit: "credit-applications",
+    reverse: "reverse",
+  } satisfies Record<Mode, string>;
   return (
     <section className="panel document-details">
       <p>
         <Link to="?">Customer accounting</Link>
       </p>
       <h1>
-        {isInvoice
-          ? "Invoice"
-          : row.kind === "credit"
-            ? "Credit note"
-            : "Collection"}{" "}
-        {row.reference}
+        {documentLabels[row.kind]} {row.reference}
         {row.reverses_id ? " reversal" : ""}
       </h1>
       <p>
@@ -514,8 +558,10 @@ function EntryDetail({
         <dd>{amount(row.amount, row)}</dd>
         {row.outstanding !== null && (
           <>
-            <dt>Outstanding</dt>
-            <dd>{amount(row.outstanding, row)}</dd>
+            <dt>
+              {Number(row.outstanding) < 0 ? "Available credit" : "Outstanding"}
+            </dt>
+            <dd>{amount(row.outstanding.replace(/^-/, ""), row)}</dd>
           </>
         )}
       </dl>
@@ -559,6 +605,13 @@ function EntryDetail({
           <Link to={`?entry=${row.invoice_id}`}>Open related invoice</Link>
         </p>
       )}
+      {row.target_invoice_id && (
+        <p>
+          <Link to={`?entry=${row.target_invoice_id}`}>
+            Open destination invoice
+          </Link>
+        </p>
+      )}
       {row.reversal_id && (
         <p>
           <Link to={`?entry=${row.reversal_id}`}>Open reversal</Link>
@@ -584,6 +637,16 @@ function EntryDetail({
               Record collection
             </button>
           )}
+        {hasCredit && company.permissions.refund_customers && (
+          <button className="secondary" onClick={() => setMode("refund")}>
+            Record refund
+          </button>
+        )}
+        {hasCredit && company.permissions.apply_customer_credit && (
+          <button className="secondary" onClick={() => setMode("apply_credit")}>
+            Apply credit to another invoice
+          </button>
+        )}
         {active &&
           isInvoice &&
           row.has_dispatch &&
@@ -617,10 +680,9 @@ function EntryDetail({
           <PostingForm
             key={mode}
             mode={mode}
-            path={path(
-              `receivables/${row.id}/${mode === "collection" ? "collections" : "reverse"}/`,
-            )}
+            path={path(`receivables/${row.id}/${actionRoutes[mode]}/`)}
             onSaved={onSaved}
+            onCancel={() => setMode(null)}
           />
         )
       )}
@@ -736,11 +798,13 @@ function PostingForm({
   path,
   postingDate,
   onSaved,
+  onCancel,
 }: {
   mode: Mode;
   path: string;
   postingDate?: string;
   onSaved: (row: Entry) => Promise<void>;
+  onCancel?: () => void;
 }) {
   const [token] = useState(() => crypto.randomUUID());
   const save = useMutation({
@@ -772,30 +836,132 @@ function PostingForm({
           />
         </label>
       )}
-      {mode === "collection" && (
-        <>
-          <label>
-            Collection reference
-            <input name="reference" maxLength={100} required />
-          </label>
-          <label>
-            Amount collected
-            <input name="amount" inputMode="decimal" maxLength={25} required />
-          </label>
-        </>
+      {(mode === "collection" || mode === "refund") && (
+        <label>
+          {mode === "refund"
+            ? "Refund payment reference"
+            : "Collection reference"}
+          <input name="reference" maxLength={100} required />
+        </label>
+      )}
+      {mode === "refund" && (
+        <p>Use the reference from the settled bank or cash payment.</p>
+      )}
+      {mode === "apply_credit" && <CreditTargetField path={path} />}
+      {(mode === "collection" ||
+        mode === "refund" ||
+        mode === "apply_credit") && (
+        <label>
+          {mode === "collection"
+            ? "Amount collected"
+            : mode === "refund"
+              ? "Amount refunded"
+              : "Credit to apply"}
+          <input name="amount" inputMode="decimal" maxLength={25} required />
+        </label>
       )}
       <label>
         {mode === "reverse" ? "Customer reversal reason" : "Note"}
         <textarea name="note" maxLength={1000} required={mode === "reverse"} />
       </label>
       {save.error && <ErrorNotice error={save.error} />}
-      <button className="primary" disabled={save.isPending}>
-        {mode === "invoice"
-          ? "Post customer invoice"
-          : mode === "collection"
-            ? "Post collection"
-            : "Confirm customer reversal"}
-      </button>
+      <div className="form-actions">
+        <button className="primary" disabled={save.isPending}>
+          {postingLabels[mode]}
+        </button>
+        {onCancel && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={save.isPending}
+            onClick={onCancel}
+          >
+            Cancel
+          </button>
+        )}
+      </div>
     </form>
+  );
+}
+
+function CreditTargetField({ path }: { path: string }) {
+  const company = useCompany();
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState("");
+  const query = new URLSearchParams({ search, page: String(page) });
+  const targets = useQuery({
+    queryKey: [
+      "receivable-credit-targets",
+      company.tenant.id,
+      company.company.id,
+      path,
+      search,
+      page,
+    ],
+    queryFn: ({ signal }) =>
+      request<S["CreditTargetPage"]>(`${path}?${query}`, { signal }),
+  });
+  const move = (next: number) => {
+    setPage(next);
+    setSelected("");
+  };
+  return (
+    <>
+      <label>
+        Search destination invoices
+        <input
+          type="search"
+          value={search}
+          maxLength={100}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            move(1);
+          }}
+        />
+      </label>
+      {targets.isPending && <Loading />}
+      {targets.error && <ErrorNotice error={targets.error} />}
+      {targets.data?.count === 0 && (
+        <p>No matching outstanding invoices for this customer.</p>
+      )}
+      <label>
+        Destination invoice
+        <select
+          name="target_id"
+          value={selected}
+          required
+          onChange={(event) => setSelected(event.target.value)}
+        >
+          <option value="">Select an invoice</option>
+          {targets.data?.results.map((row) => (
+            <option value={row.id} key={row.id}>
+              {row.reference} · {amount(row.outstanding ?? "0", row)}{" "}
+              outstanding
+            </option>
+          ))}
+        </select>
+      </label>
+      {(targets.data?.previous || targets.data?.next) && (
+        <div className="form-actions">
+          <button
+            type="button"
+            className="secondary"
+            disabled={!targets.data.previous}
+            onClick={() => move(page - 1)}
+          >
+            Previous invoices
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={!targets.data.next}
+            onClick={() => move(page + 1)}
+          >
+            Next invoices
+          </button>
+        </div>
+      )}
+    </>
   );
 }

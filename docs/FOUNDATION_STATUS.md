@@ -16,7 +16,7 @@
 - Single-currency manual ledger with fixed precision, scoped accounts/periods, all-preparer posting separation, immutable posted journals, exact dated reversals and cumulative trial balance. PostgreSQL enforces 35 financial and source guards. See ACCOUNTING.md.
 - Opt-in per-warehouse moving-average stock valuation with receipt/issue/return accounting, cost-preserving transfers, exact dependent source reversals and dated inventory/ledger reconciliation. Existing stock history requires an explicit migration. See STOCK_VALUATION.md.
 - Supplier accounting covers whole-receipt bills, physical return credit notes, partial payment records, linked reversals, dated supplier aging and payable control-account reconciliation. See PAYABLES.md.
-- Sales orders preserve prices, quantities and cancellation history. Stock reservations hold quantities by warehouse and order line, feed dispatch and release on cancellation or manual correction. Partial warehouse dispatch and service fulfillment track delivered quantities, apply stock costing when configured and support linked reversals. Posted fulfillment supports customer invoicing and collections. Customer stock returns restock the original warehouse and post linked credit notes. See [sales orders](SALES_ORDERS.md) and [customer accounting](RECEIVABLES.md).
+- Sales orders preserve prices, quantities and cancellation history. Stock reservations hold quantities by warehouse and order line, feed dispatch and release on cancellation or manual correction. Partial warehouse dispatch and service fulfillment track delivered quantities, apply stock costing when configured and support linked reversals. Posted fulfillment supports customer invoicing and collections. Customer stock returns restock the original warehouse and post linked credit notes. Customer credits can be refunded or applied to another invoice for the same customer. See [sales orders](SALES_ORDERS.md) and [customer accounting](RECEIVABLES.md).
 - Generated sales, accounting and purchasing OpenAPI/client contracts and drift checks alongside the master contract. A generated foundation contract covers sessions, authentication, MFA, access, configuration, work references and activity.
 - A dedicated Compose installer separates the migration and runtime database roles, serves HTTPS and can bootstrap the selected customer. GitHub includes an isolated install smoke test. See STANDALONE.md.
 - Separate process/readiness probes plus PostgreSQL archive and isolated restore tooling. The GitHub check rehearses restoration with the real schema and demo data. Live operational acceptance remains open.
@@ -24,15 +24,15 @@
 
 ## Verification
 
-- Local backend: 209 tests pass against PostgreSQL, including fulfillment and reservation concurrency, restricted-role checks and linked reversal rollback and exact partial customer return allocation. Both SaaS and standalone requisition lifecycles are exercised.
-- Browser suite: 23 Chromium scenarios against the real backend and production SPA. It covers access, MFA and password changes, admin/configuration/master flows, independent requester-to-approver requisitions, warehouse transfers/issues/supplier returns and dependent reversals, independent ledger posting/period closure/trial balance, supplier and customer accounting corrections, costed customer returns, sales reservations, dispatch and reversal, filtered master CSV downloads, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
+- Local backend: 212 tests pass against PostgreSQL, including fulfillment and reservation concurrency, restricted-role checks and linked reversal rollback and exact partial customer return allocation and concurrent credit settlement. Both SaaS and standalone requisition lifecycles are exercised.
+- Browser suite: 23 Chromium scenarios against the real backend and production SPA. It covers access, MFA and password changes, admin/configuration/master flows, independent requester-to-approver requisitions, warehouse transfers/issues/supplier returns and dependent reversals, independent ledger posting/period closure/trial balance, supplier and customer accounting corrections, costed customer returns, refunds, cross-invoice credits, sales reservations, dispatch and reversal, filtered master CSV downloads, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
 - Production login Lighthouse after correction: 95 performance, 100 accessibility, 100 best practices in one local mobile lab run. This is not a field metric or certification of all ERP screens.
 - Ruff, Prettier, TypeScript/build, Django system/migration checks and all five generated-contract checks pass locally. Installed Python and npm scans find zero known advisories following dependency upgrades.
 - While hosted CI is paused, run `bash scripts/check-local.sh` on a disposable PostgreSQL database before pushing. The script checks PostgreSQL policies, the production SPA, Chromium and Nginx locally. Standalone Compose/TLS and PostgreSQL restore drills have separate commands. Live certificate and infrastructure acceptance remain environment-specific.
 
 ## Remaining full-product scope
 
-This increment covers procurement, stock control, ledger, valuation, supplier accounting, sales order fulfillment and customer receivables. Stock opening and count adjustments, reservation expiry and automatic allocation, historical migration, customer refunds and cross-invoice credit application, advanced payables, tax localization, foreign currency, bank reconciliation and financial statements remain open. People, attendance, payroll, project costing, manufacturing, batches, serial tracking and quality control are also pending.
+This increment covers procurement, stock control, ledger, valuation, supplier accounting, sales order fulfillment and customer receivables. Stock opening and count adjustments, reservation expiry and automatic allocation, historical migration, advanced payables, tax localization, foreign currency, bank reconciliation and financial statements remain open. People, attendance, payroll, project costing, manufacturing, batches, serial tracking and quality control are also pending.
 
 Customer signup, email delivery, password/operator recovery, passkeys, and authentication-event reporting remain follow-ups. Invitation creation returns a link for deliberate private sharing and does not send email. File storage, bulk imports, exports of additional modules, external workers/search and tenant quotas need scoped implementations.
 
@@ -40,10 +40,9 @@ Hosted subscriptions/entitlements, standalone offline distribution and live upgr
 
 ## Next implementation sequence
 
-1. Extend customer settlement to refunds and cross-invoice credits.
-2. Add inventory opening balances and count adjustments, historical inventory migration, broader supplier invoice matching and settlement, bank reconciliation and close.
-3. Implement identity recovery, invitation email delivery, bulk imports and additional operational controls alongside the business work.
-4. Add people, projects and payroll, manufacturing, and company configuration for supported rules, reports and industry presets.
-5. Complete entitlements, SaaS billing and live hosted and dedicated installation, monitoring, upgrade and recovery acceptance.
+1. Add inventory opening balances and count adjustments, historical inventory migration, broader supplier invoice matching and settlement, bank reconciliation and close.
+2. Implement identity recovery, invitation email delivery, bulk imports and additional operational controls alongside the business work.
+3. Add people, projects and payroll, manufacturing, and company configuration for supported rules, reports and industry presets.
+4. Complete entitlements, SaaS billing and live hosted and dedicated installation, monitoring, upgrade and recovery acceptance.
 
 See [requisition rules](PURCHASING.md), [web audit](WEB_AUDIT.md), [master data](MASTER_DATA.md), [access](ACCESS.md), [tenancy](TENANCY.md) and [product direction](SAAS_DIRECTION.md). Source belongs in the private [GitHub](https://github.com/nmrajin/Tessuvra) and [GitLab](https://gitlab.com/nmrajin/Tessuvra) repositories.

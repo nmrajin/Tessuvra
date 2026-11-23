@@ -7,11 +7,11 @@ Enable General ledger and configure three distinct active accounts in **Customer
 1. Open a posted fulfillment from Sales orders or choose **New customer invoice** from Customer accounting. One active invoice can cover each fulfillment, so separate partial deliveries can be billed separately.
 2. Review the delivered quantities and frozen sales prices. Each line rounds half up to the ledger precision before summing. Enter a due date on or after the company posting date. Posting allocates a company-local `CI-` number and debits receivables with an offsetting sales revenue credit.
 3. Record a settled collection against the invoice using the bank or cash reference. A collection debits the configured settlement account and credits receivables. Partial collections are supported and the outstanding amount caps the next collection.
-4. Correct a mistake with a reasoned reversal. Reverse active collections and credit notes before reversing their invoice, and reverse the invoice before reversing fulfillment. Corrections retain the original documents and append exact opposite journal entries. A corrected fulfillment can be invoiced again under a new invoice number if it remains posted.
+4. Correct a mistake with a reasoned reversal. Reverse active invoice activity before reversing an invoice. Reverse the invoice before reversing fulfillment. Corrections retain the original documents and append exact opposite journal entries. A corrected fulfillment can be invoiced again under a new invoice number if it remains posted.
 
 Posting uses the company's current business date and an open accounting period. The ledger and sales order must use the same currency. These invoices use the agreed prices before tax. Fulfillment with a zero invoice total remains visible in order history. Collections record external settlement.
 
-Customer accounting lists open and historical documents, links invoices to sales orders and journals, and shows outstanding and overdue balances. Its reconciliation compares all posted invoice and collection activity against the receivables control account. Manual adjustments to that account appear as differences.
+Customer accounting lists open and historical documents, links invoices to sales orders and journals, and shows outstanding and overdue balances. Its reconciliation compares invoice balances after all posted transactions against the receivables control account. Manual adjustments to that account appear as differences.
 
 ## Return saleable goods
 
@@ -21,10 +21,18 @@ The credit reduces the invoice balance at its original price. Partial returns al
 
 Correct the latest credit note on that invoice before correcting an earlier one. A credit note reversal also reverses its stock return and cost. The original posting stays valid if later stock activity prevents that correction. Post a new sales order for replacement goods.
 
+## Settle a customer credit
+
+Use **Customer credits only** to find invoices with available credit. Open an invoice and choose **Record refund** to record a settled bank or cash payment using its external reference. A refund debits receivables, credits the configured bank or cash account, and reduces the credit available on that invoice.
+
+Choose **Apply credit to another invoice** to move some or all of the credit to an outstanding invoice for the same customer within the same company. A numbered application records equal debit and credit lines on the receivables control account, each with its invoice reference. The application changes both invoice balances and leaves net receivables unchanged. Both invoices show the application in their activity.
+
+Each settlement needs an open accounting period and is limited to the credit available when posted. An application is also limited by the destination invoice's outstanding balance. Correct a mistaken settlement using its reversal. Reverse a refund or application before removing a collection or credit note that it still relies on.
+
 ## Access and integrity
 
-Reads require finance and receivables access. Finance configurators can set accounts for their company. Separate grants control invoice posting, collection, customer returns and reversal, with production MFA for each. Customer returns also require inventory read access and an enabled Inventory module. Reversing a return and credit note requires inventory reversal access. Disabled finance preserves read and correction access.
+Reads require finance and receivables access. Finance configurators can set accounts for their company. Separate grants control invoice posting, collection, customer returns, refunds, credit applications and reversal. Production requires MFA for each. Customer returns also require inventory read access and an enabled Inventory module. Reversing a return and credit note requires inventory reversal access. Disabled finance preserves read and correction access.
 
 Commands lock the company and bind retries to actor, source and content. PostgreSQL applies company and tenant relationships and forced row security to setup and documents. It validates source quantities and prices, locks collection balances, checks journal postings and blocks dispatch reversal while an invoice remains active.
 
-Cash refunds, applying customer credits to other invoices, returns of damaged goods, returns without a positive credit, service credits, tax, invoice document delivery, multi-invoice payment allocation, foreign currency and bank reconciliation remain open.
+Returns of damaged goods, returns without a positive credit, service credits, tax, invoice document delivery, multi-invoice payment allocation, foreign currency and bank reconciliation remain open.

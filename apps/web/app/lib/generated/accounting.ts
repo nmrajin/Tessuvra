@@ -436,6 +436,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/{record_id}/credit-applications/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["receivable_credit_targets"];
+        put?: never;
+        post: operations["receivable_credit_apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/{record_id}/refunds/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["receivable_refund_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/{record_id}/returns/": {
         parameters: {
             query?: never;
@@ -614,6 +646,24 @@ export interface components {
             readonly id: string;
             readonly name: string;
             readonly number: string;
+        };
+        CreditTargetPage: {
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["ReceivableRead"][];
+        };
+        CustomerCreditApplicationInputRequest: {
+            /** Format: decimal */
+            amount: string;
+            /** Format: uuid */
+            client_token: string;
+            /** @default  */
+            note: string;
+            /** Format: uuid */
+            target_id: string;
         };
         CustomerReturnInputRequest: {
             /** Format: uuid */
@@ -1100,6 +1150,8 @@ export interface components {
             /** Format: uuid */
             readonly stock_return_id: string | null;
             readonly stock_return_number: string | null;
+            /** Format: uuid */
+            readonly target_invoice_id: string | null;
         };
         ReceivableInvoiceInputRequest: {
             /** Format: uuid */
@@ -1113,9 +1165,11 @@ export interface components {
          * @description * `invoice` - Customer invoice
          *     * `collection` - Customer collection
          *     * `credit` - Customer credit note
+         *     * `refund` - Customer refund
+         *     * `apply_credit` - Customer credit application
          * @enum {string}
          */
-        ReceivableKindEnum: "invoice" | "collection" | "credit";
+        ReceivableKindEnum: "invoice" | "collection" | "credit" | "refund" | "apply_credit";
         ReceivablePage: {
             count: number;
             /** Format: uri */
@@ -1153,6 +1207,8 @@ export interface components {
             readonly reversal_id: string | null;
             /** Format: uuid */
             readonly reverses_id: string | null;
+            /** Format: uuid */
+            readonly target_invoice_id: string | null;
         };
         ReceivableReverseInputRequest: {
             /** Format: uuid */
@@ -3141,6 +3197,7 @@ export interface operations {
     receivable_list: {
         parameters: {
             query?: {
+                credit_only?: boolean;
                 invoice_id?: string;
                 open_only?: boolean;
                 page?: number;
@@ -3488,6 +3545,202 @@ export interface operations {
         };
     };
     receivable_collection_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceivableCollectionInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReceivableCollectionInputRequest"];
+                "multipart/form-data": components["schemas"]["ReceivableCollectionInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivableRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivableRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    receivable_credit_targets: {
+        parameters: {
+            query?: {
+                page?: number;
+                search?: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditTargetPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    receivable_credit_apply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerCreditApplicationInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CustomerCreditApplicationInputRequest"];
+                "multipart/form-data": components["schemas"]["CustomerCreditApplicationInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivableRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivableRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    receivable_refund_post: {
         parameters: {
             query?: never;
             header?: never;

@@ -29,7 +29,7 @@ def remaining(document):
 
 
 def write_journal(
-    actor, company, ledger, posting_date, row, *, origin, description, signed, source
+    actor, company, ledger, posting_date, row, *, origin, description, signed, source, line_memos=()
 ):
     journal = JournalEntry.objects.create(
         company=company,
@@ -73,5 +73,6 @@ def write_journal(
                 account_id=account,
                 debit=max(Decimal(0), amount),
                 credit=max(Decimal(0), -amount),
+                memo=line_memos[position - 1] if line_memos else "",
             )
     return _post(actor, journal)

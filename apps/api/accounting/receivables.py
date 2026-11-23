@@ -1,11 +1,12 @@
-"""Customer invoice and collection commands under the company ledger lock."""
+"""Customer invoice, return and settlement commands under the company ledger lock."""
 
 from decimal import Decimal, localcontext
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Case, DecimalField, F, OuterRef, Q, Subquery, Sum, Value, When
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils.timezone import localdate
 
@@ -22,7 +23,7 @@ from sales.models import SalesFulfillment
 
 from .models import Account, PayableSetup, ReceivableEntry, ReceivableSetup, StockValuationSetup
 from .services import LedgerConflict, day, digest, enabled, ledger_for, lock, money, text
-from .settlements import active, remaining, write_journal
+from .settlements import active, settlement_effect, write_journal
 from .valuation import company_day, cumulative_share, rounded
 
 ACCOUNT_KINDS = {
@@ -31,6 +32,55 @@ ACCOUNT_KINDS = {
     "bank_account": "asset",
 }
 GRANTS = {"invoice": "receivables.invoice", "collection": "receivables.collect"}
+CREDIT_GRANTS = {"refund": "receivables.refund", "apply_credit": "receivables.apply_credit"}
+MONEY = DecimalField(max_digits=38, decimal_places=4)
+
+
+def with_outstanding(rows):
+    def settled(field, effect):
+        return Coalesce(
+            Subquery(
+                ReceivableEntry.objects.filter(**{field: OuterRef("id")}, journal__status="posted")
+                .order_by()
+                .values(field)
+                .annotate(total=Sum(effect, output_field=MONEY))
+                .values("total")
+            ),
+            Value(Decimal(0)),
+            output_field=MONEY,
+        )
+
+    source_effect = Case(
+        When(kind__in=CREDIT_GRANTS, then=-settlement_effect()),
+        default=settlement_effect(),
+        output_field=MONEY,
+    )
+    return rows.annotate(
+        outstanding=Case(
+            When(
+                kind="invoice",
+                reverses__isnull=True,
+                reversal__isnull=True,
+                then=F("amount")
+                - settled("invoice_id", source_effect)
+                - settled("target_invoice_id", settlement_effect()),
+            ),
+            default=None,
+            output_field=MONEY,
+        )
+    )
+
+
+def posted_invoices(rows):
+    return with_outstanding(active(rows).filter(kind="invoice", journal__status="posted"))
+
+
+def credit_targets(invoices, source):
+    return invoices.exclude(pk=source.pk).filter(
+        fulfillment__order__customer_id=source.fulfillment.order.customer_id,
+        setup_id=source.setup_id,
+        journal__ledger_id=source.journal.ledger_id,
+    )
 
 
 @transaction.atomic
@@ -98,11 +148,20 @@ def invoice_total(lines, precision):
 
 def write_entry(actor, company, ledger, posting_date, row, source=None):
     setup = row.setup
+    line_memos = ()
     if row.kind == ReceivableEntry.Kind.INVOICE:
         signed = [
             (setup.receivable_account_id, row.amount),
             (setup.revenue_account_id, -row.amount),
         ]
+    elif row.kind == ReceivableEntry.Kind.REFUND:
+        signed = [(setup.receivable_account_id, row.amount), (setup.bank_account_id, -row.amount)]
+    elif row.kind == ReceivableEntry.Kind.APPLICATION:
+        signed = [
+            (setup.receivable_account_id, row.amount),
+            (setup.receivable_account_id, -row.amount),
+        ]
+        line_memos = (row.invoice.reference, row.target_invoice.reference)
     else:
         debit = (
             setup.revenue_account_id
@@ -121,6 +180,7 @@ def write_entry(actor, company, ledger, posting_date, row, source=None):
         description=f"{row.get_kind_display()} · {customer_name}",
         signed=signed,
         source=source,
+        line_memos=line_memos,
     )
     audit(
         company,
@@ -131,6 +191,7 @@ def write_entry(actor, company, ledger, posting_date, row, source=None):
         journal=str(journal.pk),
         reference=row.reference,
         amount=str(row.amount),
+        **({"target_invoice": str(row.target_invoice_id)} if row.target_invoice_id else {}),
     )
     return row
 
@@ -145,7 +206,10 @@ def repeated_entry(rows, client_token, creation_hash):
 def ensure_posting_date(rows, fulfillment, posting_date):
     if (
         posting_date < localdate(fulfillment.created_at, ZoneInfo(fulfillment.company.timezone))
-        or rows.filter(fulfillment=fulfillment, journal__entry_date__gt=posting_date).exists()
+        or rows.filter(
+            Q(fulfillment=fulfillment) | Q(target_invoice__fulfillment=fulfillment),
+            journal__entry_date__gt=posting_date,
+        ).exists()
     ):
         raise LedgerConflict("Customer posting dates cannot move backwards for this fulfillment.")
 
@@ -219,13 +283,11 @@ def post(
         reference = number(company, "CI")
     else:
         invoice = get_object_or_404(
-            active(rows)
-            .filter(kind="invoice", journal__status="posted")
-            .select_related("fulfillment__order", "fulfillment__company"),
+            posted_invoices(rows).select_related("fulfillment__order", "fulfillment__company"),
             pk=source_id,
         )
         fulfillment = invoice.fulfillment
-        if amount > remaining(invoice):
+        if amount > invoice.outstanding:
             raise LedgerConflict("Collection exceeds the outstanding customer invoice balance.")
         if active(rows).filter(kind="collection", reference=reference).exists():
             raise LedgerConflict("This collection reference has already been recorded.")
@@ -372,6 +434,100 @@ def post_return(actor, company_id, invoice_id, client_token, lines, note):
 
 
 @transaction.atomic
+def settle_credit(
+    actor,
+    company_id,
+    kind,
+    invoice_id,
+    client_token,
+    *,
+    amount,
+    note="",
+    reference="",
+    target_id=None,
+):
+    if kind not in CREDIT_GRANTS:
+        raise ValidationError("Choose a supported customer credit settlement.")
+    company = lock(actor, company_id, CREDIT_GRANTS[kind])
+    require_permission(actor, company_id, "receivables.read")
+    ledger = ledger_for(company)
+    note = text(note, 1000, "Note", False)
+    amount = money(amount, ledger.decimal_places)
+    if not amount:
+        raise ValidationError("Enter a positive amount.")
+    reference = text(
+        reference, 100, "Refund reference", kind == ReceivableEntry.Kind.REFUND
+    ).upper()
+    if len(reference) > 100:
+        raise ValidationError("Use a refund reference up to 100 characters.")
+    if bool(target_id) != (kind == ReceivableEntry.Kind.APPLICATION):
+        raise ValidationError("Select another invoice when applying customer credit.")
+    creation_hash = digest(
+        actor,
+        {
+            "kind": kind,
+            "invoice": str(invoice_id),
+            "target": str(target_id) if target_id else None,
+            "note": note,
+            "amount": format(amount, ".4f"),
+            "reference": reference,
+        },
+    )
+    rows = ReceivableEntry.objects.filter(company=company)
+    repeat = repeated_entry(rows, client_token, creation_hash)
+    if repeat:
+        return repeat, False
+    enabled(company)
+    invoices = posted_invoices(rows).select_related(
+        "fulfillment__order", "fulfillment__company", "setup"
+    )
+    invoice = get_object_or_404(invoices, pk=invoice_id)
+    if amount > -invoice.outstanding:
+        raise LedgerConflict("The amount exceeds the available invoice credit.")
+    posting_date = company_day(company)
+    ensure_posting_date(rows, invoice.fulfillment, posting_date)
+    if ledger.currency != company.currency or ledger.currency != invoice.fulfillment.order.currency:
+        raise ValidationError(
+            "Customer accounting requires matching company, ledger and order currency."
+        )
+    target = None
+    if kind == ReceivableEntry.Kind.APPLICATION:
+        target = get_object_or_404(credit_targets(invoices, invoice), pk=target_id)
+        if amount > target.outstanding:
+            raise LedgerConflict("Credit exceeds the destination invoice balance.")
+        ensure_posting_date(rows, target.fulfillment, posting_date)
+        reference = number(company, "CA")
+    elif active(rows).filter(kind=kind, reference=reference).exists():
+        raise LedgerConflict("This refund reference has already been recorded.")
+    row = ReceivableEntry(
+        company=company,
+        setup=invoice.setup,
+        fulfillment=invoice.fulfillment,
+        invoice=invoice,
+        target_invoice=target,
+        kind=kind,
+        reference=reference,
+        note=note,
+        amount=amount,
+        client_token=client_token,
+        creation_hash=creation_hash,
+        created_by=actor,
+    )
+    return write_entry(actor, company, ledger, posting_date, row), True
+
+
+def check_credit_funding_reversal(rows, invoice_id, amount):
+    if active(rows.filter(invoice_id=invoice_id, kind__in=CREDIT_GRANTS)).exists():
+        balance = posted_invoices(rows).get(pk=invoice_id).outstanding
+        with localcontext() as context:
+            context.prec = 48
+            if balance + amount > 0:
+                raise LedgerConflict(
+                    "Reverse the refunds or credit applications funded by this invoice first."
+                )
+
+
+@transaction.atomic
 def reverse(actor, company_id, record_id, client_token, note):
     company = lock(actor, company_id, "receivables.reverse")
     require_permission(actor, company_id, "receivables.read")
@@ -381,6 +537,7 @@ def reverse(actor, company_id, record_id, client_token, note):
         "fulfillment__order",
         "fulfillment__company",
         "stock_return",
+        "target_invoice__fulfillment__company",
     )
     source = get_object_or_404(rows, pk=record_id, reverses__isnull=True, journal__status="posted")
     note = text(note, 1000, "Reversal reason")
@@ -390,16 +547,22 @@ def reverse(actor, company_id, record_id, client_token, note):
         return repeat, False
     if rows.filter(reverses=source).exists():
         raise LedgerConflict("This customer transaction has already been reversed.")
-    if active(source.settlements.all()).exists():
-        raise LedgerConflict(
-            "Reverse active collections and credit notes before reversing this invoice."
-        )
+    if (
+        active(source.settlements.all()).exists()
+        or active(source.credit_applications.all()).exists()
+    ):
+        raise LedgerConflict("Reverse active customer transactions before reversing this invoice.")
+    if source.kind in ("credit", "collection"):
+        check_credit_funding_reversal(rows, source.invoice_id, source.amount)
+    elif source.kind == ReceivableEntry.Kind.APPLICATION:
+        check_credit_funding_reversal(rows, source.target_invoice_id, source.amount)
     if (
         source.kind == ReceivableEntry.Kind.CREDIT
         and active(rows)
         .filter(
             Q(created_at__gt=source.created_at) | Q(created_at=source.created_at, id__gt=source.id),
             invoice_id=source.invoice_id,
+            target_invoice_id=source.target_invoice_id,
             kind="credit",
         )
         .exists()
@@ -407,11 +570,14 @@ def reverse(actor, company_id, record_id, client_token, note):
         raise LedgerConflict("Reverse newer customer returns for this invoice first.")
     posting_date = company_day(company)
     ensure_posting_date(rows, source.fulfillment, posting_date)
+    if source.target_invoice_id:
+        ensure_posting_date(rows, source.target_invoice.fulfillment, posting_date)
     row = ReceivableEntry(
         company=company,
         setup=source.setup,
         fulfillment=source.fulfillment,
         invoice_id=source.invoice_id,
+        target_invoice_id=source.target_invoice_id,
         stock_return_id=source.stock_return_id,
         kind=source.kind,
         reference=source.reference,

@@ -562,7 +562,51 @@ async function verifyCustomerReturn(
     },
   );
   expect(invoice.status).toBe(201);
-  await page.goto(root + `/receivables?entry=${invoice.data.id}`);
+  const sourceUrl = root + `/receivables?entry=${invoice.data.id}`;
+  const collection = await api(
+    page,
+    prefix + `/receivables/${invoice.data.id}/collections/`,
+    {
+      client_token: crypto.randomUUID(),
+      reference: `FULL-${nonce}`,
+      amount: "24.69",
+    },
+  );
+  expect(collection.status).toBe(201);
+  const catalog = await api(page, prefix + `/items/${itemId}/`);
+  const service = await api(page, prefix + "/items/", {
+    code: `SRV${nonce}`,
+    name: "Fixture service",
+    kind: "service",
+    base_unit_id: catalog.data.base_unit_id,
+  });
+  expect(service.status).toBe(201);
+  const targetOrder = await api(page, prefix + "/sales-orders/", {
+    customer_id: customer.data.id,
+    client_token: crypto.randomUUID(),
+    lines: [{ item_id: service.data.id, quantity: "1", unit_price: "20" }],
+  });
+  expect(targetOrder.status).toBe(201);
+  const targetFulfillment = await api(
+    page,
+    prefix + `/sales-orders/${targetOrder.data.id}/fulfillments/`,
+    {
+      version: targetOrder.data.version,
+      client_token: crypto.randomUUID(),
+      lines: [{ order_line_id: targetOrder.data.lines[0].id, quantity: "1" }],
+    },
+  );
+  expect(targetFulfillment.status).toBe(201);
+  const target = await api(
+    page,
+    prefix + `/receivables/fulfillments/${targetFulfillment.data.id}/`,
+    {
+      client_token: crypto.randomUUID(),
+      due_date: today,
+    },
+  );
+  expect(target.status).toBe(201);
+  await page.goto(sourceUrl);
   await page
     .getByRole("button", { name: "Record customer return", exact: true })
     .click();
@@ -587,7 +631,49 @@ async function verifyCustomerReturn(
   await page
     .getByRole("link", { name: "Open related invoice", exact: true })
     .click();
-  await expect(page.getByText("12.34 BDT", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Available credit", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Apply credit to another invoice" })
+    .click();
+  await page
+    .getByLabel("Search destination invoices")
+    .fill(target.data.reference);
+  await page
+    .getByRole("combobox", { name: "Destination invoice", exact: true })
+    .selectOption(target.data.id);
+  await page.getByLabel("Credit to apply").fill("7");
+  await scan(page);
+  await narrow(page);
+  await page.getByRole("button", { name: "Apply credit", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: /^Credit application CA-/ }),
+  ).toBeVisible();
+  const application = new URL(page.url()).searchParams.get("entry");
+  await page.getByRole("link", { name: "Open destination invoice" }).click();
+  await expect(page.getByText("13.00 BDT", { exact: true })).toBeVisible();
+
+  await page.goto(sourceUrl);
+  await page.getByRole("button", { name: "Record refund" }).click();
+  await page.getByLabel("Refund payment reference").fill(`REF-${nonce}`);
+  await page.getByLabel("Amount refunded").fill("5.35");
+  await page.getByRole("button", { name: "Post refund" }).click();
+  await expect(
+    page.getByRole("heading", { name: `Refund REF-${nonce}` }),
+  ).toBeVisible();
+  const refund = new URL(page.url()).searchParams.get("entry");
+  for (const id of [refund, application]) {
+    expect(
+      (
+        await api(page, prefix + `/receivables/${id}/reverse/`, {
+          client_token: crypto.randomUUID(),
+          note: "Correct test settlement",
+        })
+      ).status,
+    ).toBe(201);
+  }
+  await page.goto(sourceUrl);
   await page
     .getByRole("link", { name: "View invoice activity", exact: true })
     .click();
@@ -604,6 +690,14 @@ async function verifyCustomerReturn(
   await expect(
     page.getByRole("heading", { name: /^Credit note CN-.*reversal$/ }),
   ).toBeVisible();
+  expect(
+    (
+      await api(page, prefix + `/receivables/${collection.data.id}/reverse/`, {
+        client_token: crypto.randomUUID(),
+        note: "Reverse fixture collection",
+      })
+    ).status,
+  ).toBe(201);
   expect(
     (
       await api(page, prefix + `/receivables/${invoice.data.id}/reverse/`, {

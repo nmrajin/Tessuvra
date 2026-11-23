@@ -34,4 +34,4 @@ This repository is an independent React Router/Vite + Django/DRF product. The le
 
 - Sales stock reservations use sales.reservations. Preserve held quantities through partial dispatch and reversal, explicit release, stock availability, cancellation cleanup and company-locked overbooking checks. See docs/SALES_ORDERS.md.
 
-- Customer accounting uses accounting.receivables. Invoice only posted fulfillment at its frozen prices. Preserve company locking, actor-bound retries, ledger balance checks, cumulative return allocations and the correction order from collections and credit notes to invoice to fulfillment. See docs/RECEIVABLES.md.
+- Customer accounting uses accounting.receivables. Invoice only posted fulfillment at its frozen prices. Preserve company locking, actor-bound retries, ledger balance checks, cumulative return allocations, same-customer credit application, funded-settlement reversal checks and the correction order from settlements to invoice to fulfillment. See docs/RECEIVABLES.md.
