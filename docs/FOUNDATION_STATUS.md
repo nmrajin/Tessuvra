@@ -16,11 +16,12 @@
 - Opt-in per-warehouse moving-average stock valuation with receipt/issue/return accounting, cost-preserving transfers, exact dependent source reversals and dated inventory/ledger reconciliation. Existing stock history requires an explicit migration. See STOCK_VALUATION.md.
 - Supplier accounting covers whole-receipt bills, physical return credit notes, partial payment records, linked reversals and payable control-account reconciliation. See PAYABLES.md.
 - Generated accounting and purchasing OpenAPI/client contracts and drift checks alongside the master contract. A generated foundation contract covers sessions, authentication, MFA, access, configuration, work references and activity.
+- Separate process/readiness probes plus PostgreSQL archive and isolated restore tooling. The GitHub check rehearses restoration with the real schema and demo data. Live operational acceptance remains open.
 - Production SPA CSP generated from bootstrap-script hashes, common security/no-store headers, Nginx IP limits, compressed immutable assets, readable branding/contrast, keyboard-safe mobile navigation and accessible error feedback. Dependency scans, axe, Lighthouse and an Nginx smoke check are included in CI.
 
 ## Verification
 
-- Local backend: 146 tests pass on explicit development SQLite; thirty-four PostgreSQL-only concurrency/RLS cases skip. Both SaaS and standalone requisition lifecycles are exercised.
+- Local backend: 147 tests pass on explicit development SQLite; thirty-five PostgreSQL-only concurrency/RLS cases skip. Both SaaS and standalone requisition lifecycles are exercised.
 - Browser suite: 21 Chromium scenarios against the real backend and production SPA. It covers existing access/MFA/admin/configuration/master flows, independent requester-to-approver requisitions, warehouse transfers/issues/supplier returns and dependent reversals, independent ledger posting/period closure/trial balance, supplier invoice/payment posting and correction, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
 - Production login Lighthouse after correction: 95 performance, 100 accessibility, 100 best practices in one local mobile lab run. This is not a field metric or certification of all ERP screens.
 - Ruff, Prettier, TypeScript/build, Django system/migration checks and all four generated-contract checks pass locally. Installed Python and npm scans find zero known advisories following dependency upgrades.
@@ -32,7 +33,7 @@ This is a working procurement, stock-control, ledger and valuation increment, no
 
 Customer signup, email delivery, password/operator recovery, passkeys, and authentication-event reporting remain follow-ups. Invitation creation returns a link for deliberate private sharing and does not send email. File storage/exports, external workers/search and tenant quotas need their own isolation implementation.
 
-Hosted subscriptions/entitlements, supported standalone installation/upgrades, production TLS/proxy acceptance, monitoring/alerts, scheduled cleanup and rehearsed backup/key recovery remain release gates. Core standalone operations do not require hosted billing; licensing and fully offline operation are not established.
+Hosted subscriptions/entitlements, supported standalone installation/upgrades, production TLS/proxy acceptance, monitoring/alerts, scheduled cleanup, live backup scheduling, off-host retention, and key recovery remain release gates. Core standalone operations do not require hosted billing; licensing and fully offline operation are not established.
 
 ## Next implementation sequence
 

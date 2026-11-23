@@ -1,6 +1,6 @@
 # Manual general ledger — 6 November 2026
 
-The General ledger module provides company-scoped accounts, accounting periods, manual journal preparation, posting, exact reversals and a cumulative trial balance. Hosted SaaS and standalone installation use the same services, schema and controls. Clean-history companies can activate warehouse stock valuation and automatic source-linked journals (STOCK_VALUATION.md). Bills/payments, subledgers, historical stock migration and tax settlement remain separate work.
+The General ledger module provides company-scoped accounts, accounting periods, manual journal preparation, posting, exact reversals and a cumulative trial balance. Hosted SaaS and standalone installation use the same services, schema and controls. Clean-history companies can activate warehouse stock valuation and automatic source-linked journals (STOCK_VALUATION.md). PAYABLES.md covers receipt-matched supplier bills, credits and payment records. Customer receivables, historical stock migration and tax settlement remain separate work.
 
 ## Setup and configuration
 
@@ -46,7 +46,7 @@ Configure/accounts/periods/post/reverse grants require MFA enrollment under the 
 
 ## PostgreSQL controls
 
-Six accounting tables add forced tenant policies and composite company/ledger/period/account/actor/reversal relationships. The runtime guard requires **33 protected business tables and ten enabled financial/stock triggers**, alongside its non-owner/non-privileged checks.
+Six accounting tables add forced tenant policies and composite company/ledger/period/account/actor/reversal relationships. The runtime guard requires **35 protected business tables and seventeen enabled financial/stock triggers**, alongside its non-owner/non-privileged checks.
 
 Invoking-role triggers lock the company row and enforce fixed account/currency semantics, non-overlapping periods, draft-only line mutation, retained preparers, balanced/precision-valid posting, exact reversal money and immutable posted/cancelled records. They are not SECURITY DEFINER functions. Journal validation runs at the transition to posted while the verified tenant transaction is active; no deferred trigger depends on a tenant setting that has already been reset.
 
@@ -56,6 +56,6 @@ CI covers exact high-value amounts, PostgreSQL guards against raw unbalanced/tam
 
 ## Remaining accounting scope
 
-Opening/historical stock migration, receivables/payables, bills/credit notes/payments, bank reconciliation, allocations, cost centers, alternate currencies/books, recurring/accrual entries, tax localization, account hierarchies, year-end close and formal financial statements remain open. Opening/count adjustments and other inventory accounting adjustments remain open. Opt-in stock valuation and automatic source posting are implemented in STOCK_VALUATION.md. The trial balance verifies arithmetic balance and does not certify classification or completeness of accounting records. This increment does not establish a completed ERP or production release; recovery/email, commercial/installer and operational acceptance gates still apply.
+Opening/historical stock migration, customer receivables, advanced payable matching and settlement, bank reconciliation, allocations, cost centers, alternate currencies/books, recurring/accrual entries, tax localization, account hierarchies, year-end close and formal financial statements remain open. Opening/count adjustments and other inventory accounting adjustments remain open. Opt-in stock valuation and automatic source posting are implemented in STOCK_VALUATION.md. The trial balance verifies arithmetic balance and does not certify classification or completeness of accounting records. This increment does not establish a completed ERP or production release; recovery/email, commercial/installer and operational acceptance gates still apply.
 
 Automatic stock journals are a separate source-authorized path, identified by origin and bound to checked valuation postings. They use their configured fixed accounts and cannot be manually reversed. Normal manual-journal independent-preparer controls remain in force. See [stock valuation](STOCK_VALUATION.md).

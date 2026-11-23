@@ -7,12 +7,34 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 
 root = Path(__file__).resolve().parents[1]
 build = root / "apps/web/build"
 expected = json.loads((build / "security-headers.json").read_text())
-with tempfile.TemporaryDirectory(prefix="tessuvra-edge-") as directory:
+class ReadinessUpstream(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/ready/":
+            self.send_error(404)
+            return
+        self.send_response(503)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(b'{"status":"unavailable"}')
+
+    def log_message(self, *args):
+        pass
+
+
+with (
+    tempfile.TemporaryDirectory(prefix="tessuvra-edge-") as directory,
+    ThreadingHTTPServer(("127.0.0.1", 0), ReadinessUpstream) as upstream,
+):
+    upstream_thread = Thread(target=upstream.serve_forever, daemon=True)
+    upstream_thread.start()
     temporary = Path(directory)
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -22,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix="tessuvra-edge-") as directory:
     rules = rules.replace("/usr/share/nginx/html", str(build / "client"))
     rules = rules.replace("/etc/nginx/erp-security-headers.conf", str(root / "infra/security-headers.conf"))
     rules = rules.replace("/etc/nginx/erp-csp.conf", str(build / "csp.conf"))
-    rules = rules.replace("http://api:8000", "http://127.0.0.1:8000")
+    rules = rules.replace("http://api:8000", f"http://127.0.0.1:{upstream.server_port}")
     config = temporary / "nginx.conf"
     config.write_text(f"pid {temporary}/nginx.pid;\nerror_log stderr;\nevents {{}}\nhttp {{\ninclude /etc/nginx/mime.types;\naccess_log off;\n{rules}\n}}\n")
     subprocess.run(["nginx", "-t", "-c", str(config), "-p", directory], check=True)
@@ -55,7 +77,16 @@ with tempfile.TemporaryDirectory(prefix="tessuvra-edge-") as directory:
         except urllib.error.HTTPError as error:
             assert error.code == 404
             assert "immutable" not in error.headers.get("Cache-Control", "")
-        print("Nginx shell CSP/security headers, immutable compressed assets and asset 404 pass.")
+        try:
+            urllib.request.urlopen(url + "/ready/", timeout=2)
+            raise AssertionError("The upstream readiness failure must be forwarded")
+        except urllib.error.HTTPError as error:
+            assert error.code == 503
+            assert error.headers["Cache-Control"] == "no-store"
+            assert json.load(error) == {"status": "unavailable"}
+        print("Nginx shell security headers, assets and readiness proxy checks passed.")
     finally:
         process.terminate()
         process.wait(timeout=10)
+        upstream.shutdown()
+        upstream_thread.join(timeout=2)

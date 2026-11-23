@@ -14,7 +14,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: Object.fromEntries(
-      ["/api", "/admin", "/static", "/health"].map((path) => [
+      ["/api", "/admin", "/static", "/health", "/ready"].map((path) => [
         path,
         { target: "http://127.0.0.1:8000", changeOrigin: false },
       ]),

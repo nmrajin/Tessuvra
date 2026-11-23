@@ -92,7 +92,10 @@ if database_url:
             "PASSWORD": unquote(parsed.password or ""),
             "HOST": parsed.hostname or "localhost",
             "PORT": parsed.port or 5432,
-            "OPTIONS": {k: v[0] for k, v in parse_qs(parsed.query).items() if k == "sslmode"},
+            "OPTIONS": {
+                "connect_timeout": 5,
+                **{k: v[0] for k, v in parse_qs(parsed.query).items() if k == "sslmode"},
+            },
         }
     }
 elif DEBUG and os.getenv("ERP_ALLOW_SQLITE") == "1":

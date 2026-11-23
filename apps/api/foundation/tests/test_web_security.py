@@ -3,6 +3,7 @@ from datetime import timedelta
 
 import pytest
 from django.contrib.auth import authenticate
+from django.db import connection
 from django.test import override_settings
 from django.utils import timezone
 
@@ -89,3 +90,32 @@ def test_delegated_privileged_actions_require_mfa_enrollment(world):
             with pytest.raises(PermissionDenied) as error:
                 require_permission(delegate, company.pk, permission)
             assert error.value.default_code == "mfa_enrollment_required"
+
+
+@pytest.mark.django_db
+def test_readiness_requires_current_migrations_and_safe_role(client, settings, monkeypatch):
+    from django.db.migrations.recorder import MigrationRecorder
+
+    assert client.get("/ready/").status_code == 200
+    assert client.get("/ready/")["Cache-Control"] == "no-store"
+    assert client.post("/ready/").status_code == 405
+    settings.ERP_ENFORCE_RUNTIME_ROLE = True
+    monkeypatch.setattr("erp.health.runtime_role_is_safe", lambda: False)
+    denied = client.get("/ready/")
+    assert denied.status_code == 503
+    assert denied.json() == {"status": "unavailable"}
+
+    settings.ERP_ENFORCE_RUNTIME_ROLE = False
+    recorder = MigrationRecorder(connection)
+    recorder.migration_qs.filter(
+        app="foundation", name="0006_workreference_work_scope_identity"
+    ).delete()
+    assert client.get("/ready/").status_code == 503
+    assert client.get("/health/").status_code == 200
+
+
+def test_postgres_readiness_checks_the_actual_runtime_role(client, settings, runtime_role):
+    settings.ERP_ENFORCE_RUNTIME_ROLE = True
+    assert client.get("/ready/").status_code == 503
+    with runtime_role():
+        assert client.get("/ready/").status_code == 200
