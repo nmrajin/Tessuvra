@@ -28,7 +28,7 @@
 - Browser suite: 23 Chromium scenarios against the real backend and production SPA. It covers access, MFA and password changes, admin/configuration/master flows, independent requester-to-approver requisitions, warehouse transfers/issues/supplier returns and dependent reversals, independent ledger posting/period closure/trial balance, supplier invoice/payment posting and correction, sales order history, filtered master CSV downloads, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
 - Production login Lighthouse after correction: 95 performance, 100 accessibility, 100 best practices in one local mobile lab run. This is not a field metric or certification of all ERP screens.
 - Ruff, Prettier, TypeScript/build, Django system/migration checks and all five generated-contract checks pass locally. Installed Python and npm scans find zero known advisories following dependency upgrades.
-- PostgreSQL row locks, composite relationships and restricted-runtime-role tests must pass on the actual remote review commit. Nginx smoke runs in both CI web jobs; GitHub separately verifies Compose and test TLS. Live certificate and infrastructure acceptance remain environment-specific.
+- While hosted CI is paused, run `bash scripts/check-local.sh` on a disposable PostgreSQL database before pushing. The script checks PostgreSQL policies, the production SPA, Chromium and Nginx locally. Standalone Compose/TLS and PostgreSQL restore drills have separate commands. Live certificate and infrastructure acceptance remain environment-specific.
 
 ## Remaining full-product scope
 

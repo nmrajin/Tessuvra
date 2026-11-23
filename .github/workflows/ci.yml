@@ -1,9 +1,7 @@
 name: ERP checks
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  # Use scripts/check-local.sh before pushing while hosted runs are paused.
   workflow_dispatch:
 
 permissions:

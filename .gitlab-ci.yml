@@ -1,4 +1,9 @@
 # Standalone repository entrypoint.
+workflow:
+  rules:
+    # Use scripts/check-local.sh before pushing while runner minutes are limited.
+    - when: never
+
 variables:
   ERP_ROOT: "."
   UV_VERSION: 0.13.5

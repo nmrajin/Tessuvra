@@ -22,7 +22,7 @@ Scope: implemented Tessuvra foundation, authentication/access/configuration, mas
 
 ## Repeatable checks
 
-Both CI pipelines now run installed Python and npm dependency scans, backend lint/system/migration/contract checks, the PostgreSQL suite, frontend formatting/types/build and the production-bundle browser suite. Browser artifacts include axe findings and Lighthouse JSON. `scripts/check_edge.py` starts Nginx with the shipped rules and tests shell CSP/security headers, gzip/immutable assets and missing-asset behavior.
+With hosted CI paused, run `bash scripts/check-local.sh` before pushing to check installed Python and npm dependencies, backend lint and migrations, generated contracts, PostgreSQL tests, frontend formatting and types, and the production bundle in Chromium. Browser results include axe findings and Lighthouse JSON. `scripts/check_edge.py` starts Nginx with the shipped rules and tests shell CSP and security headers, gzip, immutable assets and missing-asset behavior.
 
 The initial local SQLite run passed 79 tests and skipped 12 PostgreSQL cases. See [foundation status](FOUNDATION_STATUS.md) for the current local coverage and the draft PR/MR pipelines for production-build browser and PostgreSQL results. PostgreSQL CI exercises the restricted runtime role, row-level policies and concurrent transactions.
 
@@ -59,4 +59,4 @@ The valuation increment adds permanent-account activation through paginated look
 
 Stock mutations invalidate valuation, journal, trial-balance and period caches together. Manual journal commands invalidate the valuation reconciliation as well, so returning to a recently opened report reflects the control-account change.
 
-The 23 November checks include 390-pixel layouts for the catalog CSV action, account security and the sales order form. Chromium checks horizontal overflow and runs axe against those rendered views. Supplier aging, supplier bills and confirmed sales order detail also have axe coverage. The same pipelines retain dependency scans, the login Lighthouse run, the production CSP checks and the Nginx smoke test. GitHub also runs the dedicated HTTPS installer and PostgreSQL restore drills.
+The 23 November checks include 390-pixel layouts for the catalog CSV action, account security and the sales order form. Chromium checks horizontal overflow and runs axe against those rendered views. Supplier aging, supplier bills and confirmed sales order detail also have axe coverage. The hosted runs also verified the dedicated HTTPS installer and PostgreSQL restore drills before CI was paused.

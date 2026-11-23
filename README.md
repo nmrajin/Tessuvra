@@ -43,34 +43,19 @@ The frontend proxies API/admin/static requests to Django, keeping the browser on
 
 Work references and purchase requisitions are implemented module entry points. Shared Units, Items and customer/supplier masters feed the requisition workflow. Purchase orders and receipt stock use the same masters; opt-in valuation and financial posting share those commands. Planned modules cannot be enabled until implemented. Company administrators cannot edit or delete published revisions or grant themselves global identity/platform permissions. Company roles can separately grant configuration drafting, publication, work and audit actions.
 
-## Checks
+## Checks before pushing
+
+Install `uv`, Node, Python, Nginx and the Playwright Chromium shell. For a fresh checkout, run `(cd apps/web && npm ci && npx playwright install chromium --only-shell)` once to install the browser.
+
+Set `TESSUVRA_TEST_DATABASE_URL` to a fresh, disposable PostgreSQL database. The database user needs permission to create test databases and roles for the PostgreSQL security tests. The browser suite migrates and seeds the supplied database. Run from the repository root.
 
 ```bash
-cd apps/api
-uv run ruff check .
-uv run ruff format --check .
-uv run python manage.py export_master_contract --check
-uv run python manage.py export_purchasing_contract --check
-uv run python manage.py export_accounting_contract --check
-uv run python manage.py export_foundation_contract --check
-uv run python manage.py export_sales_contract --check
-uv run pip-audit --path .venv/lib/python3.12/site-packages
-uv run pytest -q
+TESSUVRA_TEST_DATABASE_URL=postgresql://localhost/tessuvra_test bash scripts/check-local.sh
 ```
 
-The test settings explicitly permit SQLite only when DATABASE_URL is absent. Thirty-seven PostgreSQL-only cases verify concurrency, replay and restricted-role/RLS behavior; SQLite skips those cases. The backend suite includes a real schema/data migration test.
+The script checks backend formatting, migrations, five API contracts, dependency advisories, the backend suite, frontend formatting and types, the production build, Chromium with the real API, and the Nginx edge. The browser suite listens on ports 8000 and 5173. Without a test database URL it uses SQLite and skips PostgreSQL-specific concurrency and row-level security checks.
 
-```bash
-cd apps/web
-npm run contract:check
-npm run format:check
-npm run typecheck
-npm run build
-npx playwright install chromium --only-shell
-ERP_TEST_BUILD=1 npm run test:e2e
-```
-
-Browser tests start the real API and frontend on ports 8000/5173 and use an isolated development SQLite file by default, or DATABASE_URL if supplied. They use dedicated example.test accounts. The browser-only settings require explicit development mode and allow a larger login-IP burst budget for repeated scenarios; the production/default limit and shared database password lockouts retain their normal settings. Do not point them at a production database. No production login credentials are bundled.
+Use `bash scripts/check_standalone.sh` on a Docker Compose host to exercise the dedicated HTTPS stack. For the database archive and restore rehearsal, see [recovery checks](docs/RECOVERY.md).
 
 ## PostgreSQL / Docker local integration
 
@@ -115,7 +100,7 @@ This project is a standalone repository. Its root contains `apps/`, `infra/`, `s
 
 The private [GitHub](https://github.com/nmrajin/Tessuvra) and [GitLab](https://gitlab.com/nmrajin/Tessuvra) repositories hold the product source. Keep changes in the new repositories; the legacy DMA ERP repository is a requirements reference and has no runtime dependency on this application. Do not commit environment files, development databases or browser traces.
 
-Both `.github/workflows/ci.yml` and `.gitlab-ci.yml` run backend checks with PostgreSQL, frontend checks/build, and browser tests against the real backend.
+Hosted CI is paused on the review branch. GitHub push and pull request triggers are disabled, and the GitLab configuration prevents pipeline creation. Run the checks locally and include `[skip ci]` in the head commit while the pause is in effect. Keep the hosted job definitions available for resumption.
 
 See [foundation status](docs/FOUNDATION_STATUS.md) and [agent conventions](AGENTS.md) for current limits and next steps.
 
