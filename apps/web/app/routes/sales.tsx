@@ -5,6 +5,7 @@ import { CompanyLookup, type Choice } from "../company-lookup";
 import { ErrorNotice, Loading, useCompany } from "../components";
 import { companyPath, request } from "../lib/api";
 import type { components } from "../lib/generated/sales";
+import { SalesFulfillment } from "../sales-fulfillment";
 
 type S = components["schemas"];
 
@@ -67,7 +68,10 @@ export default function SalesOrders() {
             {order.error && <ErrorNotice error={order.error} />}
             {order.isPending && <Loading />}
             {order.data && (
-              <OrderDetail key={order.data.id} order={order.data} />
+              <>
+                <OrderDetail key={order.data.id} order={order.data} />
+                <SalesFulfillment key={order.data.id} order={order.data} />
+              </>
             )}
           </>
         )}
@@ -364,13 +368,19 @@ function OrderDetail({ order }: { order: S["SalesOrderRead"] }) {
           <caption>Confirmed quantities and prices</caption>
           <thead>
             <tr>
-              {["Item", "Quantity", "Unit", "Unit price", "Amount"].map(
-                (label) => (
-                  <th scope="col" key={label}>
-                    {label}
-                  </th>
-                ),
-              )}
+              {[
+                "Item",
+                "Ordered",
+                "Delivered",
+                "Remaining",
+                "Unit",
+                "Unit price",
+                "Amount",
+              ].map((label) => (
+                <th scope="col" key={label}>
+                  {label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -380,6 +390,8 @@ function OrderDetail({ order }: { order: S["SalesOrderRead"] }) {
                   {line.snapshot.item_code} · {line.snapshot.item_name}
                 </th>
                 <td>{line.quantity}</td>
+                <td>{line.fulfilled_quantity}</td>
+                <td>{line.remaining_quantity}</td>
                 <td>{line.snapshot.unit_code}</td>
                 <td>{line.unit_price}</td>
                 <td>{line.amount}</td>
@@ -388,7 +400,7 @@ function OrderDetail({ order }: { order: S["SalesOrderRead"] }) {
           </tbody>
           <tfoot>
             <tr>
-              <th scope="row" colSpan={4}>
+              <th scope="row" colSpan={6}>
                 Total before tax
               </th>
               <td>
@@ -404,6 +416,7 @@ function OrderDetail({ order }: { order: S["SalesOrderRead"] }) {
         </p>
       )}
       {order.status === "confirmed" &&
+        order.lines.every((line) => Number(line.fulfilled_quantity) === 0) &&
         c.permissions.cancel_sales_orders &&
         (version === undefined ? (
           <button

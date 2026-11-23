@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { api, login, scan } from "./helpers/erp";
 
-test("sales staff confirm and cancel a customer order through the workspace", async ({
+test("sales staff confirm, deliver, reverse and cancel a customer order", async ({
   page,
 }) => {
   test.setTimeout(60000);
@@ -39,7 +39,8 @@ test("sales staff confirm and cancel a customer order through the workspace", as
   });
   const item = await api(page, prefix + "/items/", {
     code: `SKU${nonce}`,
-    name: "Demo product",
+    name: "Installation service",
+    kind: "service",
     base_unit_id: unit.data.id,
   });
   expect(buyer.status).toBe(201);
@@ -83,6 +84,33 @@ test("sales staff confirm and cancel a customer order through the workspace", as
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  const fulfillment = page.getByRole("region", { name: "Order fulfillment" });
+  await fulfillment.getByRole("button", { name: "Record fulfillment" }).click();
+  await fulfillment
+    .getByLabel(`Quantity delivered for ${item.data.code}`)
+    .fill("1");
+  await fulfillment.getByRole("button", { name: "Post fulfillment" }).click();
+  const delivery = fulfillment
+    .locator("summary")
+    .filter({ hasText: /SD-.*Posted/ });
+  await expect(delivery).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Cancel sales order", exact: true }),
+  ).toHaveCount(0);
+  await delivery.click();
+  await fulfillment
+    .getByRole("button", { name: "Reverse fulfillment", exact: true })
+    .click();
+  await fulfillment
+    .getByLabel("Fulfillment reversal reason")
+    .fill("Work was entered twice");
+  await fulfillment
+    .getByRole("button", { name: "Confirm fulfillment reversal" })
+    .click();
+  await expect(
+    fulfillment.locator("summary").filter({ hasText: /SD-.*Reversed/ }),
+  ).toBeVisible();
+  await scan(page);
   await page
     .getByRole("button", { name: "Cancel sales order", exact: true })
     .click();

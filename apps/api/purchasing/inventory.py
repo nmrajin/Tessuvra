@@ -247,11 +247,17 @@ def post_document(
 
 @transaction.atomic
 def reverse_document(actor, company_id, record_id, version, note):
+    from sales.models import SalesFulfillment
+
     company = lock_company(actor, company_id, "inventory.reverse")
     require_permission(actor, company_id, "inventory.read")
     row = get_object_or_404(
         StockDocument.objects.select_related("receipt"), company=company, pk=record_id
     )
+    if SalesFulfillment.objects.filter(
+        company=company, stock_document=row, status=SalesFulfillment.Status.POSTED
+    ).exists():
+        raise RequisitionConflict("Reverse this issue from its sales fulfillment.")
     if row.kind == "supplier_return":
         require_permission(actor, company_id, "purchasing.read")
     check_version(row, version)

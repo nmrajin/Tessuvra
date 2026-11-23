@@ -171,6 +171,7 @@ class DocumentCounter(TenantOwned):
             ("SI", "Stock issue"),
             ("SR", "Supplier return"),
             ("SO", "Sales order"),
+            ("SD", "Sales fulfillment"),
         ],
     )
     year = models.PositiveSmallIntegerField()
@@ -180,7 +181,7 @@ class DocumentCounter(TenantOwned):
         constraints = [
             models.UniqueConstraint(fields=["company", "kind", "year"], name="procurement_counter"),
             models.CheckConstraint(
-                condition=Q(kind__in=["PO", "GR", "ST", "SI", "SR", "SO"]),
+                condition=Q(kind__in=["PO", "GR", "ST", "SI", "SR", "SO", "SD"]),
                 name="procurement_counter_kind",
             ),
         ]
@@ -416,6 +417,11 @@ class StockDocument(TenantOwned):
         User, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     reversed_at = models.DateTimeField(null=True, blank=True)
+    is_reversed = models.GeneratedField(
+        expression=Q(reversed_at__isnull=False),
+        output_field=models.BooleanField(),
+        db_persist=True,
+    )
     reversal_reason = models.CharField(max_length=1000, blank=True)
 
     class Meta:
@@ -430,6 +436,10 @@ class StockDocument(TenantOwned):
             ),
             models.UniqueConstraint(
                 fields=["id", "company", "tenant"], name="stock_document_scope"
+            ),
+            models.UniqueConstraint(
+                fields=["id", "company", "tenant", "is_reversed"],
+                name="stock_document_reversal_scope",
             ),
             models.UniqueConstraint(
                 fields=["id", "kind", "company", "tenant"], name="stock_document_kind_scope"

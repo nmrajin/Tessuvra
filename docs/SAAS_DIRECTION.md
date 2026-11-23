@@ -65,7 +65,7 @@ The studio portfolio can later advertise the product and link to sign-up or a se
 
 ## First change: make customer identity explicit
 
-Tenant, TenantMembership, mandatory company ownership and verified tenant/company context are now implemented in the foundation. PostgreSQL policies now protect thirty-seven business tables, including shared masters and transactional stock/accounting; company action grants, invitations and account MFA are implemented. See TENANCY.md for migration, runtime-role and deployment details before adding transaction modules.
+Tenant, TenantMembership, mandatory company ownership and verified tenant/company context are now implemented in the foundation. PostgreSQL policies now protect thirty-nine business tables, including shared masters and transactional stock/accounting; company action grants, invitations and account MFA are implemented. See TENANCY.md for migration, runtime-role and deployment details before adding transaction modules.
 
 The API must authorize the selected tenant and then the selected company, including active membership, tenant status and the requested action. URL, host or header values select context but never grant access.
 
@@ -119,7 +119,7 @@ A customer changes supported settings and published templates through scoped adm
 
 ## Current foundation and next implementation order
 
-The 23 November 2026 foundation includes customer accounts, company memberships, tenant-aware API and admin access, PostgreSQL row policies and dedicated customer selection. Procurement, receipt stock, warehouse stock control, valuation, the manual ledger, supplier accounting and sales order confirmation are usable in both modes. The dedicated HTTPS installer packages a customer database and restricted runtime role. The source reviews record CI evidence for installation, TLS, migrations and isolated archive restoration. Live install, upgrade, restore and monitoring acceptance remain open for each target. Hosted subscriptions, file and queue infrastructure and the remaining ERP workflows are in development. See [foundation status](FOUNDATION_STATUS.md) and [dedicated installation](STANDALONE.md).
+The 23 November 2026 foundation includes customer accounts, company memberships, tenant-aware API and admin access, PostgreSQL row policies and dedicated customer selection. Procurement, receipt stock, warehouse stock control, valuation, the manual ledger, supplier accounting and sales order fulfillment are usable in both modes. The dedicated HTTPS installer packages a customer database and restricted runtime role. The source reviews record CI evidence for installation, TLS, migrations and isolated archive restoration. Live install, upgrade, restore and monitoring acceptance remain open for each target. Hosted subscriptions, file and queue infrastructure and the remaining ERP workflows are in development. See [foundation status](FOUNDATION_STATUS.md) and [dedicated installation](STANDALONE.md).
 
 | Milestone | Concrete result | Exit evidence |
 |---|---|---|

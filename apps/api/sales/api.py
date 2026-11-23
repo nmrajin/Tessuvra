@@ -11,8 +11,8 @@ from foundation.access import require_permission
 from foundation.api import StrictInput, TenantAPIView
 from foundation.schema import ERRORS, PAGE_PARAMETER, SEARCH_PARAMETER, page_schema
 
-from .models import SalesOrder, SalesOrderLine
-from .services import cancel, confirm
+from .models import SalesFulfillment, SalesFulfillmentLine, SalesOrder, SalesOrderLine
+from .services import cancel, confirm, fulfill, fulfilled_quantities, reverse_fulfillment
 
 
 class SalesLineInput(StrictInput, serializers.Serializer):
@@ -33,6 +33,25 @@ class SalesOrderInput(StrictInput, serializers.Serializer):
 
 class SalesCancelInput(StrictInput, serializers.Serializer):
     version = serializers.IntegerField(min_value=1)
+    reason = serializers.CharField(max_length=1000)
+
+
+class FulfillmentLineInput(StrictInput, serializers.Serializer):
+    order_line_id = serializers.UUIDField()
+    quantity = serializers.DecimalField(
+        max_digits=18, decimal_places=6, min_value=Decimal(".000001")
+    )
+
+
+class FulfillmentInput(StrictInput, serializers.Serializer):
+    version = serializers.IntegerField(min_value=1)
+    client_token = serializers.UUIDField()
+    warehouse_id = serializers.UUIDField(allow_null=True, default=None)
+    note = serializers.CharField(max_length=1000, allow_blank=True, default="")
+    lines = FulfillmentLineInput(many=True, min_length=1, max_length=50)
+
+
+class FulfillmentReverseInput(StrictInput, serializers.Serializer):
     reason = serializers.CharField(max_length=1000)
 
 
@@ -71,10 +90,21 @@ class SalesOrderSummary(serializers.ModelSerializer):
 
 class SalesLineRead(serializers.ModelSerializer):
     snapshot = SalesItemSnapshot(read_only=True)
+    fulfilled_quantity = serializers.DecimalField(max_digits=18, decimal_places=6, read_only=True)
+    remaining_quantity = serializers.DecimalField(max_digits=18, decimal_places=6, read_only=True)
 
     class Meta:
         model = SalesOrderLine
-        fields = ["id", "position", "quantity", "unit_price", "amount", "snapshot"]
+        fields = [
+            "id",
+            "position",
+            "quantity",
+            "unit_price",
+            "amount",
+            "snapshot",
+            "fulfilled_quantity",
+            "remaining_quantity",
+        ]
         read_only_fields = fields
 
 
@@ -109,6 +139,14 @@ def details(company_id, record_id):
         rows(company_id).select_related("created_by", "cancelled_by").prefetch_related("lines"),
         pk=record_id,
     )
+    totals = fulfilled_quantities(order)
+    for line in order.lines.all():
+        line.fulfilled_quantity = totals.get(line.pk, Decimal(0))
+        line.remaining_quantity = (
+            line.quantity - line.fulfilled_quantity
+            if order.status == SalesOrder.Status.CONFIRMED
+            else Decimal(0)
+        )
     return SalesOrderRead(order).data
 
 
@@ -163,3 +201,99 @@ class SalesOrderCancel(TenantAPIView):
         data.is_valid(raise_exception=True)
         cancel(request.user, company_id, record_id, **data.validated_data)
         return Response(details(company_id, record_id))
+
+
+class FulfillmentLineRead(serializers.ModelSerializer):
+    order_line_id = serializers.UUIDField(read_only=True)
+    snapshot = SalesItemSnapshot(source="order_line.snapshot", read_only=True)
+
+    class Meta:
+        model = SalesFulfillmentLine
+        fields = ["order_line_id", "quantity", "snapshot"]
+        read_only_fields = fields
+
+
+class FulfillmentRead(serializers.ModelSerializer):
+    status = serializers.ChoiceField(choices=["posted", "reversed"], read_only=True)
+    warehouse_code = serializers.CharField(source="warehouse.code", read_only=True, allow_null=True)
+    stock_document_id = serializers.UUIDField(read_only=True, allow_null=True)
+    stock_document_number = serializers.CharField(
+        source="stock_document.number", read_only=True, allow_null=True
+    )
+    created_by = serializers.EmailField(source="created_by.email", read_only=True)
+    reversed_by = serializers.EmailField(
+        source="reversed_by.email", read_only=True, allow_null=True
+    )
+    lines = FulfillmentLineRead(many=True, read_only=True)
+
+    class Meta:
+        model = SalesFulfillment
+        fields = [
+            "id",
+            "number",
+            "status",
+            "note",
+            "warehouse_code",
+            "stock_document_id",
+            "stock_document_number",
+            "created_at",
+            "created_by",
+            "reversed_at",
+            "reversed_by",
+            "reversal_reason",
+            "lines",
+        ]
+        read_only_fields = fields
+
+
+def fulfillments(company_id, order_id):
+    return (
+        SalesFulfillment.objects.filter(company_id=company_id, order_id=order_id)
+        .exclude(status=SalesFulfillment.Status.BUILDING)
+        .select_related("warehouse", "stock_document", "created_by", "reversed_by")
+        .prefetch_related("lines__order_line")
+    )
+
+
+class SalesFulfillmentList(TenantAPIView):
+    @extend_schema(
+        operation_id="sales_fulfillment_list",
+        parameters=[PAGE_PARAMETER],
+        responses={200: page_schema("SalesFulfillmentPage", FulfillmentRead), **ERRORS},
+    )
+    def get(self, request, company_id, record_id):
+        require_permission(request.user, company_id, "sales.read")
+        get_object_or_404(rows(company_id), pk=record_id)
+        pager = PageNumberPagination()
+        page = pager.paginate_queryset(fulfillments(company_id, record_id), request)
+        return pager.get_paginated_response(FulfillmentRead(page, many=True).data)
+
+    @extend_schema(
+        operation_id="sales_fulfillment_post",
+        request=FulfillmentInput,
+        responses={201: FulfillmentRead, 200: FulfillmentRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        require_permission(request.user, company_id, "sales.fulfill")
+        data = FulfillmentInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        row, created = fulfill(request.user, company_id, record_id, **data.validated_data)
+        row = fulfillments(company_id, record_id).get(pk=row.pk)
+        return Response(FulfillmentRead(row).data, status=201 if created else 200)
+
+
+class SalesFulfillmentReverse(TenantAPIView):
+    @extend_schema(
+        operation_id="sales_fulfillment_reverse",
+        request=FulfillmentReverseInput,
+        responses={200: FulfillmentRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id, fulfillment_id):
+        require_permission(request.user, company_id, "sales.reverse")
+        data = FulfillmentReverseInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        row = reverse_fulfillment(
+            request.user, company_id, record_id, fulfillment_id, **data.validated_data
+        )
+        row = fulfillments(company_id, record_id).get(pk=row.pk)
+        return Response(FulfillmentRead(row).data)

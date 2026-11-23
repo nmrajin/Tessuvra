@@ -78,6 +78,7 @@ class SalesOrderLine(TenantOwned):
     class Meta:
         ordering = ["position"]
         constraints = [
+            models.UniqueConstraint(fields=["id", "company", "tenant"], name="sale_line_scope"),
             models.UniqueConstraint(fields=["order", "position"], name="sale_line_position"),
             models.UniqueConstraint(fields=["order", "item"], name="sale_line_item_once"),
             models.CheckConstraint(
@@ -90,4 +91,81 @@ class SalesOrderLine(TenantOwned):
                 ),
                 name="sale_line_values",
             ),
+        ]
+
+
+class SalesFulfillment(TenantOwned):
+    class Status(models.TextChoices):
+        BUILDING = "building", "Preparing"
+        POSTED = "posted", "Posted"
+        REVERSED = "reversed", "Reversed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.PROTECT)
+    order = models.ForeignKey(SalesOrder, on_delete=models.PROTECT, related_name="fulfillments")
+    warehouse = models.ForeignKey("purchasing.Warehouse", null=True, on_delete=models.PROTECT)
+    stock_document = models.OneToOneField(
+        "purchasing.StockDocument", null=True, on_delete=models.PROTECT
+    )
+    number = models.CharField(max_length=32)
+    note = models.CharField(max_length=1000, blank=True)
+    client_token = models.UUIDField()
+    creation_hash = models.CharField(max_length=64)
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.BUILDING)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    reversed_by = models.ForeignKey(User, null=True, on_delete=models.PROTECT, related_name="+")
+    reversed_at = models.DateTimeField(null=True)
+    reversal_reason = models.CharField(max_length=1000, blank=True)
+    is_reversed = models.GeneratedField(
+        expression=Q(reversed_at__isnull=False),
+        output_field=models.BooleanField(),
+        db_persist=True,
+    )
+
+    def __str__(self):
+        return self.number
+
+    class Meta:
+        ordering = ["-created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["id", "company", "tenant"], name="sale_delivery_scope"),
+            models.UniqueConstraint(fields=["company", "number"], name="sale_delivery_number"),
+            models.UniqueConstraint(fields=["company", "client_token"], name="sale_delivery_retry"),
+            models.CheckConstraint(
+                condition=Q(warehouse__isnull=True, stock_document__isnull=True)
+                | Q(warehouse__isnull=False, stock_document__isnull=False),
+                name="sale_delivery_warehouse",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    status__in=["building", "posted"],
+                    reversed_at__isnull=True,
+                    reversed_by__isnull=True,
+                    reversal_reason="",
+                )
+                | (
+                    Q(status="reversed", reversed_at__isnull=False, reversed_by__isnull=False)
+                    & ~Q(reversal_reason="")
+                ),
+                name="sale_delivery_state",
+            ),
+        ]
+
+
+class SalesFulfillmentLine(TenantOwned):
+    company = models.ForeignKey(Company, on_delete=models.PROTECT)
+    fulfillment = models.ForeignKey(
+        SalesFulfillment, on_delete=models.PROTECT, related_name="lines"
+    )
+    order_line = models.ForeignKey(SalesOrderLine, on_delete=models.PROTECT)
+    quantity = models.DecimalField(max_digits=18, decimal_places=6)
+
+    class Meta:
+        ordering = ["order_line__position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["fulfillment", "order_line"], name="sale_delivery_line_once"
+            ),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="sale_delivery_quantity"),
         ]

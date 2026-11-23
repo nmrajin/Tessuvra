@@ -45,6 +45,8 @@ BOOTSTRAP_GRANTS = {
     "read_sales": "sales.read",
     "confirm_sales_orders": "sales.order",
     "cancel_sales_orders": "sales.cancel",
+    "fulfill_sales_orders": "sales.fulfill",
+    "reverse_sales_fulfillment": "sales.reverse",
     "read_payables": "payables.read",
     "post_payables": "payables.post",
     "pay_suppliers": "payables.pay",

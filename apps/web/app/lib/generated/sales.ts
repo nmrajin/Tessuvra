@@ -52,6 +52,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/sales-orders/{record_id}/fulfillments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sales_fulfillment_list"];
+        put?: never;
+        post: operations["sales_fulfillment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/sales-orders/{record_id}/fulfillments/{fulfillment_id}/reverse/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sales_fulfillment_reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -68,9 +100,70 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        FulfillmentInputRequest: {
+            /** Format: uuid */
+            client_token: string;
+            lines: components["schemas"]["FulfillmentLineInputRequest"][];
+            /** @default  */
+            note: string;
+            version: number;
+            /** Format: uuid */
+            warehouse_id?: string | null;
+        };
+        FulfillmentLineInputRequest: {
+            /** Format: uuid */
+            order_line_id: string;
+            /** Format: decimal */
+            quantity: string;
+        };
+        FulfillmentLineRead: {
+            /** Format: uuid */
+            readonly order_line_id: string;
+            /** Format: decimal */
+            readonly quantity: string;
+            readonly snapshot: components["schemas"]["SalesItemSnapshot"];
+        };
+        FulfillmentRead: {
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: email */
+            readonly created_by: string;
+            /** Format: uuid */
+            readonly id: string;
+            readonly lines: components["schemas"]["FulfillmentLineRead"][];
+            readonly note: string;
+            readonly number: string;
+            readonly reversal_reason: string;
+            /** Format: date-time */
+            readonly reversed_at: string | null;
+            /** Format: email */
+            readonly reversed_by: string | null;
+            readonly status: components["schemas"]["FulfillmentReadStatusEnum"];
+            /** Format: uuid */
+            readonly stock_document_id: string | null;
+            readonly stock_document_number: string | null;
+            readonly warehouse_code: string | null;
+        };
+        /**
+         * @description * `posted` - posted
+         *     * `reversed` - reversed
+         * @enum {string}
+         */
+        FulfillmentReadStatusEnum: "posted" | "reversed";
+        FulfillmentReverseInputRequest: {
+            reason: string;
+        };
         SalesCancelInputRequest: {
             reason: string;
             version: number;
+        };
+        SalesFulfillmentPage: {
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["FulfillmentRead"][];
         };
         SalesItemSnapshot: {
             item_code: string;
@@ -89,11 +182,15 @@ export interface components {
         SalesLineRead: {
             /** Format: decimal */
             readonly amount: string;
+            /** Format: decimal */
+            readonly fulfilled_quantity: string;
             /** Format: uuid */
             readonly id: string;
             readonly position: number;
             /** Format: decimal */
             readonly quantity: string;
+            /** Format: decimal */
+            readonly remaining_quantity: string;
             readonly snapshot: components["schemas"]["SalesItemSnapshot"];
             /** Format: decimal */
             readonly unit_price: string;
@@ -398,6 +495,218 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SalesOrderRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+        };
+    };
+    sales_fulfillment_list: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesFulfillmentPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+        };
+    };
+    sales_fulfillment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FulfillmentInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["FulfillmentInputRequest"];
+                "multipart/form-data": components["schemas"]["FulfillmentInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FulfillmentRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FulfillmentRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+        };
+    };
+    sales_fulfillment_reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                fulfillment_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FulfillmentReverseInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["FulfillmentReverseInputRequest"];
+                "multipart/form-data": components["schemas"]["FulfillmentReverseInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FulfillmentRead"];
                 };
             };
             400: {

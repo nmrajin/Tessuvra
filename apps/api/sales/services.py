@@ -1,8 +1,9 @@
 from decimal import ROUND_HALF_UP, Decimal, localcontext
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import APIException
@@ -11,9 +12,11 @@ from foundation.access import require_permission
 from foundation.services import audit
 from masters.models import Item, Partner
 from purchasing.fulfillment import decimal_value, enabled, fingerprint, number
+from purchasing.inventory import identifier, post_document, reverse_document
+from purchasing.models import Warehouse
 from purchasing.services import lock_company
 
-from .models import SalesOrder, SalesOrderLine
+from .models import SalesFulfillment, SalesFulfillmentLine, SalesOrder, SalesOrderLine
 
 
 class SalesConflict(APIException):
@@ -163,6 +166,8 @@ def cancel(actor, company_id, record_id, version, reason):
         return order
     if order.version != version or order.status != SalesOrder.Status.CONFIRMED:
         raise SalesConflict("This sales order changed. Reload its current state before cancelling.")
+    if order.fulfillments.filter(status=SalesFulfillment.Status.POSTED).exists():
+        raise SalesConflict("Reverse active fulfillment before cancelling the sales order.")
     order.status = SalesOrder.Status.CANCELLED
     order.version += 1
     order.cancelled_by = actor
@@ -173,3 +178,149 @@ def cancel(actor, company_id, record_id, version, reason):
     )
     audit(company, actor, "sales.order_cancelled", order, number=order.number, reason=reason)
     return order
+
+
+def fulfilled_quantities(order):
+    return dict(
+        SalesFulfillmentLine.objects.filter(
+            fulfillment__order=order, fulfillment__status=SalesFulfillment.Status.POSTED
+        )
+        .values("order_line_id")
+        .annotate(total=Sum("quantity"))
+        .order_by()
+        .values_list("order_line_id", "total")
+    )
+
+
+@transaction.atomic
+def fulfill(actor, company_id, record_id, version, client_token, lines, warehouse_id=None, note=""):
+    company = lock_company(actor, company_id, "sales.fulfill")
+    require_permission(actor, company_id, "sales.read")
+    order = get_object_or_404(
+        SalesOrder.objects.exclude(status=SalesOrder.Status.BUILDING), company=company, pk=record_id
+    )
+    warehouse_id = identifier(warehouse_id)
+    note = note.strip()
+    if len(note) > 1000:
+        raise ValidationError("Use a fulfillment note of up to 1000 characters.")
+    if not isinstance(lines, list) or not 1 <= len(lines) <= 50:
+        raise ValidationError("Supply between one and fifty order lines.")
+    quantities = {}
+    for line in lines:
+        if not isinstance(line, dict) or set(line) != {"order_line_id", "quantity"}:
+            raise ValidationError("Supply the order line and quantity for each delivery line.")
+        line_id = identifier(line["order_line_id"])
+        if not line_id or line_id in quantities:
+            raise ValidationError("Select distinct sales order lines.")
+        quantities[line_id] = decimal_value(line["quantity"], 6, Decimal("1e12"))
+    digest = fingerprint(
+        actor,
+        {
+            "order": str(order.pk),
+            "warehouse": warehouse_id,
+            "note": note,
+            "lines": {key: format(qty, ".6f") for key, qty in quantities.items()},
+        },
+    )
+    existing = SalesFulfillment.objects.filter(company=company, client_token=client_token).first()
+    if existing:
+        if existing.creation_hash != digest:
+            raise SalesConflict(
+                "This submission was already used with different fulfillment details."
+            )
+        return existing, False
+    if order.status != SalesOrder.Status.CONFIRMED or order.version != version:
+        raise SalesConflict("Reload the confirmed sales order before posting fulfillment.")
+    enabled(company, "sales")
+    selected = list(order.lines.filter(pk__in=quantities).select_related("item", "unit"))
+    if len(selected) != len(quantities):
+        raise ValidationError("Select lines from this sales order.")
+    totals = fulfilled_quantities(order)
+    stock_lines = []
+    for line in selected:
+        quantity = quantities[str(line.pk)]
+        if quantity != quantity.quantize(Decimal(1).scaleb(-line.unit.decimal_places)):
+            raise ValidationError(f"Check the quantity precision for {line.snapshot['item_code']}.")
+        if quantity + totals.get(line.pk, Decimal(0)) > line.quantity:
+            raise SalesConflict("Fulfillment exceeds the remaining order quantity.")
+        if line.item.kind == "stock":
+            stock_lines.append({"item_id": line.item_id, "quantity": quantity})
+    if bool(warehouse_id) != bool(stock_lines):
+        raise ValidationError("Select a warehouse for stock items and leave it empty for services.")
+    delivery_number = number(company, "SD")
+    warehouse = document = None
+    if stock_lines:
+        warehouse = get_object_or_404(Warehouse.objects, company=company, pk=warehouse_id)
+        document, _ = post_document(
+            actor,
+            company.pk,
+            "issue",
+            uuid4(),
+            stock_lines,
+            "Customer fulfillment",
+            source_warehouse_id=warehouse.pk,
+            reference=f"{order.number} / {delivery_number}",
+        )
+    row = SalesFulfillment.objects.create(
+        company=company,
+        order=order,
+        warehouse=warehouse,
+        stock_document=document,
+        number=delivery_number,
+        note=note,
+        client_token=client_token,
+        creation_hash=digest,
+        created_by=actor,
+    )
+    SalesFulfillmentLine.objects.bulk_create(
+        [
+            SalesFulfillmentLine(
+                company=company, fulfillment=row, order_line=line, quantity=quantities[str(line.pk)]
+            )
+            for line in selected
+        ]
+    )
+    row.status = SalesFulfillment.Status.POSTED
+    row.save(update_fields=["status"])
+    audit(company, actor, "sales.fulfillment_posted", row, number=row.number, order=order.number)
+    return row, True
+
+
+@transaction.atomic
+def reverse_fulfillment(actor, company_id, record_id, fulfillment_id, reason):
+    company = lock_company(actor, company_id, "sales.reverse")
+    require_permission(actor, company_id, "sales.read")
+    row = get_object_or_404(
+        SalesFulfillment.objects.exclude(status=SalesFulfillment.Status.BUILDING).select_related(
+            "stock_document", "order"
+        ),
+        company=company,
+        order_id=record_id,
+        pk=fulfillment_id,
+    )
+    reason = reason.strip()
+    if not reason or len(reason) > 1000:
+        raise ValidationError("Provide a reversal reason up to 1000 characters.")
+    if row.status == SalesFulfillment.Status.REVERSED:
+        if row.reversed_by_id == actor.pk and row.reversal_reason == reason:
+            return row
+        raise SalesConflict("This fulfillment has already been reversed.")
+    row.status = SalesFulfillment.Status.REVERSED
+    row.reversed_at = timezone.now()
+    row.reversed_by = actor
+    row.reversal_reason = reason
+    row.save(update_fields=["status", "reversed_at", "reversed_by", "reversal_reason"])
+    if row.stock_document_id:
+        reverse_document(
+            actor, company.pk, row.stock_document_id, row.stock_document.version, reason
+        )
+    audit(
+        company,
+        actor,
+        "sales.fulfillment_reversed",
+        row,
+        number=row.number,
+        order=row.order.number,
+        reason=reason,
+    )
+    return row

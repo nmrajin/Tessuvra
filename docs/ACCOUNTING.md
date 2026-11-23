@@ -46,7 +46,7 @@ Configure/accounts/periods/post/reverse grants require MFA enrollment under the 
 
 ## PostgreSQL controls
 
-Six accounting tables add forced tenant policies and composite company/ledger/period/account/actor/reversal relationships. The runtime guard requires **37 protected business tables and nineteen enabled financial/stock triggers**, alongside its non-owner/non-privileged checks.
+Six accounting tables add forced tenant policies and composite company/ledger/period/account/actor/reversal relationships. The runtime guard requires **39 protected business tables and twenty-two enabled financial, stock and sales triggers**, alongside its non-owner/non-privileged checks.
 
 Invoking-role triggers lock the company row and enforce fixed account/currency semantics, non-overlapping periods, draft-only line mutation, retained preparers, balanced/precision-valid posting, exact reversal money and immutable posted/cancelled records. They are not SECURITY DEFINER functions. Journal validation runs at the transition to posted while the verified tenant transaction is active; no deferred trigger depends on a tenant setting that has already been reset.
 
