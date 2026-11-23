@@ -176,6 +176,8 @@ class DocumentCounter(TenantOwned):
             ("CU", "Customer stock return"),
             ("CN", "Customer credit note"),
             ("CA", "Customer credit application"),
+            ("OB", "Opening stock"),
+            ("SC", "Stock count adjustment"),
         ],
     )
     year = models.PositiveSmallIntegerField()
@@ -186,7 +188,21 @@ class DocumentCounter(TenantOwned):
             models.UniqueConstraint(fields=["company", "kind", "year"], name="procurement_counter"),
             models.CheckConstraint(
                 condition=Q(
-                    kind__in=["PO", "GR", "ST", "SI", "SR", "SO", "SD", "CI", "CU", "CN", "CA"]
+                    kind__in=[
+                        "PO",
+                        "GR",
+                        "ST",
+                        "SI",
+                        "SR",
+                        "SO",
+                        "SD",
+                        "CI",
+                        "CU",
+                        "CN",
+                        "CA",
+                        "OB",
+                        "SC",
+                    ]
                 ),
                 name="procurement_counter_kind",
             ),
@@ -407,6 +423,8 @@ class StockDocument(TenantOwned):
         ISSUE = "issue", "Stock issue"
         SUPPLIER_RETURN = "supplier_return", "Supplier return"
         CUSTOMER_RETURN = "customer_return", "Customer return"
+        OPENING = "opening", "Opening stock"
+        COUNT = "count", "Stock count adjustment"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
@@ -417,6 +435,9 @@ class StockDocument(TenantOwned):
     reason = models.CharField(max_length=1000)
     reference = models.CharField(max_length=160, blank=True)
     receipt = models.ForeignKey(GoodsReceipt, null=True, blank=True, on_delete=models.PROTECT)
+    offset_account = models.ForeignKey(
+        "accounting.Account", null=True, blank=True, on_delete=models.PROTECT
+    )
     version = models.PositiveIntegerField(default=1)
     created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -457,9 +478,16 @@ class StockDocument(TenantOwned):
             models.CheckConstraint(
                 condition=(
                     Q(kind="supplier_return", receipt__isnull=False)
-                    | Q(kind__in=["transfer", "issue", "customer_return"], receipt__isnull=True)
+                    | Q(
+                        kind__in=["transfer", "issue", "customer_return", "opening", "count"],
+                        receipt__isnull=True,
+                    )
                 ),
                 name="stock_document_source",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind="opening") | Q(offset_account__isnull=True),
+                name="stock_offset_only_opening",
             ),
         ]
 
@@ -479,6 +507,9 @@ class StockDocumentLine(TenantOwned):
     unit = models.ForeignKey(Unit, on_delete=models.PROTECT)
     quantity = models.DecimalField(max_digits=18, decimal_places=6)
     snapshot = models.JSONField()
+    on_hand_before = models.DecimalField(max_digits=38, decimal_places=6, null=True, blank=True)
+    counted_quantity = models.DecimalField(max_digits=38, decimal_places=6, null=True, blank=True)
+    entered_value = models.DecimalField(max_digits=24, decimal_places=4, null=True, blank=True)
     receipt = models.ForeignKey(GoodsReceipt, null=True, blank=True, on_delete=models.PROTECT)
     receipt_line = models.ForeignKey(ReceiptLine, null=True, blank=True, on_delete=models.PROTECT)
     dispatch_line = models.ForeignKey(
@@ -530,7 +561,43 @@ class StockDocumentLine(TenantOwned):
                         receipt__isnull=True,
                         receipt_line__isnull=True,
                     )
+                    | Q(
+                        document_kind="opening",
+                        direction="in",
+                        receipt__isnull=True,
+                        receipt_line__isnull=True,
+                    )
+                    | Q(
+                        document_kind="count",
+                        receipt__isnull=True,
+                        receipt_line__isnull=True,
+                    )
                 ),
                 name="stock_document_line_source",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        document_kind__in=["opening", "count"],
+                        on_hand_before__isnull=False,
+                        on_hand_before__gte=0,
+                        counted_quantity__isnull=False,
+                        counted_quantity__gte=0,
+                    )
+                    | (
+                        ~Q(document_kind__in=["opening", "count"])
+                        & Q(
+                            on_hand_before__isnull=True,
+                            counted_quantity__isnull=True,
+                            entered_value__isnull=True,
+                        )
+                    )
+                ),
+                name="stock_correction_counts",
+            ),
+            models.CheckConstraint(
+                condition=Q(entered_value__isnull=True)
+                | Q(direction="in", on_hand_before=0, entered_value__gte=0),
+                name="stock_correction_entered_value",
             ),
         ]

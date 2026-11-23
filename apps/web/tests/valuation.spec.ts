@@ -443,6 +443,13 @@ test("valuation activation, source journals and reconciled costs use the real ba
         )
       ).status,
     ).toBe(200);
+    await verifyOpeningAndCount(page, {
+      prefix,
+      root,
+      nonce,
+      unitId: unit.id,
+      warehouseCode: warehouse.code,
+    });
     await page.goto(root + "/valuation");
     await expect(
       page
@@ -464,6 +471,99 @@ test("valuation activation, source journals and reconciled costs use the real ba
     await context.close();
   }
 });
+
+async function verifyOpeningAndCount(
+  page: Page,
+  {
+    prefix,
+    root,
+    nonce,
+    unitId,
+    warehouseCode,
+  }: {
+    prefix: string;
+    root: string;
+    nonce: number;
+    unitId: string;
+    warehouseCode: string;
+  },
+) {
+  const item = await api(page, prefix + "/items/", {
+    code: `OPEN${nonce}`,
+    name: "Opening sample",
+    kind: "stock",
+    base_unit_id: unitId,
+  });
+  const equity = await api(page, prefix + "/accounts/", {
+    code: `EQ${nonce}`,
+    name: "Opening equity",
+    kind: "equity",
+  });
+  expect(item.status).toBe(201);
+  expect(equity.status).toBe(201);
+  async function begin(kind: string) {
+    await page.goto(root + "/stock-documents/new");
+    await page
+      .getByRole("combobox", { name: "Stock operation" })
+      .selectOption(kind);
+    for (const [label, code] of [
+      ["Correction warehouses", warehouseCode],
+      ["Correction stock items", item.data.code],
+    ]) {
+      const chooser = page.getByRole("group", { name: label, exact: true });
+      await chooser.getByRole("searchbox").fill(code);
+      await chooser
+        .getByRole("button", { name: `Select ${code}`, exact: true })
+        .click();
+    }
+  }
+  await begin("opening");
+  await page.getByLabel("Units on hand at opening").fill("3");
+  await page.getByLabel("Total value of added units (BDT)").fill("10");
+  const accounts = page.getByRole("group", { name: "Opening equity accounts" });
+  await accounts.getByRole("searchbox").fill(equity.data.code);
+  await accounts
+    .getByRole("button", { name: `Select ${equity.data.code}`, exact: true })
+    .click();
+  await page.getByLabel("Correction reason").fill("Opening stock verified");
+  await scan(page);
+  await narrow(page);
+  await page.getByRole("button", { name: "Post opening stock" }).click();
+  await expect(page.getByRole("heading", { name: /^OB-/ })).toBeVisible();
+  const openingId = page.url().split("/").pop();
+
+  await begin("count");
+  await expect(page.getByText(/On hand at lookup · 3\.000000/)).toBeVisible();
+  await page.getByLabel("Counted units on hand").fill("2");
+  await page.getByLabel("Correction reason").fill("Physical count verified");
+  await page.getByRole("button", { name: "Post count adjustment" }).click();
+  await expect(page.getByRole("heading", { name: /^SC-/ })).toBeVisible();
+  const countId = page.url().split("/").pop();
+  await expect(
+    page.getByRole("columnheader", { name: "On hand before" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("cell", { name: "2.000000", exact: true }),
+  ).toBeVisible();
+
+  await page.goto(root + "/valuation");
+  await expect(
+    page
+      .getByRole("row")
+      .filter({ hasText: item.data.code })
+      .getByText("6.67", { exact: true }),
+  ).toBeVisible();
+  for (const id of [countId, openingId]) {
+    expect(
+      (
+        await api(page, prefix + `/stock-documents/${id}/reverse/`, {
+          version: 1,
+          note: "Undo test correction",
+        })
+      ).status,
+    ).toBe(200);
+  }
+}
 
 async function verifyCustomerReturn(
   page: Page,

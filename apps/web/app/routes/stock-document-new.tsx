@@ -7,7 +7,12 @@ import { CompanyLookup, type Choice } from "../company-lookup";
 import { companyPath, request } from "../lib/api";
 import type { PurchaseSchemas } from "../lib/purchasing";
 import { stockKindLabel } from "./stock-documents";
-type Kind = "transfer" | "issue" | "supplier_return";
+import {
+  StockCorrectionForm,
+  type CorrectionKind,
+} from "../stock-correction-form";
+type MovementKind = "transfer" | "issue" | "supplier_return";
+type Kind = MovementKind | CorrectionKind;
 type ReturnSource = PurchaseSchemas["ReturnSourceRead"];
 export default function NewStockDocument() {
   const company = useCompany(),
@@ -19,7 +24,11 @@ export default function NewStockDocument() {
       ? "supplier_return"
       : company.permissions.transfer_stock
         ? "transfer"
-        : "issue",
+        : company.permissions.issue_stock
+          ? "issue"
+          : company.permissions.open_stock
+            ? "opening"
+            : "count",
   );
   const allowed =
     company.permissions.read_inventory &&
@@ -29,7 +38,11 @@ export default function NewStockDocument() {
       : company.permissions.read_catalog &&
         (kind === "transfer"
           ? company.permissions.transfer_stock
-          : company.permissions.issue_stock));
+          : kind === "opening"
+            ? company.permissions.open_stock
+            : kind === "count"
+              ? company.permissions.count_stock
+              : company.permissions.issue_stock));
   const source = useQuery({
     queryKey: [
       "return-source",
@@ -53,8 +66,8 @@ export default function NewStockDocument() {
       <section className="panel">
         <h1>Stock posting access required</h1>
         <p>
-          Posting requires stock-read and the selected action grant; transfers
-          and issues also require catalog-read access.
+          Posting requires stock read access and the selected action grant.
+          Check catalog or purchasing access for the selected operation.
         </p>
       </section>
     );
@@ -97,6 +110,12 @@ export default function NewStockDocument() {
             {company.permissions.issue_stock && (
               <option value="issue">Stock issue</option>
             )}
+            {company.permissions.open_stock && (
+              <option value="opening">Opening stock</option>
+            )}
+            {company.permissions.count_stock && (
+              <option value="count">Stock count adjustment</option>
+            )}
           </select>
         </label>
       )}
@@ -111,15 +130,25 @@ export default function NewStockDocument() {
           Reload return quantities and discard edits
         </button>
       )}
-      <PostingForm
-        key={`${kind}:${receiptId}:${epoch}`}
-        kind={kind}
-        source={source.data}
-      />
+      {kind === "opening" || kind === "count" ? (
+        <StockCorrectionForm key={kind} kind={kind} />
+      ) : (
+        <PostingForm
+          key={`${kind}:${receiptId}:${epoch}`}
+          kind={kind}
+          source={source.data}
+        />
+      )}
     </>
   );
 }
-function PostingForm({ kind, source }: { kind: Kind; source?: ReturnSource }) {
+function PostingForm({
+  kind,
+  source,
+}: {
+  kind: MovementKind;
+  source?: ReturnSource;
+}) {
   const company = useCompany(),
     navigate = useNavigate(),
     client = useQueryClient();

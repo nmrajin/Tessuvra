@@ -39,6 +39,8 @@ BOOTSTRAP_GRANTS = {
     "manage_inventory": "inventory.manage",
     "transfer_stock": "inventory.transfer",
     "issue_stock": "inventory.issue",
+    "open_stock": "inventory.opening",
+    "count_stock": "inventory.count",
     "reverse_stock": "inventory.reverse",
     "return_stock": "purchasing.return",
     "read_finance": "finance.read",

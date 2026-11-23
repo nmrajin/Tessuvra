@@ -210,6 +210,12 @@ SPECTACULAR_SETTINGS = {
             ("issue", "Stock issue"),
             ("supplier_return", "Supplier return"),
             ("customer_return", "Customer return"),
+            ("opening", "Opening stock"),
+            ("count", "Stock count adjustment"),
+        ],
+        "StockCorrectionKindEnum": [
+            ("opening", "Opening stock"),
+            ("count", "Stock count adjustment"),
         ],
         "StockCommandKindEnum": [
             ("transfer", "Warehouse transfer"),

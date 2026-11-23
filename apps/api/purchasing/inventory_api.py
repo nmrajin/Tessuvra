@@ -9,11 +9,19 @@ from rest_framework.response import Response
 from foundation.access import require_permission
 from foundation.api import StrictInput, TenantAPIView
 from masters.api import ERRORS, page_schema
+from masters.models import Item
 
 from .api import CancelInput, ItemSnapshot
 from .fulfillment_api import ListQuery, inputs, paginate, params
 from .inventory import post_document, returned_quantities, reverse_document
-from .models import GoodsReceipt, StockDocument, StockDocumentLine
+from .models import GoodsReceipt, StockDocument, StockDocumentLine, Warehouse
+from .stock_corrections import (
+    bucket_movements,
+    movement_snapshot,
+    opening_allowed,
+    post_correction,
+    valuation_setup,
+)
 
 
 class StockLineInput(StrictInput, serializers.Serializer):
@@ -29,7 +37,7 @@ class StockDocumentInput(StrictInput, serializers.Serializer):
         choices=[
             choice
             for choice in StockDocument.Kind.choices
-            if choice[0] != StockDocument.Kind.CUSTOMER_RETURN
+            if choice[0] in ("transfer", "issue", "supplier_return")
         ]
     )
     client_token = serializers.UUIDField()
@@ -85,6 +93,8 @@ class StockEntryRead(serializers.ModelSerializer):
             "warehouse_code",
             "snapshot",
             "quantity",
+            "on_hand_before",
+            "counted_quantity",
         ]
         read_only_fields = fields
 
@@ -157,6 +167,90 @@ class StockDocumentList(TenantAPIView):
         require_permission(request.user, company_id, "inventory.read")
         row, created = post_document(
             request.user, company_id, **inputs(StockDocumentInput, request)
+        )
+        row = documents(company_id).prefetch_related("entries__warehouse").get(pk=row.pk)
+        return Response(StockDocumentRead(row).data, status=201 if created else 200)
+
+
+class CorrectionBucketQuery(StrictInput, serializers.Serializer):
+    warehouse_id = serializers.UUIDField()
+    item_id = serializers.UUIDField()
+
+
+class CorrectionBucketRead(serializers.Serializer):
+    last_movement_id = serializers.UUIDField(allow_null=True)
+    on_hand = serializers.DecimalField(max_digits=38, decimal_places=6)
+    opening_allowed = serializers.BooleanField()
+    currency = serializers.CharField(allow_null=True)
+    decimal_places = serializers.IntegerField(allow_null=True)
+
+
+class CorrectionLineInput(StrictInput, serializers.Serializer):
+    item_id = serializers.UUIDField()
+    expected_movement_id = serializers.UUIDField(allow_null=True)
+    counted_quantity = serializers.DecimalField(
+        max_digits=38, decimal_places=6, min_value=Decimal(0)
+    )
+    entered_value = serializers.DecimalField(
+        max_digits=24, decimal_places=4, min_value=Decimal(0), default=None, allow_null=True
+    )
+
+
+class StockCorrectionInput(StrictInput, serializers.Serializer):
+    kind = serializers.ChoiceField(
+        choices=[
+            (StockDocument.Kind.OPENING, "Opening stock"),
+            (StockDocument.Kind.COUNT, "Stock count adjustment"),
+        ]
+    )
+    warehouse_id = serializers.UUIDField()
+    offset_account_id = serializers.UUIDField(default=None, allow_null=True)
+    client_token = serializers.UUIDField()
+    reason = serializers.CharField(max_length=1000)
+    reference = serializers.CharField(max_length=160, allow_blank=True, default="")
+    lines = CorrectionLineInput(many=True, min_length=1, max_length=50)
+
+
+class StockCorrections(TenantAPIView):
+    @extend_schema(
+        operation_id="stock_correction_bucket",
+        parameters=[CorrectionBucketQuery],
+        responses={200: CorrectionBucketRead, **ERRORS},
+    )
+    def get(self, request, company_id):
+        require_permission(request.user, company_id, "inventory.read")
+        require_permission(request.user, company_id, "catalog.read")
+        query = params(CorrectionBucketQuery, request)
+        warehouse = get_object_or_404(
+            Warehouse.objects, company_id=company_id, pk=query["warehouse_id"], is_active=True
+        )
+        item = get_object_or_404(
+            Item.objects, company_id=company_id, pk=query["item_id"], kind="stock", is_active=True
+        )
+        movements = bucket_movements(company_id, warehouse.pk, item.pk)
+        last, on_hand = movement_snapshot(movements)
+        setup = valuation_setup(company_id)
+        return Response(
+            CorrectionBucketRead(
+                {
+                    "last_movement_id": last,
+                    "on_hand": on_hand,
+                    "opening_allowed": on_hand == 0 and opening_allowed(movements),
+                    "currency": setup.ledger.currency if setup else None,
+                    "decimal_places": setup.ledger.decimal_places if setup else None,
+                }
+            ).data
+        )
+
+    @extend_schema(
+        operation_id="stock_correction_post",
+        request=StockCorrectionInput,
+        responses={201: StockDocumentRead, 200: StockDocumentRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        require_permission(request.user, company_id, "inventory.read")
+        row, created = post_correction(
+            request.user, company_id, **inputs(StockCorrectionInput, request)
         )
         row = documents(company_id).prefetch_related("entries__warehouse").get(pk=row.pk)
         return Response(StockDocumentRead(row).data, status=201 if created else 200)

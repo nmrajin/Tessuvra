@@ -44,6 +44,8 @@ PERMISSIONS = {
     "finance.reverse": "Reverse posted journals",
     "inventory.transfer": "Transfer stock between warehouses",
     "inventory.issue": "Issue stock for company use",
+    "inventory.opening": "Post opening stock",
+    "inventory.count": "Post stock count adjustments",
     "inventory.reverse": "Reverse stock documents",
     "purchasing.return": "Return received stock to suppliers",
     "purchasing.order": "Issue purchase orders",
@@ -119,6 +121,8 @@ def require_permission(actor, company_id, permission):
         "purchasing.return",
         "inventory.transfer",
         "inventory.issue",
+        "inventory.opening",
+        "inventory.count",
         "inventory.reverse",
     }:
         from .security import security_for

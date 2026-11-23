@@ -348,6 +348,8 @@ def reverse_document(actor, company_id, record_id, version, note):
     from accounting.receivables import check_stock_return_reversal
     from sales.models import SalesFulfillment
 
+    from .stock_corrections import check_correction_reversal
+
     company = lock_company(actor, company_id, "inventory.reverse")
     require_permission(actor, company_id, "inventory.read")
     row = get_object_or_404(
@@ -368,6 +370,8 @@ def reverse_document(actor, company_id, record_id, version, note):
         raise RequisitionConflict("This stock document has already been reversed.")
     if not note.strip() or len(note) > 1000:
         raise ValidationError("Give a reversal reason up to 1000 characters.")
+    if row.kind in ("opening", "count"):
+        check_correction_reversal(row)
     entries = list(row.entries.select_related("warehouse"))
     required = defaultdict(Decimal)
     for entry in entries:

@@ -4,14 +4,16 @@ import { Link, useSearchParams } from "react-router";
 import { ErrorNotice, Loading, useCompany } from "../components";
 import { companyPath, request } from "../lib/api";
 import type { PurchaseSchemas } from "../lib/purchasing";
-export const stockKindLabel = (kind: string) =>
-  kind === "supplier_return"
-    ? "Supplier return"
-    : kind === "customer_return"
-      ? "Customer return"
-      : kind === "transfer"
-        ? "Warehouse transfer"
-        : "Stock issue";
+const stockKinds = {
+  transfer: "Warehouse transfer",
+  issue: "Stock issue",
+  supplier_return: "Supplier return",
+  customer_return: "Customer return",
+  opening: "Opening stock",
+  count: "Stock count adjustment",
+};
+export const stockKindLabel = (kind: keyof typeof stockKinds) =>
+  stockKinds[kind];
 export default function StockDocuments() {
   const company = useCompany(),
     [params] = useSearchParams(),
@@ -54,14 +56,15 @@ export default function StockDocuments() {
           <span className="eyebrow">STOCK CONTROL</span>
           <h1>Stock documents</h1>
           <p>
-            Transfers, issues and supplier returns with permanent posting
-            history.
+            Transfers, issues, returns, opening stock and count adjustments.
           </p>
         </div>
         {enabled &&
           company.permissions.read_catalog &&
           (company.permissions.transfer_stock ||
-            company.permissions.issue_stock) && (
+            company.permissions.issue_stock ||
+            company.permissions.open_stock ||
+            company.permissions.count_stock) && (
             <Link className="primary" to="new">
               New stock document
             </Link>
@@ -113,13 +116,11 @@ export default function StockDocuments() {
             }}
           >
             <option value="">All types</option>
-            {["transfer", "issue", "supplier_return", "customer_return"].map(
-              (value) => (
-                <option key={value} value={value}>
-                  {stockKindLabel(value)}
-                </option>
-              ),
-            )}
+            {Object.entries(stockKinds).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
         {data.error && <ErrorNotice error={data.error} />}{" "}

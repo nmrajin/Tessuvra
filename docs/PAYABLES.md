@@ -9,7 +9,7 @@ Supplier accounting uses the same company-scoped services and ledger in SaaS and
 
 All supplier journals post on an open company-local date and use the fixed ledger currency and precision. The application records supplier payments and never initiates a bank transfer. Company locks serialize source matching and settlements. Submission tokens bind retries to a user and the entered values, and active supplier references cannot be posted twice for the same document type.
 
-The workspace shows transaction history, per-bill balances, and a reconciliation of the supplier subledger with the payable control account. PostgreSQL enforces tenant policies, scoped references, immutable accounting rows, source and balance checks, and journal verification. The runtime role must pass the check for 42 protected tables and 35 guards. Journal history and corrections use the same ledger controls as the rest of Accounting.
+The workspace shows transaction history, per-bill balances, and a reconciliation of the supplier subledger with the payable control account. PostgreSQL enforces tenant policies, scoped references, immutable accounting rows, source and balance checks, and journal verification. The runtime role must pass the check for 42 protected tables and 40 guards. Journal history and corrections use the same ledger controls as the rest of Accounting.
 
 The dated supplier aging report groups open bills into current, 1–30, 31–60, 61–90 and 91+ days overdue according to the invoice due date. Credits after settlement are shown separately. It includes only postings made through the selected date and reconciles its all-page total with the payable control account at that date.
 

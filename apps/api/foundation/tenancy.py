@@ -86,7 +86,7 @@ def runtime_role_is_safe():
                     'sales_salesorder', 'sales_salesorderline',
                     'sales_salesfulfillment', 'sales_salesfulfillmentline', 'sales_salesreservation'
                 ) AND c.relrowsecurity AND c.relforcerowsecurity)
-            AND (SELECT count(*) = 35 FROM pg_trigger t
+            AND (SELECT count(*) = 40 FROM pg_trigger t
                 JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='public' AND (c.relname LIKE 'accounting_%%'
                     OR c.relname LIKE 'sales_%%'
@@ -105,7 +105,9 @@ def runtime_role_is_safe():
                     'acct_receivable_payable_setup','acct_receivable_fulfillment',
                     'acct_customer_return_line','acct_customer_return_stock',
                     'sales_reservation_guard','sales_reservation_stock_lock',
-                    'sales_reservation_stock_guard','sales_reservation_restore_guard')
+                    'sales_reservation_stock_guard','sales_reservation_restore_guard',
+                    'acct_stock_correction_header','acct_stock_correction_line','acct_stock_correction_move',
+                    'acct_stock_correction_commit','acct_stock_correction_undo')
                 AND NOT t.tgisinternal
                 AND t.tgenabled IN ('O','A'))
             FROM pg_roles r WHERE r.rolname = current_user

@@ -21,6 +21,7 @@ from .fulfillment_api import (
 )
 from .inventory_api import (
     ReceiptReturnSource,
+    StockCorrections,
     StockDocumentDetail,
     StockDocumentList,
     StockDocumentReverse,
@@ -50,6 +51,7 @@ urlpatterns += [
 
 urlpatterns += [
     path(prefix + "stock-documents/", StockDocumentList.as_view()),
+    path(prefix + "stock-corrections/", StockCorrections.as_view()),
     path(prefix + "stock-documents/<uuid:record_id>/", StockDocumentDetail.as_view()),
     path(prefix + "stock-documents/<uuid:record_id>/reverse/", StockDocumentReverse.as_view()),
     path(

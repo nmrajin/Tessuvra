@@ -209,12 +209,14 @@ def journal_draft(actor, company, setup, source, posting_date, signed, original=
     return row
 
 
-def signed_accounts(setup, kind, inventory_delta, clearing_delta):
+def signed_accounts(setup, kind, inventory_delta, clearing_delta, offset_account_id=None):
     result = defaultdict(Decimal)
     result[setup.inventory_account_id] += inventory_delta
     if kind == "receipt":
         result[setup.clearing_account_id] -= clearing_delta
-    elif kind in ("issue", "customer_return"):
+    elif kind == "opening":
+        result[offset_account_id] -= inventory_delta
+    elif kind in ("issue", "customer_return", "count"):
         result[setup.issue_account_id] -= inventory_delta
     elif kind == "supplier_return":
         result[setup.clearing_account_id] -= clearing_delta
@@ -373,12 +375,24 @@ def _post_stock(actor, company, setup, source, *, receipt, reversal):
                     movement.quantity,
                     setup.ledger.decimal_places,
                 )
+            elif kind in ("opening", "count"):
+                delta = (
+                    rounded(value * movement.quantity / quantity, setup.ledger.decimal_places)
+                    if quantity
+                    else movement.document_line.entered_value
+                )
             else:
                 delta = transferred[movement.item_id]
             buckets[bucket] = (quantity + movement.quantity, value + delta)
             calculated.append((movement, delta))
     inventory_delta = sum((delta for _, delta in calculated), Decimal(0))
-    signed = signed_accounts(setup, kind, inventory_delta, clearing)
+    signed = signed_accounts(
+        setup,
+        kind,
+        inventory_delta,
+        clearing,
+        source.offset_account_id if kind == "opening" else None,
+    )
     journal = journal_draft(actor, company, setup, source, posting_date, signed, original)
     posting = StockPosting.objects.create(
         company=company,

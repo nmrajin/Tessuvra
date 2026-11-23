@@ -87,13 +87,20 @@ export default function StockDocument() {
             <caption>Warehouse quantity entries</caption>
             <thead>
               <tr>
-                {["Warehouse", "Item", "Direction", "Quantity", "Unit"].map(
-                  (x) => (
-                    <th key={x} scope="col">
-                      {x}
-                    </th>
-                  ),
-                )}
+                {[
+                  "Warehouse",
+                  "Item",
+                  "Direction",
+                  "Quantity",
+                  ...(row.kind === "opening" || row.kind === "count"
+                    ? ["On hand before", "Counted"]
+                    : []),
+                  "Unit",
+                ].map((x) => (
+                  <th key={x} scope="col">
+                    {x}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -105,6 +112,12 @@ export default function StockDocument() {
                   </td>
                   <td>{entry.direction === "out" ? "Out" : "In"}</td>
                   <td>{entry.quantity}</td>
+                  {(row.kind === "opening" || row.kind === "count") && (
+                    <>
+                      <td>{entry.on_hand_before}</td>
+                      <td>{entry.counted_quantity}</td>
+                    </>
+                  )}
                   <td>{entry.snapshot.unit_code}</td>
                 </tr>
               ))}

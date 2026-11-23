@@ -212,6 +212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-corrections/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stock_correction_bucket"];
+        put?: never;
+        post: operations["stock_correction_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-documents/": {
         parameters: {
             query?: never;
@@ -315,6 +331,25 @@ export interface components {
         CancelInputRequest: {
             note: string;
             version: number;
+        };
+        CorrectionBucketRead: {
+            currency: string | null;
+            decimal_places: number | null;
+            /** Format: uuid */
+            last_movement_id: string | null;
+            /** Format: decimal */
+            on_hand: string;
+            opening_allowed: boolean;
+        };
+        CorrectionLineInputRequest: {
+            /** Format: decimal */
+            counted_quantity: string;
+            /** Format: decimal */
+            entered_value?: string | null;
+            /** Format: uuid */
+            expected_movement_id: string | null;
+            /** Format: uuid */
+            item_id: string;
         };
         CreateInputRequest: {
             /** Format: uuid */
@@ -709,6 +744,25 @@ export interface components {
          * @enum {string}
          */
         StockCommandKindEnum: "transfer" | "issue" | "supplier_return";
+        StockCorrectionInputRequest: {
+            /** Format: uuid */
+            client_token: string;
+            kind: components["schemas"]["StockCorrectionKindEnum"];
+            lines: components["schemas"]["CorrectionLineInputRequest"][];
+            /** Format: uuid */
+            offset_account_id?: string | null;
+            reason: string;
+            /** @default  */
+            reference: string;
+            /** Format: uuid */
+            warehouse_id: string;
+        };
+        /**
+         * @description * `opening` - Opening stock
+         *     * `count` - Stock count adjustment
+         * @enum {string}
+         */
+        StockCorrectionKindEnum: "opening" | "count";
         StockDocumentInputRequest: {
             /** Format: uuid */
             client_token: string;
@@ -730,9 +784,11 @@ export interface components {
          *     * `issue` - Stock issue
          *     * `supplier_return` - Supplier return
          *     * `customer_return` - Customer return
+         *     * `opening` - Opening stock
+         *     * `count` - Stock count adjustment
          * @enum {string}
          */
-        StockDocumentKindEnum: "transfer" | "issue" | "supplier_return" | "customer_return";
+        StockDocumentKindEnum: "transfer" | "issue" | "supplier_return" | "customer_return" | "opening" | "count";
         StockDocumentPage: {
             count: number;
             /** Format: uri */
@@ -782,9 +838,13 @@ export interface components {
             readonly version: number;
         };
         StockEntryRead: {
+            /** Format: decimal */
+            readonly counted_quantity: string | null;
             readonly direction: components["schemas"]["DirectionEnum"];
             /** Format: uuid */
             readonly id: string;
+            /** Format: decimal */
+            readonly on_hand_before: string | null;
             readonly position: number;
             /** Format: decimal */
             readonly quantity: string;
@@ -1973,6 +2033,131 @@ export interface operations {
             };
         };
     };
+    stock_correction_bucket: {
+        parameters: {
+            query: {
+                item_id: string;
+                warehouse_id: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorrectionBucketRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_correction_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockCorrectionInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StockCorrectionInputRequest"];
+                "multipart/form-data": components["schemas"]["StockCorrectionInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockDocumentRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockDocumentRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     stock_documents_list: {
         parameters: {
             query?: {
@@ -1981,8 +2166,10 @@ export interface operations {
                  *     * `issue` - Stock issue
                  *     * `supplier_return` - Supplier return
                  *     * `customer_return` - Customer return
+                 *     * `opening` - Opening stock
+                 *     * `count` - Stock count adjustment
                  */
-                kind?: "transfer" | "issue" | "supplier_return" | "customer_return";
+                kind?: "transfer" | "issue" | "supplier_return" | "customer_return" | "opening" | "count";
                 page?: number;
                 receipt_id?: string;
                 search?: string;
