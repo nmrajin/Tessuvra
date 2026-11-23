@@ -52,7 +52,8 @@ function MasterList({ kind }: { kind: MasterKind }) {
   if (filter) query.set(kind === "partners" ? "role" : "kind", filter);
   const list = useQuery({
     queryKey: [...key, kind, search, active, filter, page],
-    queryFn: () => request<MasterPage>(path(`${kind}/?${query}`)),
+    queryFn: ({ signal }) =>
+      request<MasterPage>(path(`${kind}/?${query}`), { signal }),
   });
   const mayExport =
     kind === "partners"
@@ -95,11 +96,15 @@ function MasterList({ kind }: { kind: MasterKind }) {
         : `${company.configuration.payload.labels.customer}s & ${company.configuration.payload.labels.supplier}s`;
   const singular =
     kind === "units" ? "unit" : kind === "items" ? "item" : "partner";
-  const refresh = () => {
-    client.invalidateQueries({ queryKey: key });
-    client.invalidateQueries({
-      queryKey: ["activity", company.tenant.id, company.company.id],
-    });
+  const refresh = async () => {
+    // A filter request started before a save can still be returning old rows.
+    await client.cancelQueries({ queryKey: key });
+    await Promise.all([
+      client.invalidateQueries({ queryKey: key }),
+      client.invalidateQueries({
+        queryKey: ["activity", company.tenant.id, company.company.id],
+      }),
+    ]);
   };
   return (
     <>
@@ -154,10 +159,10 @@ function MasterList({ kind }: { kind: MasterKind }) {
           kind={kind}
           record={editing}
           onClose={() => setEditing(undefined)}
-          onSaved={(record) => {
+          onSaved={async (record) => {
             setSaved(record.code);
             setEditing(undefined);
-            refresh();
+            await refresh();
           }}
         />
       )}
@@ -391,7 +396,7 @@ function MasterEditor({
   kind: MasterKind;
   record: MasterRecord | null;
   onClose: () => void;
-  onSaved: (record: MasterRecord) => void;
+  onSaved: (record: MasterRecord) => Promise<void>;
 }) {
   const company = useCompany();
   const path = (suffix: string) =>

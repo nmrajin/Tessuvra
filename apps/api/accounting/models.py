@@ -395,6 +395,7 @@ class ReceivableEntry(TenantOwned):
     class Kind(models.TextChoices):
         INVOICE = "invoice", "Customer invoice"
         COLLECTION = "collection", "Customer collection"
+        CREDIT = "credit", "Customer credit note"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
@@ -402,6 +403,9 @@ class ReceivableEntry(TenantOwned):
     fulfillment = models.ForeignKey("sales.SalesFulfillment", on_delete=models.PROTECT)
     invoice = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="settlements"
+    )
+    stock_return = models.ForeignKey(
+        "purchasing.StockDocument", null=True, blank=True, on_delete=models.PROTECT
     )
     reverses = models.OneToOneField(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversal"
@@ -432,8 +436,29 @@ class ReceivableEntry(TenantOwned):
             models.UniqueConstraint(fields=["company", "client_token"], name="receivable_retry"),
             models.CheckConstraint(condition=Q(amount__gt=0), name="receivable_positive_amount"),
             models.CheckConstraint(
-                condition=Q(kind="invoice", invoice__isnull=True, due_date__isnull=False)
-                | Q(kind="collection", invoice__isnull=False, due_date__isnull=True),
+                condition=Q(
+                    kind="invoice",
+                    invoice__isnull=True,
+                    due_date__isnull=False,
+                    stock_return__isnull=True,
+                )
+                | Q(
+                    kind="collection",
+                    invoice__isnull=False,
+                    due_date__isnull=True,
+                    stock_return__isnull=True,
+                )
+                | Q(
+                    kind="credit",
+                    invoice__isnull=False,
+                    due_date__isnull=True,
+                    stock_return__isnull=False,
+                ),
                 name="receivable_source_kind",
+            ),
+            models.UniqueConstraint(
+                fields=["stock_return"],
+                condition=Q(kind="credit", reverses__isnull=True),
+                name="receivable_credit_stock_return_once",
             ),
         ]

@@ -416,6 +416,7 @@ export interface components {
          *     * `receivables.read` - receivables.read
          *     * `receivables.invoice` - receivables.invoice
          *     * `receivables.collect` - receivables.collect
+         *     * `receivables.return` - receivables.return
          *     * `receivables.reverse` - receivables.reverse
          *     * `finance.read` - finance.read
          *     * `finance.configure` - finance.configure
@@ -452,7 +453,7 @@ export interface components {
          *     * `audit.read` - audit.read
          * @enum {string}
          */
-        CompanyPermissionEnum: "sales.read" | "sales.order" | "sales.cancel" | "sales.fulfill" | "sales.reverse" | "payables.read" | "payables.post" | "payables.pay" | "payables.reverse" | "receivables.read" | "receivables.invoice" | "receivables.collect" | "receivables.reverse" | "finance.read" | "finance.configure" | "finance.accounts" | "finance.periods" | "finance.draft" | "finance.post" | "finance.reverse" | "inventory.transfer" | "inventory.issue" | "inventory.reverse" | "purchasing.return" | "purchasing.order" | "purchasing.receive" | "purchasing.reverse" | "inventory.read" | "inventory.manage" | "purchasing.read" | "purchasing.create" | "purchasing.manage" | "purchasing.approve" | "purchasing.configure" | "catalog.read" | "catalog.export" | "catalog.manage" | "partners.read" | "partners.export" | "partners.manage" | "configuration.read" | "configuration.draft" | "configuration.publish" | "work.read" | "work.create" | "audit.read";
+        CompanyPermissionEnum: "sales.read" | "sales.order" | "sales.cancel" | "sales.fulfill" | "sales.reverse" | "payables.read" | "payables.post" | "payables.pay" | "payables.reverse" | "receivables.read" | "receivables.invoice" | "receivables.collect" | "receivables.return" | "receivables.reverse" | "finance.read" | "finance.configure" | "finance.accounts" | "finance.periods" | "finance.draft" | "finance.post" | "finance.reverse" | "inventory.transfer" | "inventory.issue" | "inventory.reverse" | "purchasing.return" | "purchasing.order" | "purchasing.receive" | "purchasing.reverse" | "inventory.read" | "inventory.manage" | "purchasing.read" | "purchasing.create" | "purchasing.manage" | "purchasing.approve" | "purchasing.configure" | "catalog.read" | "catalog.export" | "catalog.manage" | "partners.read" | "partners.export" | "partners.manage" | "configuration.read" | "configuration.draft" | "configuration.publish" | "work.read" | "work.create" | "audit.read";
         CompanyRead: {
             currency: string;
             /** Format: uuid */
@@ -742,6 +743,7 @@ export interface components {
             read_sales: boolean;
             read_work_reference: boolean;
             receive_orders: boolean;
+            return_customers: boolean;
             return_stock: boolean;
             reverse_journals: boolean;
             reverse_payables: boolean;

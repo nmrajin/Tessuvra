@@ -22,7 +22,7 @@ from .test_valuation import configured, net, receive
 pytestmark = pytest.mark.django_db
 
 
-def sales_state(world, *, stock=True):
+def sales_state(world, *, stock=True, unit_price="20"):
     state = configured(world)
     actor, company, item, warehouse, _, client, accounts, _ = state
     receive(state, "2")
@@ -51,7 +51,7 @@ def sales_state(world, *, stock=True):
         customer.pk,
         uuid4(),
         [
-            {"item_id": selected.pk, "quantity": "3", "unit_price": "20"}
+            {"item_id": selected.pk, "quantity": "3", "unit_price": unit_price}
             for selected in ([item, service] if stock else [service])
         ],
     )

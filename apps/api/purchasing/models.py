@@ -173,6 +173,8 @@ class DocumentCounter(TenantOwned):
             ("SO", "Sales order"),
             ("SD", "Sales fulfillment"),
             ("CI", "Customer invoice"),
+            ("CU", "Customer stock return"),
+            ("CN", "Customer credit note"),
         ],
     )
     year = models.PositiveSmallIntegerField()
@@ -182,7 +184,7 @@ class DocumentCounter(TenantOwned):
         constraints = [
             models.UniqueConstraint(fields=["company", "kind", "year"], name="procurement_counter"),
             models.CheckConstraint(
-                condition=Q(kind__in=["PO", "GR", "ST", "SI", "SR", "SO", "SD", "CI"]),
+                condition=Q(kind__in=["PO", "GR", "ST", "SI", "SR", "SO", "SD", "CI", "CU", "CN"]),
                 name="procurement_counter_kind",
             ),
         ]
@@ -401,6 +403,7 @@ class StockDocument(TenantOwned):
         TRANSFER = "transfer", "Warehouse transfer"
         ISSUE = "issue", "Stock issue"
         SUPPLIER_RETURN = "supplier_return", "Supplier return"
+        CUSTOMER_RETURN = "customer_return", "Customer return"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
@@ -451,7 +454,7 @@ class StockDocument(TenantOwned):
             models.CheckConstraint(
                 condition=(
                     Q(kind="supplier_return", receipt__isnull=False)
-                    | Q(kind__in=["transfer", "issue"], receipt__isnull=True)
+                    | Q(kind__in=["transfer", "issue", "customer_return"], receipt__isnull=True)
                 ),
                 name="stock_document_source",
             ),
@@ -475,6 +478,9 @@ class StockDocumentLine(TenantOwned):
     snapshot = models.JSONField()
     receipt = models.ForeignKey(GoodsReceipt, null=True, blank=True, on_delete=models.PROTECT)
     receipt_line = models.ForeignKey(ReceiptLine, null=True, blank=True, on_delete=models.PROTECT)
+    dispatch_line = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="customer_returns"
+    )
 
     class Meta:
         ordering = ["position"]
@@ -487,6 +493,14 @@ class StockDocumentLine(TenantOwned):
                 name="stock_document_line_scope",
             ),
             models.CheckConstraint(condition=Q(quantity__gt=0), name="stock_document_quantity"),
+            models.UniqueConstraint(
+                fields=["document", "dispatch_line"], name="customer_return_source_once"
+            ),
+            models.CheckConstraint(
+                condition=Q(document_kind="customer_return", dispatch_line__isnull=False)
+                | (~Q(document_kind="customer_return") & Q(dispatch_line__isnull=True)),
+                name="customer_return_requires_dispatch",
+            ),
             models.CheckConstraint(
                 condition=(
                     Q(
@@ -498,6 +512,12 @@ class StockDocumentLine(TenantOwned):
                     | Q(
                         document_kind="issue",
                         direction="out",
+                        receipt__isnull=True,
+                        receipt_line__isnull=True,
+                    )
+                    | Q(
+                        document_kind="customer_return",
+                        direction="in",
                         receipt__isnull=True,
                         receipt_line__isnull=True,
                     )

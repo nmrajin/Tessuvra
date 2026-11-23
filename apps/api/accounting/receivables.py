@@ -5,18 +5,25 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils.timezone import localdate
 
 from foundation.access import require_permission
 from foundation.services import audit
-from purchasing.fulfillment import number
+from purchasing.fulfillment import decimal_value, number
+from purchasing.inventory import (
+    customer_return_quantities,
+    identifier,
+    post_customer_return,
+    reverse_document,
+)
 from sales.models import SalesFulfillment
 
 from .models import Account, PayableSetup, ReceivableEntry, ReceivableSetup, StockValuationSetup
 from .services import LedgerConflict, day, digest, enabled, ledger_for, lock, money, text
 from .settlements import active, remaining, write_journal
-from .valuation import company_day, rounded
+from .valuation import company_day, cumulative_share, rounded
 
 ACCOUNT_KINDS = {
     "receivable_account": "asset",
@@ -91,11 +98,18 @@ def invoice_total(lines, precision):
 
 def write_entry(actor, company, ledger, posting_date, row, source=None):
     setup = row.setup
-    signed = (
-        [(setup.receivable_account_id, row.amount), (setup.revenue_account_id, -row.amount)]
-        if row.kind == ReceivableEntry.Kind.INVOICE
-        else [(setup.bank_account_id, row.amount), (setup.receivable_account_id, -row.amount)]
-    )
+    if row.kind == ReceivableEntry.Kind.INVOICE:
+        signed = [
+            (setup.receivable_account_id, row.amount),
+            (setup.revenue_account_id, -row.amount),
+        ]
+    else:
+        debit = (
+            setup.revenue_account_id
+            if row.kind == ReceivableEntry.Kind.CREDIT
+            else setup.bank_account_id
+        )
+        signed = [(debit, row.amount), (setup.receivable_account_id, -row.amount)]
     customer_name = row.fulfillment.order.customer_snapshot["name"]
     journal = write_journal(
         actor,
@@ -237,12 +251,136 @@ def post(
     return write_entry(actor, company, ledger, posting_date, row), True
 
 
+def dispatch_return_lines(invoice):
+    dispatch = invoice.fulfillment.stock_document
+    if not dispatch or dispatch.reversed_at:
+        raise LedgerConflict("This invoice has no active stock dispatch to return.")
+    return dispatch.entries.select_related("item", "unit", "warehouse")
+
+
+def return_options(invoice):
+    entries = dispatch_return_lines(invoice)
+    previous = customer_return_quantities(invoice.fulfillment.stock_document_id)
+    return [
+        {
+            "id": line.pk,
+            "item": line.snapshot["item_code"],
+            "unit": line.snapshot["unit_code"],
+            "quantity": line.quantity,
+            "returnable": line.quantity - previous.get(line.pk, Decimal(0)),
+        }
+        for line in entries
+    ]
+
+
+@transaction.atomic
+def post_return(actor, company_id, invoice_id, client_token, lines, note):
+    company = lock(actor, company_id, "receivables.return")
+    require_permission(actor, company_id, "receivables.read")
+    note = text(note, 1000, "Return reason")
+    if not isinstance(lines, list) or not 1 <= len(lines) <= 50:
+        raise ValidationError("Supply between one and fifty returned lines.")
+    quantities = {}
+    for line in lines:
+        if not isinstance(line, dict) or set(line) != {"dispatch_line_id", "quantity"}:
+            raise ValidationError("Select a dispatched line and quantity.")
+        line_id = identifier(line["dispatch_line_id"])
+        if not line_id or line_id in quantities:
+            raise ValidationError("Select distinct dispatched stock lines.")
+        quantities[line_id] = decimal_value(line["quantity"], 6, Decimal("1e12"))
+    creation_hash = digest(
+        actor,
+        {
+            "credit": str(invoice_id),
+            "note": note,
+            "quantities": {key: format(qty, ".6f") for key, qty in quantities.items()},
+        },
+    )
+    rows = ReceivableEntry.objects.filter(company=company)
+    repeat = repeated_entry(rows, client_token, creation_hash)
+    if repeat:
+        return repeat, False
+    enabled(company)
+    invoice = get_object_or_404(
+        active(rows)
+        .filter(kind="invoice", journal__status="posted")
+        .select_related(
+            "fulfillment__stock_document", "fulfillment__company", "journal__ledger", "setup"
+        ),
+        pk=invoice_id,
+    )
+    selected = list(dispatch_return_lines(invoice).filter(pk__in=quantities))
+    if len(selected) != len(quantities):
+        raise ValidationError("Select stock lines from the invoiced dispatch.")
+    quantities = {line.pk: quantities[str(line.pk)] for line in selected}
+    ledger = invoice.journal.ledger
+    if company.currency != ledger.currency:
+        raise ValidationError("Customer accounting requires matching company and ledger currency.")
+    posting_date = company_day(company)
+    ensure_posting_date(rows, invoice.fulfillment, posting_date)
+    reference = number(company, "CN")
+    returned, previous = post_customer_return(
+        actor,
+        company,
+        invoice.fulfillment.stock_document,
+        selected,
+        quantities,
+        f"{invoice.reference} / {reference}",
+        note,
+        creation_hash,
+    )
+    prices = {
+        line.order_line.item_id: line.order_line.unit_price
+        for line in invoice.fulfillment.lines.select_related("order_line")
+    }
+    precision = ledger.decimal_places
+    with localcontext() as context:
+        context.prec = 50
+        amount = money(
+            sum(
+                (
+                    cumulative_share(
+                        rounded(line.quantity * prices[line.item_id], precision),
+                        line.quantity,
+                        previous.get(line.pk, Decimal(0)),
+                        quantities[line.pk],
+                        precision,
+                    )
+                    for line in selected
+                ),
+                Decimal(0),
+            ),
+            precision,
+        )
+    if amount <= 0:
+        raise ValidationError("These quantities have no creditable invoice amount.")
+    row = ReceivableEntry(
+        company=company,
+        setup=invoice.setup,
+        fulfillment=invoice.fulfillment,
+        invoice=invoice,
+        stock_return=returned,
+        kind="credit",
+        reference=reference,
+        note=note,
+        amount=amount,
+        client_token=client_token,
+        creation_hash=creation_hash,
+        created_by=actor,
+    )
+    return write_entry(actor, company, ledger, posting_date, row), True
+
+
 @transaction.atomic
 def reverse(actor, company_id, record_id, client_token, note):
     company = lock(actor, company_id, "receivables.reverse")
     require_permission(actor, company_id, "receivables.read")
     rows = ReceivableEntry.objects.filter(company=company).select_related(
-        "journal__ledger", "setup", "fulfillment__order", "fulfillment__company"
+        "journal__ledger",
+        "setup",
+        "fulfillment__order",
+        "fulfillment__company",
+        "stock_return",
     )
     source = get_object_or_404(rows, pk=record_id, reverses__isnull=True, journal__status="posted")
     note = text(note, 1000, "Reversal reason")
@@ -253,7 +391,20 @@ def reverse(actor, company_id, record_id, client_token, note):
     if rows.filter(reverses=source).exists():
         raise LedgerConflict("This customer transaction has already been reversed.")
     if active(source.settlements.all()).exists():
-        raise LedgerConflict("Reverse active collections before reversing this invoice.")
+        raise LedgerConflict(
+            "Reverse active collections and credit notes before reversing this invoice."
+        )
+    if (
+        source.kind == ReceivableEntry.Kind.CREDIT
+        and active(rows)
+        .filter(
+            Q(created_at__gt=source.created_at) | Q(created_at=source.created_at, id__gt=source.id),
+            invoice_id=source.invoice_id,
+            kind="credit",
+        )
+        .exists()
+    ):
+        raise LedgerConflict("Reverse newer customer returns for this invoice first.")
     posting_date = company_day(company)
     ensure_posting_date(rows, source.fulfillment, posting_date)
     row = ReceivableEntry(
@@ -261,6 +412,7 @@ def reverse(actor, company_id, record_id, client_token, note):
         setup=source.setup,
         fulfillment=source.fulfillment,
         invoice_id=source.invoice_id,
+        stock_return_id=source.stock_return_id,
         kind=source.kind,
         reference=source.reference,
         note=note,
@@ -271,7 +423,12 @@ def reverse(actor, company_id, record_id, client_token, note):
         creation_hash=creation_hash,
         created_by=actor,
     )
-    return write_entry(actor, company, source.journal.ledger, posting_date, row, source), True
+    write_entry(actor, company, source.journal.ledger, posting_date, row, source)
+    if source.stock_return_id:
+        reverse_document(
+            actor, company.pk, source.stock_return_id, source.stock_return.version, note
+        )
+    return row, True
 
 
 def check_fulfillment_reversal(company, fulfillment):
@@ -281,3 +438,8 @@ def check_fulfillment_reversal(company, fulfillment):
         raise LedgerConflict(
             "Reverse the active customer invoice before correcting this fulfillment."
         )
+
+
+def check_stock_return_reversal(company, stock_return):
+    if active(ReceivableEntry.objects.filter(company=company, stock_return=stock_return)).exists():
+        raise LedgerConflict("Reverse the linked credit note to correct this customer return.")

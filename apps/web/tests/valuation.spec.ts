@@ -25,7 +25,13 @@ test("valuation activation, source journals and reconciled costs use the real ba
   const boot = (await api(page, prefix + "/bootstrap/")).data,
     payload = structuredClone(boot.configuration.payload);
   payload.modules = [
-    ...new Set([...payload.modules, "purchasing", "inventory", "finance"]),
+    ...new Set([
+      ...payload.modules,
+      "purchasing",
+      "inventory",
+      "finance",
+      "sales",
+    ]),
   ];
   const revision = await api(page, prefix + "/configuration/", {
     base_version: boot.configuration.version,
@@ -411,6 +417,15 @@ test("valuation activation, source journals and reconciled costs use the real ba
     await expect(
       page.getByText("Supplier balances reconcile", { exact: true }),
     ).toBeVisible();
+    await verifyCustomerReturn(page, {
+      prefix,
+      root,
+      today,
+      nonce,
+      itemId: item.id,
+      itemCode: item.code,
+      warehouseId: warehouse.id,
+    });
     const latestOrder = (
       await api(page, prefix + `/purchase-orders/${order.id}/`)
     ).data;
@@ -448,3 +463,138 @@ test("valuation activation, source journals and reconciled costs use the real ba
     await context.close();
   }
 });
+
+async function verifyCustomerReturn(
+  page: Page,
+  {
+    prefix,
+    root,
+    today,
+    nonce,
+    itemId,
+    itemCode,
+    warehouseId,
+  }: {
+    prefix: string;
+    root: string;
+    today: string;
+    nonce: number;
+    itemId: string;
+    itemCode: string;
+    warehouseId: string;
+  },
+) {
+  if (!(await api(page, prefix + "/receivable-setup/")).data.setup) {
+    const values: Record<string, string> = {};
+    for (const [field, code, kind] of [
+      ["receivable_account_id", "AR", "asset"],
+      ["revenue_account_id", "REV", "income"],
+      ["bank_account_id", "CASH", "asset"],
+    ]) {
+      const account = await api(page, prefix + "/accounts/", {
+        code: `${code}${nonce}`,
+        name: field,
+        kind,
+      });
+      expect(account.status).toBe(201);
+      values[field] = account.data.id;
+    }
+    expect(
+      (await api(page, prefix + "/receivable-setup/", values)).status,
+    ).toBe(201);
+  }
+  const customer = await api(page, prefix + "/partners/", {
+    code: `BUY${nonce}`,
+    name: "Valuation customer",
+    is_customer: true,
+  });
+  expect(customer.status).toBe(201);
+  const order = await api(page, prefix + "/sales-orders/", {
+    customer_id: customer.data.id,
+    client_token: crypto.randomUUID(),
+    lines: [{ item_id: itemId, quantity: "2", unit_price: "12.3456" }],
+  });
+  expect(order.status).toBe(201);
+  const fulfillment = await api(
+    page,
+    prefix + `/sales-orders/${order.data.id}/fulfillments/`,
+    {
+      version: order.data.version,
+      client_token: crypto.randomUUID(),
+      warehouse_id: warehouseId,
+      lines: [{ order_line_id: order.data.lines[0].id, quantity: "2" }],
+    },
+  );
+  expect(fulfillment.status).toBe(201);
+  const invoice = await api(
+    page,
+    prefix + `/receivables/fulfillments/${fulfillment.data.id}/`,
+    {
+      client_token: crypto.randomUUID(),
+      due_date: today,
+    },
+  );
+  expect(invoice.status).toBe(201);
+  await page.goto(root + `/receivables?entry=${invoice.data.id}`);
+  await page
+    .getByRole("button", { name: "Record customer return", exact: true })
+    .click();
+  await page
+    .getByLabel(`Return quantity for ${itemCode}`, { exact: false })
+    .fill("1");
+  await page
+    .getByLabel("Return reason", { exact: true })
+    .fill("Saleable item returned");
+  await page
+    .getByRole("button", { name: "Post return and credit note", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: /^Credit note CN-/ }),
+  ).toBeVisible();
+  await expect(page.getByText("12.35 BDT", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /^Open stock return CU-/ }),
+  ).toBeVisible();
+  await scan(page);
+  await narrow(page);
+  await page
+    .getByRole("link", { name: "Open related invoice", exact: true })
+    .click();
+  await expect(page.getByText("12.34 BDT", { exact: true })).toBeVisible();
+  await page
+    .getByRole("link", { name: "View invoice activity", exact: true })
+    .click();
+  await page.getByRole("link", { name: /^CN-/ }).click();
+  await page
+    .getByRole("button", { name: "Reverse customer transaction", exact: true })
+    .click();
+  await page
+    .getByLabel("Customer reversal reason", { exact: true })
+    .fill("Correct the returned quantity");
+  await page
+    .getByRole("button", { name: "Confirm customer reversal", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: /^Credit note CN-.*reversal$/ }),
+  ).toBeVisible();
+  expect(
+    (
+      await api(page, prefix + `/receivables/${invoice.data.id}/reverse/`, {
+        client_token: crypto.randomUUID(),
+        note: "Reverse fixture invoice",
+      })
+    ).status,
+  ).toBe(201);
+  expect(
+    (
+      await api(
+        page,
+        prefix +
+          `/sales-orders/${order.data.id}/fulfillments/${fulfillment.data.id}/reverse/`,
+        {
+          reason: "Reverse fixture dispatch",
+        },
+      )
+    ).status,
+  ).toBe(200);
+}

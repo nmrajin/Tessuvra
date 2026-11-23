@@ -86,12 +86,12 @@ def runtime_role_is_safe():
                     'sales_salesorder', 'sales_salesorderline',
                     'sales_salesfulfillment', 'sales_salesfulfillmentline'
                 ) AND c.relrowsecurity AND c.relforcerowsecurity)
-            AND (SELECT count(*) = 29 FROM pg_trigger t
+            AND (SELECT count(*) = 31 FROM pg_trigger t
                 JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='public' AND (c.relname LIKE 'accounting_%%'
                     OR c.relname LIKE 'sales_%%'
                     OR c.relname IN ('purchasing_stockmovement','purchasing_goodsreceipt',
-                        'purchasing_stockdocument'))
+                        'purchasing_stockdocument','purchasing_stockdocumentline'))
                 AND t.tgname IN ('acct_setup_guard','acct_account_guard','acct_period_guard',
                     'acct_entry_guard','acct_line_guard','acct_stock_setup_guard',
                     'acct_stock_posting_guard','acct_stock_value_guard','acct_stock_movement_guard',
@@ -102,7 +102,8 @@ def runtime_role_is_safe():
                     'sales_fulfillment_line_guard','sales_fulfilled_cancel_guard',
                     'acct_receivable_setup','acct_receivable_entry','acct_receivable_journal',
                     'acct_receivable_account','acct_receivable_stock_setup',
-                    'acct_receivable_payable_setup','acct_receivable_fulfillment')
+                    'acct_receivable_payable_setup','acct_receivable_fulfillment',
+                    'acct_customer_return_line','acct_customer_return_stock')
                 AND NOT t.tgisinternal
                 AND t.tgenabled IN ('O','A'))
             FROM pg_roles r WHERE r.rolname = current_user

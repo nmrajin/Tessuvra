@@ -151,4 +151,4 @@ Shared Unit/Item/Partner masters now support both delivery modes, with version-c
 
 Quantity stock control now includes same-company warehouse transfers, company-use issues and physical supplier returns with shared services and compensating reversals in both deployment modes (STOCK_CONTROL.md). STOCK_VALUATION.md adds opt-in moving-average costs and linked financial postings. Opening balances and historical cost migration remain open.
 
-The General ledger module now exposes the implemented single-currency manual ledger in both delivery modes. It includes automatic stock posting and receipt-matched supplier accounting. Customer returns and credit notes, hosted subscription billing, statutory tax and financial statement workflows remain open.
+The General ledger module now exposes the implemented single-currency manual ledger in both delivery modes. It includes automatic stock posting and receipt-matched supplier accounting. Customer refunds and service credits, hosted subscription billing, statutory tax and financial statement workflows remain open.

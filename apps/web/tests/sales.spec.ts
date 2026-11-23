@@ -208,7 +208,7 @@ test("sales staff deliver, invoice, collect and correct a customer order", async
     .click();
   await expect(page.getByText("7.35 BDT", { exact: true })).toBeVisible();
   await page
-    .getByRole("link", { name: "View invoice collections", exact: true })
+    .getByRole("link", { name: "View invoice activity", exact: true })
     .click();
   await page.getByRole("link", { name: `PAY-${nonce}`, exact: true }).click();
   await page

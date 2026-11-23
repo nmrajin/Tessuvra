@@ -25,7 +25,13 @@ class StockLineInput(StrictInput, serializers.Serializer):
 
 
 class StockDocumentInput(StrictInput, serializers.Serializer):
-    kind = serializers.ChoiceField(choices=StockDocument.Kind.choices)
+    kind = serializers.ChoiceField(
+        choices=[
+            choice
+            for choice in StockDocument.Kind.choices
+            if choice[0] != StockDocument.Kind.CUSTOMER_RETURN
+        ]
+    )
     client_token = serializers.UUIDField()
     source_warehouse_id = serializers.UUIDField(allow_null=True, default=None)
     destination_warehouse_id = serializers.UUIDField(allow_null=True, default=None)

@@ -8,9 +8,11 @@ Stock control now tracks receipt quantities, warehouse transfers, issues for com
 - **Stock issue:** record company-use consumption from one warehouse, with a mandatory reason and optional business reference. It is not a customer delivery or a sales reservation.
 - **Supplier return:** start from the original posted receipt in purchase-order receipt history. Select quantities from its stock lines; the source warehouse, item and unit come from that receipt. Service acceptance cannot be returned as stock. Aggregate active returns cannot exceed each originally received line, and the original warehouse must have enough stock. Move goods back to that warehouse first if necessary.
 
-Returns preserve the original order's received quantities and do **not** reopen its outstanding commitment. Request replacement goods through a new approved requisition/order. Financial credit and tax settlement remain separate work. The original receipt cannot be reversed while any active supplier-return document depends on it.
+Supplier returns preserve the original order's received quantities and do **not** reopen its outstanding commitment. Request replacement goods through a new approved requisition/order. Supplier credits are documented in [supplier accounting](PAYABLES.md). Tax settlement remains open. The original receipt cannot be reversed while any active supplier-return document depends on it.
 
 Each document freezes item/unit labels and keeps its business reference, reason, actor and time. Numbers use company-local years and independent `ST`, `SI` and `SR` counters. Ledger history links to the document. Lists/search and receipt-specific return history are paginated; details contain at most 100 warehouse entries (two per transferred item).
+
+Customer returns start from a posted customer invoice. The return restores saleable stock to its original dispatch warehouse and posts a linked credit note. Correct it through the credit note. See [customer accounting](RECEIVABLES.md).
 
 ## Corrections and concurrency
 

@@ -118,6 +118,14 @@ def rounded(value, precision):
     return amount
 
 
+def cumulative_share(total, quantity, previous, added, precision):
+    with localcontext() as context:
+        context.prec = 50
+        return rounded(total * (previous + added) / quantity, precision) - rounded(
+            total * previous / quantity, precision
+        )
+
+
 def state(company, movement):
     previous = latest(company.pk, movement.warehouse_id, movement.item_id)
     return (previous.quantity_after, previous.value_after) if previous else (Decimal(0), Decimal(0))
@@ -206,7 +214,7 @@ def signed_accounts(setup, kind, inventory_delta, clearing_delta):
     result[setup.inventory_account_id] += inventory_delta
     if kind == "receipt":
         result[setup.clearing_account_id] -= clearing_delta
-    elif kind == "issue":
+    elif kind in ("issue", "customer_return"):
         result[setup.issue_account_id] -= inventory_delta
     elif kind == "supplier_return":
         result[setup.clearing_account_id] -= clearing_delta
@@ -264,7 +272,11 @@ def _post_stock(actor, company, setup, source, *, receipt, reversal):
                 }
             ),
         )
-        .select_related("receipt_line__order_line", "document_line__receipt_line")
+        .select_related(
+            "receipt_line__order_line",
+            "document_line__receipt_line",
+            "document_line__dispatch_line",
+        )
         .order_by("receipt_line__order_line__position" if receipt else "document_line__position")
     )
     if not movements:
@@ -309,6 +321,12 @@ def _post_stock(actor, company, setup, source, *, receipt, reversal):
     else:
         # Simulate each bucket in source-line order before writing the immutable header.
         buckets, transferred = {}, {}
+        previous_returns = {}
+        if kind == "customer_return":
+            from purchasing.inventory import customer_return_quantities
+
+            dispatch_id = movements[0].document_line.dispatch_line.document_id
+            previous_returns = customer_return_quantities(dispatch_id, exclude=source.pk)
         for movement in movements:
             bucket = (movement.warehouse_id, movement.item_id)
             quantity, value = buckets.get(bucket, state(company, movement))
@@ -343,6 +361,18 @@ def _post_stock(actor, company, setup, source, *, receipt, reversal):
                         received_value.value_delta * already / receipt_line.quantity,
                         setup.ledger.decimal_places,
                     )
+            elif kind == "customer_return":
+                dispatch = movement.document_line.dispatch_line
+                original_value = StockValue.objects.get(
+                    movement__document_line=dispatch, movement__kind="stock_out"
+                )
+                delta = cumulative_share(
+                    -original_value.value_delta,
+                    dispatch.quantity,
+                    previous_returns.get(dispatch.pk, Decimal(0)),
+                    movement.quantity,
+                    setup.ledger.decimal_places,
+                )
             else:
                 delta = transferred[movement.item_id]
             buckets[bucket] = (quantity + movement.quantity, value + delta)

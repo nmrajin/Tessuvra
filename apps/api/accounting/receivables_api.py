@@ -15,7 +15,15 @@ from sales.models import SalesFulfillment
 
 from .api import MONEY, AccountRead, ListQuery, validate
 from .models import JournalLine, ReceivableEntry, ReceivableSetup
-from .receivables import configure, invoice_lines, invoice_total, post, reverse
+from .receivables import (
+    configure,
+    invoice_lines,
+    invoice_total,
+    post,
+    post_return,
+    return_options,
+    reverse,
+)
 from .services import ledger_for, report_scope
 from .settlements import active, settlement_effect
 from .valuation import company_day
@@ -59,6 +67,19 @@ class ReceivableCollectionInput(StrictInput, serializers.Serializer):
 class ReceivableReverseInput(StrictInput, serializers.Serializer):
     client_token = serializers.UUIDField()
     note = serializers.CharField(max_length=1000)
+
+
+class CustomerReturnLineInput(StrictInput, serializers.Serializer):
+    dispatch_line_id = serializers.UUIDField()
+    quantity = serializers.DecimalField(
+        max_digits=18, decimal_places=6, min_value=Decimal(".000001")
+    )
+
+
+class CustomerReturnInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    note = serializers.CharField(max_length=1000)
+    lines = CustomerReturnLineInput(many=True, min_length=1, max_length=50)
 
 
 class ReceivableQuery(ListQuery):
@@ -129,14 +150,49 @@ class InvoiceFulfillmentLine(serializers.Serializer):
     amount = serializers.DecimalField(max_digits=24, decimal_places=4)
 
 
+class CustomerReturnLineRead(serializers.Serializer):
+    item = serializers.CharField(source="snapshot.item_code")
+    unit = serializers.CharField(source="snapshot.unit_code")
+    quantity = serializers.DecimalField(max_digits=18, decimal_places=6)
+
+
+class CustomerReturnOption(serializers.Serializer):
+    id = serializers.UUIDField()
+    item = serializers.CharField()
+    unit = serializers.CharField()
+    quantity = serializers.DecimalField(max_digits=18, decimal_places=6)
+    returnable = serializers.DecimalField(max_digits=18, decimal_places=6)
+
+
+class CustomerReturnSource(serializers.Serializer):
+    warehouse = serializers.CharField()
+    lines = CustomerReturnOption(many=True)
+
+
 class ReceivableDetailRead(ReceivableRead):
     customer_address = serializers.CharField(
         source="fulfillment.order.customer_snapshot.address", read_only=True, allow_blank=True
     )
     lines = InvoiceFulfillmentLine(many=True, read_only=True)
+    stock_return_id = serializers.UUIDField(read_only=True, allow_null=True)
+    stock_return_number = serializers.CharField(
+        source="stock_return.number", read_only=True, allow_null=True
+    )
+    returned_lines = CustomerReturnLineRead(
+        source="stock_return.entries", many=True, read_only=True, default=[]
+    )
+    has_dispatch = serializers.BooleanField(read_only=True)
 
     class Meta(ReceivableRead.Meta):
-        fields = [*ReceivableRead.Meta.fields, "customer_address", "lines"]
+        fields = [
+            *ReceivableRead.Meta.fields,
+            "customer_address",
+            "lines",
+            "stock_return_id",
+            "stock_return_number",
+            "returned_lines",
+            "has_dispatch",
+        ]
         read_only_fields = fields
 
 
@@ -154,6 +210,7 @@ class ReceivableSummaryRead(serializers.Serializer):
     decimal_places = serializers.IntegerField()
     total = serializers.DecimalField(max_digits=38, decimal_places=4)
     overdue = serializers.DecimalField(max_digits=38, decimal_places=4)
+    customer_credits = serializers.DecimalField(max_digits=38, decimal_places=4)
     ledger_total = serializers.DecimalField(max_digits=38, decimal_places=4)
     difference = serializers.DecimalField(max_digits=38, decimal_places=4)
 
@@ -270,7 +327,13 @@ class ReceivableDetail(TenantAPIView):
     @extend_schema(operation_id="receivable_read", responses={200: ReceivableDetailRead, **ERRORS})
     def get(self, request, company_id, record_id):
         authorize(request.user, company_id)
-        row = get_object_or_404(entry_rows(company_id), pk=record_id)
+        row = get_object_or_404(
+            entry_rows(company_id)
+            .select_related("stock_return")
+            .prefetch_related("stock_return__entries"),
+            pk=record_id,
+        )
+        row.has_dispatch = row.fulfillment.stock_document_id is not None
         row.lines = (
             invoice_lines(row.fulfillment, row.journal.ledger.decimal_places)
             if row.kind == ReceivableEntry.Kind.INVOICE
@@ -382,6 +445,43 @@ class ReceivableReverse(TenantAPIView):
         return respond(company_id, row, created)
 
 
+class CustomerReturn(TenantAPIView):
+    @extend_schema(
+        operation_id="receivable_return_source", responses={200: CustomerReturnSource, **ERRORS}
+    )
+    def get(self, request, company_id, record_id):
+        authorize(request.user, company_id)
+        require_permission(request.user, company_id, "inventory.read")
+        invoice = get_object_or_404(
+            active(entry_rows(company_id))
+            .filter(kind="invoice")
+            .select_related("fulfillment__stock_document", "fulfillment__warehouse"),
+            pk=record_id,
+        )
+        lines = return_options(invoice)
+        return Response(
+            CustomerReturnSource(
+                {
+                    "warehouse": invoice.fulfillment.warehouse.code,
+                    "lines": lines,
+                }
+            ).data
+        )
+
+    @extend_schema(
+        operation_id="receivable_return_post",
+        request=CustomerReturnInput,
+        responses={201: ReceivableRead, 200: ReceivableRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        authorize(request.user, company_id)
+        require_permission(request.user, company_id, "receivables.return")
+        row, created = post_return(
+            request.user, company_id, record_id, **validate(CustomerReturnInput, request.data)
+        )
+        return respond(company_id, row, created)
+
+
 class ReceivableSummary(TenantAPIView):
     @extend_schema(
         operation_id="receivable_reconciliation", responses={200: ReceivableSummaryRead, **ERRORS}
@@ -399,7 +499,13 @@ class ReceivableSummary(TenantAPIView):
                     total=Sum("outstanding", default=0, output_field=MONEY),
                     overdue=Sum(
                         "outstanding",
-                        filter=Q(due_date__lt=company_day(member.company)),
+                        filter=Q(due_date__lt=company_day(member.company), outstanding__gt=0),
+                        default=0,
+                        output_field=MONEY,
+                    ),
+                    customer_credits=Sum(
+                        -F("outstanding"),
+                        filter=Q(outstanding__lt=0),
                         default=0,
                         output_field=MONEY,
                     ),

@@ -184,6 +184,7 @@ SPECTACULAR_SETTINGS = {
         "ReceivableKindEnum": [
             ("invoice", "Customer invoice"),
             ("collection", "Customer collection"),
+            ("credit", "Customer credit note"),
         ],
         "JournalStatusEnum": [("draft", "Draft"), ("posted", "Posted"), ("cancelled", "Cancelled")],
         "RequisitionStatusEnum": [
@@ -203,6 +204,12 @@ SPECTACULAR_SETTINGS = {
             ("undo_in", "Reversal in"),
         ],
         "StockDocumentKindEnum": [
+            ("transfer", "Warehouse transfer"),
+            ("issue", "Stock issue"),
+            ("supplier_return", "Supplier return"),
+            ("customer_return", "Customer return"),
+        ],
+        "StockCommandKindEnum": [
             ("transfer", "Warehouse transfer"),
             ("issue", "Stock issue"),
             ("supplier_return", "Supplier return"),

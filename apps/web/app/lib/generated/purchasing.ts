@@ -698,12 +698,19 @@ export interface components {
             /** Format: uuid */
             warehouse_id: string;
         };
+        /**
+         * @description * `transfer` - Warehouse transfer
+         *     * `issue` - Stock issue
+         *     * `supplier_return` - Supplier return
+         * @enum {string}
+         */
+        StockCommandKindEnum: "transfer" | "issue" | "supplier_return";
         StockDocumentInputRequest: {
             /** Format: uuid */
             client_token: string;
             /** Format: uuid */
             destination_warehouse_id?: string | null;
-            kind: components["schemas"]["StockDocumentKindEnum"];
+            kind: components["schemas"]["StockCommandKindEnum"];
             lines: components["schemas"]["StockLineInputRequest"][];
             reason: string;
             /** Format: uuid */
@@ -718,9 +725,10 @@ export interface components {
          * @description * `transfer` - Warehouse transfer
          *     * `issue` - Stock issue
          *     * `supplier_return` - Supplier return
+         *     * `customer_return` - Customer return
          * @enum {string}
          */
-        StockDocumentKindEnum: "transfer" | "issue" | "supplier_return";
+        StockDocumentKindEnum: "transfer" | "issue" | "supplier_return" | "customer_return";
         StockDocumentPage: {
             count: number;
             /** Format: uri */
@@ -1968,8 +1976,9 @@ export interface operations {
                  * @description * `transfer` - Warehouse transfer
                  *     * `issue` - Stock issue
                  *     * `supplier_return` - Supplier return
+                 *     * `customer_return` - Customer return
                  */
-                kind?: "transfer" | "issue" | "supplier_return";
+                kind?: "transfer" | "issue" | "supplier_return" | "customer_return";
                 page?: number;
                 receipt_id?: string;
                 search?: string;

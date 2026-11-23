@@ -1455,6 +1455,15 @@
         ],
         "type": "object"
       },
+      "StockCommandKindEnum": {
+        "description": "* `transfer` - Warehouse transfer\n* `issue` - Stock issue\n* `supplier_return` - Supplier return",
+        "enum": [
+          "transfer",
+          "issue",
+          "supplier_return"
+        ],
+        "type": "string"
+      },
       "StockDocumentInputRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1468,7 +1477,7 @@
             "type": "string"
           },
           "kind": {
-            "$ref": "#/components/schemas/StockDocumentKindEnum"
+            "$ref": "#/components/schemas/StockCommandKindEnum"
           },
           "lines": {
             "items": {
@@ -1511,11 +1520,12 @@
         "type": "object"
       },
       "StockDocumentKindEnum": {
-        "description": "* `transfer` - Warehouse transfer\n* `issue` - Stock issue\n* `supplier_return` - Supplier return",
+        "description": "* `transfer` - Warehouse transfer\n* `issue` - Stock issue\n* `supplier_return` - Supplier return\n* `customer_return` - Customer return",
         "enum": [
           "transfer",
           "issue",
-          "supplier_return"
+          "supplier_return",
+          "customer_return"
         ],
         "type": "string"
       },
@@ -4024,14 +4034,15 @@
             }
           },
           {
-            "description": "* `transfer` - Warehouse transfer\n* `issue` - Stock issue\n* `supplier_return` - Supplier return",
+            "description": "* `transfer` - Warehouse transfer\n* `issue` - Stock issue\n* `supplier_return` - Supplier return\n* `customer_return` - Customer return",
             "in": "query",
             "name": "kind",
             "schema": {
               "enum": [
                 "transfer",
                 "issue",
-                "supplier_return"
+                "supplier_return",
+                "customer_return"
               ],
               "minLength": 1,
               "type": "string"

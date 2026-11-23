@@ -116,7 +116,11 @@ export default function StockDocument() {
             Reversed by {row.reversed_by}: {row.reversal_reason}
           </p>
         )}
+        {!row.reversed_at && row.kind === "customer_return" && (
+          <p>Correct this return through its customer credit note.</p>
+        )}
         {!row.reversed_at &&
+          row.kind !== "customer_return" &&
           company.permissions.reverse_stock &&
           (row.kind !== "supplier_return" ||
             company.permissions.read_requisitions) &&

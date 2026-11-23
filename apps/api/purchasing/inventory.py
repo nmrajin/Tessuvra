@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -39,6 +39,20 @@ def returned_quantities(receipt_id):
     }
 
 
+def customer_return_quantities(dispatch_id, *, exclude=None):
+    return dict(
+        StockDocumentLine.objects.filter(
+            dispatch_line__document_id=dispatch_id,
+            document__reversed_at__isnull=True,
+        )
+        .exclude(document_id=exclude)
+        .values("dispatch_line_id")
+        .annotate(total=Sum("quantity"))
+        .order_by()
+        .values_list("dispatch_line_id", "total")
+    )
+
+
 def verify_available(company_id, quantities):
     for (warehouse_id, item_id), quantity in quantities.items():
         if balance(company_id, warehouse_id, item_id) < quantity:
@@ -52,6 +66,92 @@ def identifier(value):
         return str(UUID(str(value))) if value else None
     except (ValueError, TypeError, AttributeError):
         raise ValidationError("Select valid stock references.") from None
+
+
+def append_document_line(
+    actor,
+    document,
+    position,
+    direction,
+    warehouse,
+    item,
+    unit,
+    quantity,
+    snapshot,
+    *,
+    receipt_line=None,
+    dispatch_line=None,
+):
+    entry = StockDocumentLine.objects.create(
+        company=document.company,
+        document=document,
+        document_kind=document.kind,
+        position=position,
+        direction=direction,
+        warehouse=warehouse,
+        item=item,
+        unit=unit,
+        quantity=quantity,
+        snapshot=snapshot,
+        receipt_id=document.receipt_id,
+        receipt_line=receipt_line,
+        dispatch_line=dispatch_line,
+    )
+    StockMovement.objects.create(
+        company=document.company,
+        document_line=entry,
+        warehouse=warehouse,
+        item=item,
+        unit=unit,
+        kind="stock_" + direction,
+        quantity=Decimal(quantity) * (-1 if direction == "out" else 1),
+        actor=actor,
+    )
+
+
+def post_customer_return(actor, company, dispatch, lines, quantities, reference, note, digest):
+    """Post stock inside the locked customer credit command."""
+    require_permission(actor, company.pk, "inventory.read")
+    enabled(company, "inventory")
+    previous = customer_return_quantities(dispatch.pk)
+    for line in lines:
+        if not line.warehouse.is_active:
+            raise ValidationError("Reactivate the dispatch warehouse before restocking.")
+        quantity = quantities[line.pk]
+        if quantity != quantity.quantize(Decimal(1).scaleb(-line.unit.decimal_places)):
+            raise ValidationError(
+                f"{line.item.code} allows {line.unit.decimal_places} decimal places."
+            )
+        if quantity + previous.get(line.pk, Decimal(0)) > line.quantity:
+            raise RequisitionConflict(
+                "Return quantities cannot exceed the remaining dispatched stock."
+            )
+    row = StockDocument.objects.create(
+        company=company,
+        kind=StockDocument.Kind.CUSTOMER_RETURN,
+        number=number(company, "CU"),
+        client_token=uuid4(),
+        creation_hash=digest,
+        reason=note,
+        reference=reference,
+        created_by=actor,
+    )
+    for position, line in enumerate(lines, 1):
+        append_document_line(
+            actor,
+            row,
+            position,
+            "in",
+            line.warehouse,
+            line.item,
+            line.unit,
+            quantities[line.pk],
+            line.snapshot,
+            dispatch_line=line,
+        )
+    post_stock(actor, company, row)
+    audit(company, actor, "inventory.document_posted", row, kind=row.kind, number=row.number)
+    return row, previous
 
 
 @transaction.atomic
@@ -205,29 +305,17 @@ def post_document(
             [("in", destination)] if destination else []
         ):
             position += 1
-            entry = StockDocumentLine.objects.create(
-                company=company,
-                document=row,
-                document_kind=kind,
-                position=position,
-                direction=direction,
-                warehouse=warehouse,
-                item=item,
-                unit=unit,
-                quantity=quantity,
-                snapshot=snapshot,
-                receipt=receipt,
+            append_document_line(
+                actor,
+                row,
+                position,
+                direction,
+                warehouse,
+                item,
+                unit,
+                quantity,
+                snapshot,
                 receipt_line=receipt_line,
-            )
-            StockMovement.objects.create(
-                company=company,
-                document_line=entry,
-                warehouse=warehouse,
-                item=item,
-                unit=unit,
-                kind="stock_" + direction,
-                quantity=Decimal(quantity) * (-1 if direction == "out" else 1),
-                actor=actor,
             )
     post_stock(actor, company, row)
     if receipt:
@@ -247,6 +335,7 @@ def post_document(
 
 @transaction.atomic
 def reverse_document(actor, company_id, record_id, version, note):
+    from accounting.receivables import check_stock_return_reversal
     from sales.models import SalesFulfillment
 
     company = lock_company(actor, company_id, "inventory.reverse")
@@ -260,6 +349,10 @@ def reverse_document(actor, company_id, record_id, version, note):
         raise RequisitionConflict("Reverse this issue from its sales fulfillment.")
     if row.kind == "supplier_return":
         require_permission(actor, company_id, "purchasing.read")
+    if row.kind == StockDocument.Kind.CUSTOMER_RETURN:
+        check_stock_return_reversal(company, row)
+    if row.kind == StockDocument.Kind.ISSUE and customer_return_quantities(row.pk):
+        raise RequisitionConflict("Reverse customer returns before correcting the dispatch.")
     check_version(row, version)
     if row.reversed_at:
         raise RequisitionConflict("This stock document has already been reversed.")

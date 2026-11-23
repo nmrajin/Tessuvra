@@ -3,7 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { CompanyLookup, type Choice } from "../company-lookup";
 import { ErrorNotice, Loading, useCompany } from "../components";
-import { moneyText, type FinanceSchemas as S } from "../lib/accounting";
+import {
+  invalidateStockAccounting,
+  moneyText,
+  type FinanceSchemas as S,
+} from "../lib/accounting";
 import { companyPath, request } from "../lib/api";
 
 const accountFields = [
@@ -93,19 +97,28 @@ export default function CustomerAccounting() {
   });
   const saved = async (row: Entry) => {
     setParams({ entry: row.id }, { replace: true });
-    await Promise.all(
-      [
+    await Promise.all([
+      ...[
         "receivable",
         "receivables",
         "receivable-summary",
         "receivable-preview",
+        "customer-return-source",
         "lookup",
         "finance-journals",
         "finance-journal",
         "finance-trial",
         "activity",
       ].map((key) => cache.invalidateQueries({ queryKey: [key, ...scope] })),
-    );
+      ...(row.kind === "credit"
+        ? [
+            invalidateStockAccounting(cache),
+            ...["stock", "stock-documents", "stock-document"].map((key) =>
+              cache.invalidateQueries({ queryKey: [key, ...scope] }),
+            ),
+          ]
+        : []),
+    ]);
   };
 
   if (!allowed) {
@@ -220,7 +233,7 @@ export default function CustomerAccounting() {
     <>
       <section className="page-heading">
         <div>
-          <h1>{invoice ? "Invoice collections" : "Customer accounting"}</h1>
+          <h1>{invoice ? "Invoice activity" : "Customer accounting"}</h1>
           {invoice && (
             <Link to={`?entry=${encodeURIComponent(invoice)}`}>
               Back to invoice
@@ -238,10 +251,12 @@ export default function CustomerAccounting() {
         <section className="panel document-details">
           <h2>Receivables balance</h2>
           <dl>
-            <dt>Outstanding invoices</dt>
+            <dt>Net receivables</dt>
             <dd>{amount(summary.data.total, summary.data)}</dd>
             <dt>Overdue</dt>
             <dd>{amount(summary.data.overdue, summary.data)}</dd>
+            <dt>Customer credits</dt>
+            <dd>{amount(summary.data.customer_credits, summary.data)}</dd>
             <dt>Receivables control account</dt>
             <dd>{amount(summary.data.ledger_total, summary.data)}</dd>
             <dt>Reconciliation difference</dt>
@@ -463,7 +478,7 @@ function EntryDetail({
   onSaved: (entry: Entry) => Promise<void>;
 }) {
   const company = useCompany();
-  const [mode, setMode] = useState<Mode | null>(null);
+  const [mode, setMode] = useState<Mode | "return" | null>(null);
   const isInvoice = row.kind === "invoice";
   const active = !row.reverses_id && !row.reversal_id;
   return (
@@ -472,7 +487,12 @@ function EntryDetail({
         <Link to="?">Customer accounting</Link>
       </p>
       <h1>
-        {isInvoice ? "Invoice" : "Collection"} {row.reference}
+        {isInvoice
+          ? "Invoice"
+          : row.kind === "credit"
+            ? "Credit note"
+            : "Collection"}{" "}
+        {row.reference}
         {row.reverses_id ? " reversal" : ""}
       </h1>
       <p>
@@ -501,6 +521,25 @@ function EntryDetail({
       </dl>
       {row.lines.length > 0 && (
         <InvoiceAmounts lines={row.lines} totals={row} />
+      )}
+      {!!row.returned_lines?.length && (
+        <ul aria-label="Returned stock">
+          {row.returned_lines.map((line) => (
+            <li key={line.item}>
+              {line.item} · {line.quantity} {line.unit}
+            </li>
+          ))}
+        </ul>
+      )}
+      {row.stock_return_id && company.permissions.read_inventory && (
+        <p>
+          <Link
+            to={`../stock-documents/${row.stock_return_id}`}
+            relative="path"
+          >
+            Open stock return {row.stock_return_number}
+          </Link>
+        </p>
       )}
       {row.note && <p className="preserve-text">{row.note}</p>}
       <p>
@@ -532,7 +571,7 @@ function EntryDetail({
       )}
       {isInvoice && !row.reverses_id && (
         <p>
-          <Link to={`?invoice=${row.id}`}>View invoice collections</Link>
+          <Link to={`?invoice=${row.id}`}>View invoice activity</Link>
         </p>
       )}
       <div className="form-actions">
@@ -545,23 +584,150 @@ function EntryDetail({
               Record collection
             </button>
           )}
-        {active && company.permissions.reverse_receivables && (
-          <button className="secondary" onClick={() => setMode("reverse")}>
-            Reverse customer transaction
-          </button>
-        )}
-      </div>
-      {mode && (
-        <PostingForm
-          key={mode}
-          mode={mode}
-          path={path(
-            `receivables/${row.id}/${mode === "collection" ? "collections" : "reverse"}/`,
+        {active &&
+          isInvoice &&
+          row.has_dispatch &&
+          finance &&
+          company.configuration.payload.modules.includes("inventory") &&
+          company.permissions.return_customers &&
+          company.permissions.read_inventory && (
+            <button className="secondary" onClick={() => setMode("return")}>
+              Record customer return
+            </button>
           )}
+        {active &&
+          company.permissions.reverse_receivables &&
+          (!row.stock_return_id ||
+            (company.permissions.reverse_stock &&
+              company.permissions.read_inventory)) && (
+            <button className="secondary" onClick={() => setMode("reverse")}>
+              Reverse customer transaction
+            </button>
+          )}
+      </div>
+      {mode === "return" ? (
+        <CustomerReturnForm
+          path={path(`receivables/${row.id}/returns/`)}
+          invoice={row.id}
           onSaved={onSaved}
+          onCancel={() => setMode(null)}
         />
+      ) : (
+        mode && (
+          <PostingForm
+            key={mode}
+            mode={mode}
+            path={path(
+              `receivables/${row.id}/${mode === "collection" ? "collections" : "reverse"}/`,
+            )}
+            onSaved={onSaved}
+          />
+        )
       )}
     </section>
+  );
+}
+
+function CustomerReturnForm({
+  path,
+  invoice,
+  onSaved,
+  onCancel,
+}: {
+  path: string;
+  invoice: string;
+  onSaved: (row: Entry) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const company = useCompany();
+  const [token] = useState(() => crypto.randomUUID());
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const [note, setNote] = useState("");
+  const source = useQuery({
+    queryKey: [
+      "customer-return-source",
+      company.tenant.id,
+      company.company.id,
+      invoice,
+    ],
+    queryFn: ({ signal }) =>
+      request<S["CustomerReturnSource"]>(path, { signal }),
+  });
+  const lines =
+    source.data?.lines.filter((line) => Number(line.returnable) > 0) ?? [];
+  const selected = lines.filter((line) => quantities[line.id]?.trim());
+  const save = useMutation({
+    mutationFn: () =>
+      request<Entry>(path, {
+        method: "POST",
+        body: JSON.stringify({
+          client_token: token,
+          note,
+          lines: selected.map((line) => ({
+            dispatch_line_id: line.id,
+            quantity: quantities[line.id].trim(),
+          })),
+        }),
+      }),
+    onSuccess: onSaved,
+  });
+  if (source.error) return <ErrorNotice error={source.error} />;
+  if (!source.data) return <Loading />;
+  if (lines.length === 0)
+    return <p>All dispatched quantities on this invoice have been returned.</p>;
+  return (
+    <form
+      className="settings-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (selected.length && !save.isPending) save.mutate();
+      }}
+    >
+      <p>Restock saleable goods in warehouse {source.data.warehouse}.</p>
+      {lines.map((line) => (
+        <label key={line.id}>
+          Return quantity for {line.item}
+          <input
+            inputMode="decimal"
+            maxLength={19}
+            value={quantities[line.id] ?? ""}
+            onChange={(event) =>
+              setQuantities({ ...quantities, [line.id]: event.target.value })
+            }
+            aria-describedby={`remaining-${line.id}`}
+          />
+          <span id={`remaining-${line.id}`}>
+            {line.returnable} {line.unit} remaining
+          </span>
+        </label>
+      ))}
+      <label>
+        Return reason
+        <textarea
+          required
+          maxLength={1000}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </label>
+      {save.error && <ErrorNotice error={save.error} />}
+      <div className="form-actions">
+        <button
+          className="primary"
+          disabled={selected.length === 0 || save.isPending}
+        >
+          Post return and credit note
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          onClick={onCancel}
+          disabled={save.isPending}
+        >
+          Discard return
+        </button>
+      </div>
+    </form>
   );
 }
 

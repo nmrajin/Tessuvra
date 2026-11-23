@@ -242,6 +242,122 @@
         ],
         "type": "object"
       },
+      "CustomerReturnInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "client_token": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerReturnLineInputRequest"
+            },
+            "type": "array"
+          },
+          "note": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_token",
+          "lines",
+          "note"
+        ],
+        "type": "object"
+      },
+      "CustomerReturnLineInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dispatch_line_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,12}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dispatch_line_id",
+          "quantity"
+        ],
+        "type": "object"
+      },
+      "CustomerReturnLineRead": {
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "quantity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,12}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "quantity",
+          "unit"
+        ],
+        "type": "object"
+      },
+      "CustomerReturnOption": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "item": {
+            "type": "string"
+          },
+          "quantity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,12}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "returnable": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,12}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item",
+          "quantity",
+          "returnable",
+          "unit"
+        ],
+        "type": "object"
+      },
+      "CustomerReturnSource": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerReturnOption"
+            },
+            "type": "array"
+          },
+          "warehouse": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lines",
+          "warehouse"
+        ],
+        "type": "object"
+      },
       "ErrorEnvelope": {
         "properties": {
           "code": {
@@ -1800,6 +1916,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "has_dispatch": {
+            "readOnly": true,
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "readOnly": true,
@@ -1855,6 +1975,14 @@
             "readOnly": true,
             "type": "string"
           },
+          "returned_lines": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CustomerReturnLineRead"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
           "reversal_id": {
             "format": "uuid",
             "nullable": true,
@@ -1863,6 +1991,17 @@
           },
           "reverses_id": {
             "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "stock_return_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "stock_return_number": {
             "nullable": true,
             "readOnly": true,
             "type": "string"
@@ -1877,6 +2016,7 @@
           "due_date",
           "entry_date",
           "fulfillment_number",
+          "has_dispatch",
           "id",
           "invoice_id",
           "journal_id",
@@ -1887,8 +2027,11 @@
           "order_number",
           "outstanding",
           "reference",
+          "returned_lines",
           "reversal_id",
-          "reverses_id"
+          "reverses_id",
+          "stock_return_id",
+          "stock_return_number"
         ],
         "type": "object"
       },
@@ -1916,10 +2059,11 @@
         "type": "object"
       },
       "ReceivableKindEnum": {
-        "description": "* `invoice` - Customer invoice\n* `collection` - Customer collection",
+        "description": "* `invoice` - Customer invoice\n* `collection` - Customer collection\n* `credit` - Customer credit note",
         "enum": [
           "invoice",
-          "collection"
+          "collection",
+          "credit"
         ],
         "type": "string"
       },
@@ -2179,6 +2323,11 @@
           "currency": {
             "type": "string"
           },
+          "customer_credits": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
           "decimal_places": {
             "type": "integer"
           },
@@ -2205,6 +2354,7 @@
         },
         "required": [
           "currency",
+          "customer_credits",
           "decimal_places",
           "difference",
           "ledger_total",
@@ -6644,6 +6794,222 @@
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/ReceivableCollectionInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivableRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivableRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "receivables"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/{record_id}/returns/": {
+      "get": {
+        "operationId": "receivable_return_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReturnSource"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "receivables"
+        ]
+      },
+      "post": {
+        "operationId": "receivable_return_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerReturnInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerReturnInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerReturnInputRequest"
               }
             }
           },

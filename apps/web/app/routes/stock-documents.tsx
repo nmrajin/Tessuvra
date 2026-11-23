@@ -7,9 +7,11 @@ import type { PurchaseSchemas } from "../lib/purchasing";
 export const stockKindLabel = (kind: string) =>
   kind === "supplier_return"
     ? "Supplier return"
-    : kind === "transfer"
-      ? "Warehouse transfer"
-      : "Stock issue";
+    : kind === "customer_return"
+      ? "Customer return"
+      : kind === "transfer"
+        ? "Warehouse transfer"
+        : "Stock issue";
 export default function StockDocuments() {
   const company = useCompany(),
     [params] = useSearchParams(),
@@ -111,11 +113,13 @@ export default function StockDocuments() {
             }}
           >
             <option value="">All types</option>
-            {["transfer", "issue", "supplier_return"].map((value) => (
-              <option key={value} value={value}>
-                {stockKindLabel(value)}
-              </option>
-            ))}
+            {["transfer", "issue", "supplier_return", "customer_return"].map(
+              (value) => (
+                <option key={value} value={value}>
+                  {stockKindLabel(value)}
+                </option>
+              ),
+            )}
           </select>
         </label>
         {data.error && <ErrorNotice error={data.error} />}{" "}

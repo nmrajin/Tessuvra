@@ -24,12 +24,12 @@ This repository is an independent React Router/Vite + Django/DRF product. The le
 
 - Stock transfer/issue/supplier-return commands use purchasing.inventory. Keep the company lock, nonnegative aggregate availability, immutable source/unit semantics, actor/content-bound retries and append-only reversals. Preserve receipt return limits/dependencies and the 41-table forced-policy guard; see docs/STOCK_CONTROL.md.
 
-- Ledger commands use accounting.services. Keep company locks, fixed currency/precision, all-preparer separation, immutable posted/cancelled rows, exact linked reversals and period controls. Require the 41-table RLS and twenty-nine-trigger runtime guard and generated accounting contract. SQLite cannot prove numeric precision or PostgreSQL safeguards; see docs/ACCOUNTING.md.
+- Ledger commands use accounting.services. Keep company locks, fixed currency/precision, all-preparer separation, immutable posted/cancelled rows, exact linked reversals and period controls. Require the 41-table RLS and thirty-one-trigger runtime guard and generated accounting contract. SQLite cannot prove numeric precision or PostgreSQL safeguards; see docs/ACCOUNTING.md.
 
-- Opt-in stock valuation uses accounting.valuation within the company-locked stock command. Preserve clean-history activation, fixed account mappings, per-warehouse average costs, cumulative return clearing, exact source reversals and atomic stock/value/journal rollback. Require 41 forced-policy tables and twenty-nine enabled guards. See docs/STOCK_VALUATION.md.
+- Opt-in stock valuation uses accounting.valuation within the company-locked stock command. Preserve clean-history activation, fixed account mappings, per-warehouse average costs, cumulative return clearing, exact source reversals and atomic stock/value/journal rollback. Require 41 forced-policy tables and thirty-one enabled guards. See docs/STOCK_VALUATION.md.
 
 - Supplier accounting uses accounting.payables. Keep company locking, source matching, actor-bound retries, controlled journals, positive payment limits, append-only reversals and linked-document correction order. See docs/PAYABLES.md.
 
 - Sales order confirmation, fulfillment, reversal and cancellation use sales.services. Preserve company locking, remaining order quantities, stock and valuation atomicity, retry tokens, immutable snapshots and disabled-module history. See docs/SALES_ORDERS.md.
 
-- Customer accounting uses accounting.receivables. Invoice only posted fulfillment at its frozen prices. Preserve company locking, actor-bound retries, ledger balance checks and the correction order from collection to invoice to fulfillment. See docs/RECEIVABLES.md.
+- Customer accounting uses accounting.receivables. Invoice only posted fulfillment at its frozen prices. Preserve company locking, actor-bound retries, ledger balance checks, cumulative return allocations and the correction order from collections and credit notes to invoice to fulfillment. See docs/RECEIVABLES.md.
