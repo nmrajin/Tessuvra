@@ -40,7 +40,7 @@ with (
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     rules = (root / "infra/nginx.conf").read_text()
-    rules = rules.replace("listen 8080;", f"listen 127.0.0.1:{port};")
+    rules = rules.replace("include /etc/nginx/erp-listener.conf;", f"listen 127.0.0.1:{port};")
     rules = rules.replace("/usr/share/nginx/html", str(build / "client"))
     rules = rules.replace("/etc/nginx/erp-security-headers.conf", str(root / "infra/security-headers.conf"))
     rules = rules.replace("/etc/nginx/erp-csp.conf", str(build / "csp.conf"))

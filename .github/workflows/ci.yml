@@ -95,6 +95,16 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y nginx
       - run: python ../../scripts/check_edge.py
 
+  standalone:
+    needs: [api, web]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify dedicated install, TLS and restricted runtime
+        run: bash scripts/check_standalone.sh
+
   browser:
     needs: [api, web]
     runs-on: ubuntu-24.04

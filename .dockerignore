@@ -7,3 +7,5 @@
 **/test-results
 .git
 .env
+
+.env.standalone

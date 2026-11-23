@@ -437,3 +437,34 @@ def test_django_admin_cannot_publish_own_initial_configuration(world, settings):
     )
     draft.refresh_from_db()
     assert draft.status == ConfigurationRevision.Status.DRAFT
+
+
+def test_bootstrap_standalone_is_pinned_and_does_not_restore_disabled_membership(world, settings):
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    from foundation.models import Tenant, TenantMembership
+
+    operator, _, _, _, _, _ = world
+    operator.is_superuser = True
+    operator.save(update_fields=["is_superuser"])
+    values = {
+        "name": "Dedicated business",
+        "slug": "dedicated-business",
+        "operator_email": operator.email,
+    }
+    with pytest.raises(CommandError, match="explicit standalone"):
+        call_command("bootstrap_standalone", **values)
+    settings.ERP_DEPLOYMENT_MODE = "standalone"
+    settings.ERP_STANDALONE_TENANT_ID = uuid.uuid4()
+    call_command("bootstrap_standalone", **values)
+    call_command("bootstrap_standalone", **values)
+    tenant = Tenant.objects.get(pk=settings.ERP_STANDALONE_TENANT_ID)
+    member = TenantMembership.objects.get(tenant=tenant, user=operator)
+    assert member.role == "admin"
+    member.is_active = False
+    member.save(update_fields=["is_active"])
+    with pytest.raises(CommandError, match="different access"):
+        call_command("bootstrap_standalone", **values)
+    member.refresh_from_db()
+    assert not member.is_active

@@ -17,16 +17,17 @@
 - Supplier accounting covers whole-receipt bills, physical return credit notes, partial payment records, linked reversals, dated supplier aging and payable control-account reconciliation. See PAYABLES.md.
 - Sales orders confirm customer commitments and preserve prices, quantities and cancellation history. Fulfilment and invoicing remain open. See SALES_ORDERS.md.
 - Generated sales, accounting and purchasing OpenAPI/client contracts and drift checks alongside the master contract. A generated foundation contract covers sessions, authentication, MFA, access, configuration, work references and activity.
+- A dedicated Compose installer separates the migration and runtime database roles, serves HTTPS and can bootstrap the selected customer. GitHub includes an isolated install smoke test. See STANDALONE.md.
 - Separate process/readiness probes plus PostgreSQL archive and isolated restore tooling. The GitHub check rehearses restoration with the real schema and demo data. Live operational acceptance remains open.
 - Production SPA CSP generated from bootstrap-script hashes, common security/no-store headers, Nginx IP limits, compressed immutable assets, readable branding/contrast, keyboard-safe mobile navigation and accessible error feedback. Dependency scans, axe, Lighthouse and an Nginx smoke check are included in CI.
 
 ## Verification
 
-- Local backend: 152 tests pass on explicit development SQLite; thirty-seven PostgreSQL-only concurrency/RLS cases skip. Both SaaS and standalone requisition lifecycles are exercised.
+- Local backend: 153 tests pass on explicit development SQLite; thirty-seven PostgreSQL-only concurrency/RLS cases skip. Both SaaS and standalone requisition lifecycles are exercised.
 - Browser suite: 22 Chromium scenarios against the real backend and production SPA. It covers existing access/MFA/admin/configuration/master flows, independent requester-to-approver requisitions, warehouse transfers/issues/supplier returns and dependent reversals, independent ledger posting/period closure/trial balance, supplier invoice/payment posting and correction, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
 - Production login Lighthouse after correction: 95 performance, 100 accessibility, 100 best practices in one local mobile lab run. This is not a field metric or certification of all ERP screens.
 - Ruff, Prettier, TypeScript/build, Django system/migration checks and all five generated-contract checks pass locally. Installed Python and npm scans find zero known advisories following dependency upgrades.
-- PostgreSQL row locks, composite relationships and restricted-runtime-role tests must pass on the actual remote review commit. Nginx smoke runs in both CI web jobs; Docker image/Compose execution and live TLS deployment are not established by local checks.
+- PostgreSQL row locks, composite relationships and restricted-runtime-role tests must pass on the actual remote review commit. Nginx smoke runs in both CI web jobs; GitHub separately verifies Compose and test TLS. Live certificate and infrastructure acceptance remain environment-specific.
 
 ## Remaining full-product scope
 
@@ -34,7 +35,7 @@ This is a working procurement, stock-control, ledger and valuation increment, no
 
 Customer signup, email delivery, password/operator recovery, passkeys, and authentication-event reporting remain follow-ups. Invitation creation returns a link for deliberate private sharing and does not send email. File storage/exports, external workers/search and tenant quotas need their own isolation implementation.
 
-Hosted subscriptions/entitlements, supported standalone installation/upgrades, production TLS/proxy acceptance, monitoring/alerts, scheduled cleanup, live backup scheduling, off-host retention, and key recovery remain release gates. Core standalone operations do not require hosted billing; licensing and fully offline operation are not established.
+Hosted subscriptions/entitlements, standalone offline distribution and live upgrade rollback, production TLS/proxy acceptance, monitoring/alerts, scheduled cleanup, live backup scheduling, off-host retention, and key recovery remain release gates. Core standalone operations do not require hosted billing; licensing and fully offline operation are not established.
 
 ## Next implementation sequence
 

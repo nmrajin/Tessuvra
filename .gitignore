@@ -9,9 +9,12 @@ __pycache__/
 .env
 .env.*
 !.env.example
+!.env.standalone.example
 .pytest_cache/
 .ruff_cache/
 staticfiles/
 test-results/
 playwright-report/
 *.log
+
+.env.standalone

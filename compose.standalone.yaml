@@ -1,0 +1,113 @@
+# Dedicated installation. Give each installation a different Compose project name.
+x-app: &app
+  image: tessuvra-api:${TESSUVRA_IMAGE_TAG:-standalone}
+  build:
+    context: .
+    dockerfile: apps/api/Dockerfile
+
+x-django: &django
+  DJANGO_DEBUG: "0"
+  DJANGO_ALLOWED_HOSTS: ${TESSUVRA_HOST:?Set the HTTPS host without a port}
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set an independent application secret}
+  ERP_DEPLOYMENT_MODE: standalone
+  ERP_STANDALONE_TENANT_ID: ${ERP_STANDALONE_TENANT_ID:?Set the dedicated customer UUID}
+  ERP_MFA_ENCRYPTION_KEYS: ${ERP_MFA_ENCRYPTION_KEYS:?Set the separate MFA encryption keys}
+  ERP_REQUIRE_ADMIN_MFA: "1"
+  ERP_TRUST_PROXY: "1"
+
+services:
+  database:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: tessuvra
+      POSTGRES_USER: tessuvra_migrator
+      POSTGRES_PASSWORD: ${TESSUVRA_MIGRATION_PASSWORD:?Set the migration database password}
+    volumes:
+      - database_data:/var/lib/postgresql
+    networks: [database]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, tessuvra_migrator, -d, tessuvra]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
+  migrate:
+    <<: *app
+    environment:
+      <<: *django
+      DATABASE_URL: ${TESSUVRA_MIGRATION_DATABASE_URL:?Set the migration database URL}
+    command: [uv, run, --no-dev, python, manage.py, migrate, --noinput]
+    depends_on:
+      database: {condition: service_healthy}
+    networks: [database]
+
+  runtime-grants:
+    image: postgres:18
+    environment:
+      PGHOST: database
+      PGDATABASE: tessuvra
+      PGUSER: tessuvra_migrator
+      PGPASSWORD: ${TESSUVRA_MIGRATION_PASSWORD:?Set the migration database password}
+      TESSUVRA_RUNTIME_USER: tessuvra_runtime
+      TESSUVRA_RUNTIME_PASSWORD: ${TESSUVRA_RUNTIME_PASSWORD:?Set the restricted database password}
+    command: [bash, /support/standalone-role.sh]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    networks: [database]
+    volumes:
+      - ./scripts/standalone-role.sh:/support/standalone-role.sh:ro
+
+  api:
+    <<: *app
+    environment:
+      <<: *django
+      DATABASE_URL: ${TESSUVRA_RUNTIME_DATABASE_URL:?Set the restricted runtime database URL}
+      TESSUVRA_HOST: ${TESSUVRA_HOST:?Set the HTTPS host without a port}
+    command: [bash, -ec, 'uv run --no-dev python manage.py check --deploy --fail-level ERROR && uv run --no-dev python manage.py collectstatic --noinput && exec uv run --no-dev gunicorn erp.wsgi:application --bind 0.0.0.0:8000 --workers 2']
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import os, urllib.request;
+          request=urllib.request.Request("http://127.0.0.1:8000/ready/",
+          headers={"Host": os.environ["TESSUVRA_HOST"], "X-Forwarded-Proto": "https"});
+          assert urllib.request.urlopen(request, timeout=6).status == 200
+      interval: 15s
+      timeout: 8s
+      retries: 6
+      start_period: 20s
+    depends_on:
+      runtime-grants: {condition: service_completed_successfully}
+    volumes:
+      - admin_static:/app/staticfiles
+    networks: [database, application]
+    restart: unless-stopped
+
+  web:
+    image: tessuvra-web:${TESSUVRA_IMAGE_TAG:-standalone}
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "${TESSUVRA_BIND_ADDRESS:-0.0.0.0}:${TESSUVRA_TLS_PORT:-443}:8443"
+    volumes:
+      - admin_static:/srv/django-static:ro
+      - ./infra/nginx-standalone-listener.conf:/etc/nginx/erp-listener.conf:ro
+      - ${TESSUVRA_TLS_CERTIFICATE:?Set the certificate file}:/etc/tessuvra/tls/certificate.pem:ro
+      - ${TESSUVRA_TLS_PRIVATE_KEY:?Set the certificate key file}:/etc/tessuvra/tls/private-key.pem:ro
+    depends_on:
+      api: {condition: service_healthy}
+    networks: [application]
+    restart: unless-stopped
+
+networks:
+  database:
+    internal: true
+  application:
+
+volumes:
+  database_data:
+  admin_static:
