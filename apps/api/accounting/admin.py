@@ -11,9 +11,13 @@ from .models import (
     LedgerSetup,
     PayableEntry,
     PayableSetup,
+    ReceivableEntry,
+    ReceivableSetup,
     StockValuationSetup,
 )
 from .payables import ACCOUNT_KINDS, configure
+from .receivables import ACCOUNT_KINDS as CUSTOMER_ACCOUNT_KINDS
+from .receivables import configure as configure_customer_accounts
 from .services import save_account, save_period, save_setup, set_period_state
 
 
@@ -223,12 +227,7 @@ class PayableSetupAdmin(WritableAdmin):
         obj.__dict__.update(setup.__dict__)
 
 
-@admin.register(PayableEntry)
-class PayableEntryAdmin(CompanyScopedAdmin):
-    action_permission = "payables.read"
-    list_display = ("reference", "kind", "supplier_name", "amount", "created_at")
-    search_fields = ("reference", "supplier_name")
-
+class SubledgerEntryAdmin(CompanyScopedAdmin):
     def company_ids(self, request):
         from foundation.access import permissions_for
         from foundation.models import Membership
@@ -246,3 +245,44 @@ class PayableEntryAdmin(CompanyScopedAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         return [field.name for field in self.model._meta.fields]
+
+
+@admin.register(PayableEntry)
+class PayableEntryAdmin(SubledgerEntryAdmin):
+    action_permission = "payables.read"
+    list_display = ("reference", "kind", "supplier_name", "amount", "created_at")
+    search_fields = ("reference", "supplier_name")
+
+
+@admin.register(ReceivableSetup)
+class ReceivableSetupAdmin(WritableAdmin):
+    action_permission = "finance.configure"
+    fields = ("company", "receivable_account", "revenue_account", "bank_account")
+    list_display = fields
+
+    def get_readonly_fields(self, request, obj=None):
+        return self.fields if obj else ()
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name in CUSTOMER_ACCOUNT_KINDS:
+            kwargs["queryset"] = Account.objects.filter(
+                company_id__in=self.company_ids(request),
+                kind=CUSTOMER_ACCOUNT_KINDS[db_field.name],
+                is_active=True,
+            )
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def save_model(self, request, obj, form, change):
+        setup, _ = configure_customer_accounts(
+            request.user,
+            obj.company_id,
+            {f"{field}_id": getattr(obj, f"{field}_id") for field in CUSTOMER_ACCOUNT_KINDS},
+        )
+        obj.__dict__.update(setup.__dict__)
+
+
+@admin.register(ReceivableEntry)
+class ReceivableEntryAdmin(SubledgerEntryAdmin):
+    action_permission = "receivables.read"
+    list_display = ("reference", "kind", "amount", "created_at")
+    search_fields = ("reference", "fulfillment__number", "fulfillment__order__number")

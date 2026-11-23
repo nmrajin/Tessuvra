@@ -125,7 +125,12 @@ class JournalEntry(TenantOwned):
     )
     origin = models.CharField(
         max_length=10,
-        choices=[("manual", "Manual"), ("stock", "Stock"), ("payable", "Payable")],
+        choices=[
+            ("manual", "Manual"),
+            ("stock", "Stock"),
+            ("payable", "Payable"),
+            ("receivable", "Receivable"),
+        ],
         default="manual",
     )
     cancellation_reason = models.CharField(max_length=1000, blank=True)
@@ -137,7 +142,8 @@ class JournalEntry(TenantOwned):
         ]
         constraints = [
             models.CheckConstraint(
-                condition=Q(origin__in=["manual", "stock", "payable"]), name="journal_origin"
+                condition=Q(origin__in=["manual", "stock", "payable", "receivable"]),
+                name="journal_origin",
             ),
             models.UniqueConstraint(fields=["id", "company", "tenant"], name="journal_scope"),
             models.UniqueConstraint(fields=["company", "client_token"], name="journal_retry"),
@@ -365,5 +371,69 @@ class PayableEntry(TenantOwned):
                     due_date__isnull=True,
                 ),
                 name="payable_source_kind",
+            ),
+        ]
+
+
+class ReceivableSetup(TenantOwned):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.OneToOneField(Company, on_delete=models.PROTECT)
+    receivable_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    revenue_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    bank_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["id", "company", "tenant"], name="receivable_setup_scope"
+            )
+        ]
+
+
+class ReceivableEntry(TenantOwned):
+    class Kind(models.TextChoices):
+        INVOICE = "invoice", "Customer invoice"
+        COLLECTION = "collection", "Customer collection"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.PROTECT)
+    setup = models.ForeignKey(ReceivableSetup, on_delete=models.PROTECT)
+    fulfillment = models.ForeignKey("sales.SalesFulfillment", on_delete=models.PROTECT)
+    invoice = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="settlements"
+    )
+    reverses = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversal"
+    )
+    journal = models.OneToOneField(
+        JournalEntry, on_delete=models.PROTECT, related_name="receivable_entry"
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    reference = models.CharField(max_length=100)
+    note = models.CharField(max_length=1000, blank=True)
+    amount = models.DecimalField(max_digits=24, decimal_places=4)
+    due_date = models.DateField(null=True, blank=True)
+    client_token = models.UUIDField()
+    creation_hash = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT)
+
+    class Meta:
+        ordering = ["-created_at", "id"]
+        indexes = [
+            models.Index(fields=["company", "kind", "created_at"], name="receivable_history"),
+            models.Index(fields=["company", "kind", "reference"], name="receivable_reference"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["id", "company", "tenant"], name="receivable_entry_scope"
+            ),
+            models.UniqueConstraint(fields=["company", "client_token"], name="receivable_retry"),
+            models.CheckConstraint(condition=Q(amount__gt=0), name="receivable_positive_amount"),
+            models.CheckConstraint(
+                condition=Q(kind="invoice", invoice__isnull=True, due_date__isnull=False)
+                | Q(kind="collection", invoice__isnull=False, due_date__isnull=True),
+                name="receivable_source_kind",
             ),
         ]

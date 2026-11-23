@@ -181,6 +181,10 @@ SPECTACULAR_SETTINGS = {
             ("credit", "Supplier credit note"),
             ("payment", "Supplier payment"),
         ],
+        "ReceivableKindEnum": [
+            ("invoice", "Customer invoice"),
+            ("collection", "Customer collection"),
+        ],
         "JournalStatusEnum": [("draft", "Draft"), ("posted", "Posted"), ("cancelled", "Cancelled")],
         "RequisitionStatusEnum": [
             ("draft", "Draft"),

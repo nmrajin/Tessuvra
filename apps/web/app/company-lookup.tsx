@@ -8,6 +8,7 @@ export type Choice = {
   number?: string | null;
   name?: string;
   title?: string;
+  customer_name?: string;
   base_unit_code?: string;
 };
 export function CompanyLookup({
@@ -62,7 +63,8 @@ export function CompanyLookup({
         {rows.data?.results.map((row) => (
           <li key={row.id}>
             <span>
-              {row.code || row.number} · {row.name || row.title}
+              {row.code || row.number} ·{" "}
+              {row.name || row.title || row.customer_name}
             </span>
             <button
               type="button"

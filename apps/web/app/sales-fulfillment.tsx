@@ -120,6 +120,18 @@ export function SalesFulfillment({ order }: { order: S["SalesOrderRead"] }) {
               Stock issue {row.stock_document_number}
             </Link>
           )}
+          {row.status === "posted" &&
+            c.permissions.read_finance &&
+            c.permissions.read_receivables && (
+              <p>
+                <Link
+                  to={`../receivables?fulfillment=${row.id}`}
+                  relative="path"
+                >
+                  Customer invoice
+                </Link>
+              </p>
+            )}
           <ul>
             {row.lines.map((line) => (
               <li key={line.order_line_id}>

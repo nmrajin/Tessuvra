@@ -300,6 +300,16 @@ export default function CompanyLayout() {
                   Supplier accounting
                 </NavLink>
               )}
+            {data.permissions.read_finance &&
+              data.permissions.read_receivables && (
+                <NavLink
+                  to={`${root}/receivables`}
+                  onClick={() => setOpen(false)}
+                >
+                  <Boxes size={19} />
+                  Customer accounting
+                </NavLink>
+              )}
             {data.permissions.configure_requisitions && (
               <NavLink
                 to={`${root}/requisition-policy`}

@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -22,6 +23,7 @@ from .models import (
     JournalEntry,
     JournalLine,
     PayableSetup,
+    ReceivableSetup,
     StockPosting,
     StockValuationSetup,
     StockValue,
@@ -76,6 +78,17 @@ def activate(actor, company_id, values):
     ):
         raise ValidationError(
             "Use separate accounts for cash, inventory, receipt accrual and payables."
+        )
+    if (
+        ReceivableSetup.objects.filter(company=company)
+        .filter(
+            Q(receivable_account=accounts["inventory_account"])
+            | Q(bank_account=accounts["inventory_account"])
+        )
+        .exists()
+    ):
+        raise ValidationError(
+            "Use separate accounts for inventory, receivables and settlement cash."
         )
     row = StockValuationSetup.objects.create(
         company=company, ledger=ledger, created_by=actor, **accounts

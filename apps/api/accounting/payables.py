@@ -1,11 +1,9 @@
 """Supplier settlement commands. All posting shares the ledger company lock."""
 
-import uuid
 from decimal import Decimal, localcontext
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Case, DecimalField, F, Sum, When
 from django.shortcuts import get_object_or_404
 
 from foundation.access import require_permission
@@ -14,25 +12,23 @@ from purchasing.models import GoodsReceipt, StockDocument
 
 from .models import (
     Account,
-    JournalEntry,
-    JournalLine,
     PayableEntry,
     PayableSetup,
+    ReceivableSetup,
     StockPosting,
     StockValuationSetup,
 )
 from .services import (
     LedgerConflict,
-    _post,
     day,
     digest,
     enabled,
     ledger_for,
     lock,
     money,
-    period_for,
     text,
 )
+from .settlements import active, remaining, write_journal
 from .valuation import company_day, rounded
 
 ACCOUNT_KINDS = {
@@ -42,10 +38,6 @@ ACCOUNT_KINDS = {
     "bank_account": "asset",
 }
 GRANTS = {"bill": "payables.post", "credit": "payables.post", "payment": "payables.pay"}
-
-
-def active(rows):
-    return rows.filter(reverses__isnull=True, reversal__isnull=True)
 
 
 @transaction.atomic
@@ -70,6 +62,10 @@ def configure(actor, company_id, values):
         raise ValidationError(
             "Use separate accounts for cash, inventory, receipt accrual and supplier payables."
         )
+    if ReceivableSetup.objects.filter(
+        company=company, receivable_account=accounts["bank_account"]
+    ).exists():
+        raise ValidationError("Use separate accounts for receivables and supplier settlement cash.")
     existing = PayableSetup.objects.filter(company=company).first()
     if existing:
         if any(getattr(existing, f"{key}_id") != account.pk for key, account in accounts.items()):
@@ -84,21 +80,6 @@ def configure(actor, company_id, values):
         **{key: str(row.pk) for key, row in accounts.items()},
     )
     return setup, True
-
-
-def settlement_effect():
-    return Case(
-        When(reverses__isnull=True, then=F("amount")),
-        default=-F("amount"),
-        output_field=DecimalField(max_digits=38, decimal_places=4),
-    )
-
-
-def remaining(bill):
-    with localcontext() as context:
-        context.prec = 48
-        settled = bill.settlements.aggregate(total=Sum(settlement_effect(), default=0))["total"]
-        return bill.amount - settled
 
 
 def source_cost(ledger, receipt):
@@ -150,50 +131,17 @@ def journal_lines(row, clearing):
 
 
 def write_entry(actor, company, ledger, posting_date, row, clearing=None, source=None):
-    journal = JournalEntry.objects.create(
-        company=company,
-        ledger=ledger,
-        period=period_for(company, posting_date),
-        entry_date=posting_date,
-        reference=row.reference,
-        description=row.note or f"{row.get_kind_display()} · {row.supplier_name}",
-        client_token=uuid.uuid4(),
-        creation_hash=row.creation_hash,
-        independent_posting=False,
-        preparer_ids=[str(actor.pk)],
-        created_by=actor,
-        updated_by=actor,
+    journal = write_journal(
+        actor,
+        company,
+        ledger,
+        posting_date,
+        row,
         origin="payable",
-        reverses=source.journal if source else None,
+        description=f"{row.get_kind_display()} · {row.supplier_name}",
+        signed=journal_lines(row, clearing) if source is None else (),
+        source=source,
     )
-    row.journal = journal
-    row.save()
-    if source:
-        for line in source.journal.lines.all():
-            JournalLine.objects.create(
-                company=company,
-                journal=journal,
-                position=line.position,
-                account_id=line.account_id,
-                debit=line.credit,
-                credit=line.debit,
-                snapshot=line.snapshot,
-                memo=line.memo,
-            )
-    else:
-        for position, (account, signed) in enumerate(
-            ((account, signed) for account, signed in journal_lines(row, clearing) if signed), 1
-        ):
-            money(abs(signed), ledger.decimal_places)
-            JournalLine.objects.create(
-                company=company,
-                journal=journal,
-                position=position,
-                account_id=account,
-                debit=max(Decimal(0), signed),
-                credit=max(Decimal(0), -signed),
-            )
-    _post(actor, journal)
     audit(
         company,
         actor,

@@ -1,0 +1,423 @@
+from decimal import Decimal, localcontext
+
+from django.db.models import Case, Exists, F, OuterRef, Q, Subquery, Sum, Value, When
+from django.db.models.functions import Coalesce
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.response import Response
+
+from foundation.access import require_permission
+from foundation.api import StrictInput, TenantAPIView
+from masters.api import ERRORS, page_schema
+from sales.models import SalesFulfillment
+
+from .api import MONEY, AccountRead, ListQuery, validate
+from .models import JournalLine, ReceivableEntry, ReceivableSetup
+from .receivables import configure, invoice_lines, invoice_total, post, reverse
+from .services import ledger_for, report_scope
+from .settlements import active, settlement_effect
+from .valuation import company_day
+
+
+class ReceivableSetupInput(StrictInput, serializers.Serializer):
+    receivable_account_id = serializers.UUIDField()
+    revenue_account_id = serializers.UUIDField()
+    bank_account_id = serializers.UUIDField()
+
+
+class ReceivableSetupRead(serializers.ModelSerializer):
+    receivable_account = AccountRead(read_only=True)
+    revenue_account = AccountRead(read_only=True)
+    bank_account = AccountRead(read_only=True)
+
+    class Meta:
+        model = ReceivableSetup
+        fields = ["id", "receivable_account", "revenue_account", "bank_account"]
+        read_only_fields = fields
+
+
+class ReceivableSetupEnvelope(serializers.Serializer):
+    setup = ReceivableSetupRead(allow_null=True)
+    posting_date = serializers.DateField()
+
+
+class ReceivableInvoiceInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    due_date = serializers.DateField()
+    note = serializers.CharField(max_length=1000, default="", allow_blank=True)
+
+
+class ReceivableCollectionInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    reference = serializers.CharField(max_length=100)
+    amount = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(".0001"))
+    note = serializers.CharField(max_length=1000, default="", allow_blank=True)
+
+
+class ReceivableReverseInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    note = serializers.CharField(max_length=1000)
+
+
+class ReceivableQuery(ListQuery):
+    invoice_id = serializers.UUIDField(required=False)
+    open_only = serializers.BooleanField(required=False)
+
+
+class ReceivableRead(serializers.ModelSerializer):
+    entry_date = serializers.DateField(source="journal.entry_date", read_only=True)
+    currency = serializers.CharField(source="journal.ledger.currency", read_only=True)
+    decimal_places = serializers.IntegerField(
+        source="journal.ledger.decimal_places", read_only=True
+    )
+    customer_name = serializers.CharField(
+        source="fulfillment.order.customer_snapshot.name", read_only=True
+    )
+    fulfillment_number = serializers.CharField(source="fulfillment.number", read_only=True)
+    order_id = serializers.UUIDField(source="fulfillment.order_id", read_only=True)
+    order_number = serializers.CharField(source="fulfillment.order.number", read_only=True)
+    invoice_id = serializers.UUIDField(read_only=True, allow_null=True)
+    journal_id = serializers.UUIDField(read_only=True)
+    reverses_id = serializers.UUIDField(read_only=True, allow_null=True)
+    reversal_id = serializers.UUIDField(source="reversal.pk", read_only=True, allow_null=True)
+    outstanding = serializers.DecimalField(
+        max_digits=38, decimal_places=4, read_only=True, allow_null=True
+    )
+
+    class Meta:
+        model = ReceivableEntry
+        fields = [
+            "id",
+            "kind",
+            "reference",
+            "customer_name",
+            "fulfillment_number",
+            "order_id",
+            "order_number",
+            "entry_date",
+            "due_date",
+            "invoice_id",
+            "journal_id",
+            "currency",
+            "decimal_places",
+            "amount",
+            "outstanding",
+            "note",
+            "reverses_id",
+            "reversal_id",
+        ]
+        read_only_fields = fields
+
+
+class InvoiceFulfillmentRead(serializers.ModelSerializer):
+    customer_name = serializers.CharField(source="order.customer_snapshot.name", read_only=True)
+    order_number = serializers.CharField(source="order.number", read_only=True)
+
+    class Meta:
+        model = SalesFulfillment
+        fields = ["id", "number", "customer_name", "order_number"]
+        read_only_fields = fields
+
+
+class InvoiceFulfillmentLine(serializers.Serializer):
+    item = serializers.CharField()
+    unit = serializers.CharField()
+    quantity = serializers.DecimalField(max_digits=18, decimal_places=6)
+    unit_price = serializers.DecimalField(max_digits=16, decimal_places=4)
+    amount = serializers.DecimalField(max_digits=24, decimal_places=4)
+
+
+class ReceivableDetailRead(ReceivableRead):
+    customer_address = serializers.CharField(
+        source="fulfillment.order.customer_snapshot.address", read_only=True, allow_blank=True
+    )
+    lines = InvoiceFulfillmentLine(many=True, read_only=True)
+
+    class Meta(ReceivableRead.Meta):
+        fields = [*ReceivableRead.Meta.fields, "customer_address", "lines"]
+        read_only_fields = fields
+
+
+class InvoicePreviewRead(serializers.Serializer):
+    source = InvoiceFulfillmentRead()
+    invoice_id = serializers.UUIDField(allow_null=True)
+    lines = InvoiceFulfillmentLine(many=True)
+    amount = serializers.DecimalField(max_digits=24, decimal_places=4)
+    currency = serializers.CharField()
+    decimal_places = serializers.IntegerField()
+
+
+class ReceivableSummaryRead(serializers.Serializer):
+    currency = serializers.CharField()
+    decimal_places = serializers.IntegerField()
+    total = serializers.DecimalField(max_digits=38, decimal_places=4)
+    overdue = serializers.DecimalField(max_digits=38, decimal_places=4)
+    ledger_total = serializers.DecimalField(max_digits=38, decimal_places=4)
+    difference = serializers.DecimalField(max_digits=38, decimal_places=4)
+
+
+def authorize(actor, company_id):
+    require_permission(actor, company_id, "finance.read")
+    return require_permission(actor, company_id, "receivables.read").company
+
+
+def setup_rows(company_id):
+    return ReceivableSetup.objects.filter(company_id=company_id).select_related(
+        "receivable_account", "revenue_account", "bank_account"
+    )
+
+
+def entry_rows(company_id):
+    settlements = (
+        ReceivableEntry.objects.filter(invoice_id=OuterRef("id"), journal__status="posted")
+        .order_by()
+        .values("invoice_id")
+        .annotate(total=Sum(settlement_effect(), output_field=MONEY))
+        .values("total")
+    )
+    return (
+        ReceivableEntry.objects.filter(company_id=company_id, journal__status="posted")
+        .select_related("reversal", "journal__ledger", "fulfillment__order")
+        .annotate(
+            outstanding=Case(
+                When(
+                    kind="invoice",
+                    reverses__isnull=True,
+                    reversal__isnull=True,
+                    then=F("amount")
+                    - Coalesce(Subquery(settlements), Value(Decimal(0)), output_field=MONEY),
+                ),
+                default=None,
+                output_field=MONEY,
+            )
+        )
+    )
+
+
+def billable(company_id):
+    invoices = active(ReceivableEntry.objects.filter(kind="invoice", fulfillment_id=OuterRef("id")))
+    return (
+        SalesFulfillment.objects.filter(
+            company_id=company_id, status=SalesFulfillment.Status.POSTED
+        )
+        .select_related("order")
+        .filter(~Exists(invoices))
+    )
+
+
+def respond(company_id, row, created):
+    row = entry_rows(company_id).get(pk=row.pk)
+    return Response(ReceivableRead(row).data, status=201 if created else 200)
+
+
+class ReceivableSetupView(TenantAPIView):
+    @extend_schema(
+        operation_id="receivable_setup_read", responses={200: ReceivableSetupEnvelope, **ERRORS}
+    )
+    def get(self, request, company_id):
+        company = authorize(request.user, company_id)
+        return Response(
+            ReceivableSetupEnvelope(
+                {
+                    "setup": setup_rows(company_id).first(),
+                    "posting_date": company_day(company),
+                }
+            ).data
+        )
+
+    @extend_schema(
+        operation_id="receivable_setup_configure",
+        request=ReceivableSetupInput,
+        responses={201: ReceivableSetupRead, 200: ReceivableSetupRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        authorize(request.user, company_id)
+        require_permission(request.user, company_id, "finance.configure")
+        row, created = configure(
+            request.user, company_id, validate(ReceivableSetupInput, request.data)
+        )
+        return Response(ReceivableSetupRead(row).data, status=201 if created else 200)
+
+
+class ReceivableList(TenantAPIView):
+    @extend_schema(
+        operation_id="receivable_list",
+        parameters=[ReceivableQuery],
+        responses={200: page_schema("ReceivablePage", ReceivableRead), **ERRORS},
+    )
+    def get(self, request, company_id):
+        authorize(request.user, company_id)
+        values = validate(ReceivableQuery, request.query_params.dict())
+        rows = entry_rows(company_id)
+        if invoice_id := values.get("invoice_id"):
+            rows = rows.filter(invoice_id=invoice_id)
+        if values.get("open_only"):
+            rows = rows.filter(outstanding__gt=0)
+        if search := values.get("search"):
+            rows = rows.filter(
+                Q(reference__icontains=search)
+                | Q(fulfillment__number__icontains=search)
+                | Q(fulfillment__order__customer_snapshot__name__icontains=search)
+            )
+        pager = PageNumberPagination()
+        page = pager.paginate_queryset(rows, request)
+        return pager.get_paginated_response(ReceivableRead(page, many=True).data)
+
+
+class ReceivableDetail(TenantAPIView):
+    @extend_schema(operation_id="receivable_read", responses={200: ReceivableDetailRead, **ERRORS})
+    def get(self, request, company_id, record_id):
+        authorize(request.user, company_id)
+        row = get_object_or_404(entry_rows(company_id), pk=record_id)
+        row.lines = (
+            invoice_lines(row.fulfillment, row.journal.ledger.decimal_places)
+            if row.kind == ReceivableEntry.Kind.INVOICE
+            else []
+        )
+        return Response(ReceivableDetailRead(row).data)
+
+
+class BillableFulfillments(TenantAPIView):
+    @extend_schema(
+        operation_id="receivable_billable_fulfillments",
+        parameters=[ListQuery],
+        responses={200: page_schema("InvoiceFulfillmentPage", InvoiceFulfillmentRead), **ERRORS},
+    )
+    def get(self, request, company_id):
+        authorize(request.user, company_id)
+        query = validate(ListQuery, request.query_params.dict())
+        rows = billable(company_id)
+        if search := query.get("search"):
+            rows = rows.filter(
+                Q(number__icontains=search)
+                | Q(order__number__icontains=search)
+                | Q(order__customer_snapshot__name__icontains=search)
+            )
+        pager = PageNumberPagination()
+        page = pager.paginate_queryset(rows, request)
+        return pager.get_paginated_response(InvoiceFulfillmentRead(page, many=True).data)
+
+
+class ReceivableInvoice(TenantAPIView):
+    @extend_schema(
+        operation_id="receivable_invoice_preview", responses={200: InvoicePreviewRead, **ERRORS}
+    )
+    def get(self, request, company_id, record_id):
+        company = authorize(request.user, company_id)
+        row = get_object_or_404(
+            SalesFulfillment.objects.select_related("order"),
+            company=company,
+            pk=record_id,
+            status=SalesFulfillment.Status.POSTED,
+        )
+        existing = active(
+            ReceivableEntry.objects.filter(company=company, fulfillment=row, kind="invoice")
+        ).first()
+        ledger = ledger_for(company)
+        lines = invoice_lines(row, ledger.decimal_places)
+        return Response(
+            InvoicePreviewRead(
+                {
+                    "source": row,
+                    "invoice_id": existing.pk if existing else None,
+                    "lines": lines,
+                    "amount": invoice_total(lines, ledger.decimal_places),
+                    "currency": ledger.currency,
+                    "decimal_places": ledger.decimal_places,
+                }
+            ).data
+        )
+
+    @extend_schema(
+        operation_id="receivable_invoice_post",
+        request=ReceivableInvoiceInput,
+        responses={201: ReceivableRead, 200: ReceivableRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        authorize(request.user, company_id)
+        require_permission(request.user, company_id, "receivables.invoice")
+        row, created = post(
+            request.user,
+            company_id,
+            "invoice",
+            record_id,
+            **validate(ReceivableInvoiceInput, request.data),
+        )
+        return respond(company_id, row, created)
+
+
+class ReceivableCollection(TenantAPIView):
+    @extend_schema(
+        operation_id="receivable_collection_post",
+        request=ReceivableCollectionInput,
+        responses={201: ReceivableRead, 200: ReceivableRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        authorize(request.user, company_id)
+        require_permission(request.user, company_id, "receivables.collect")
+        row, created = post(
+            request.user,
+            company_id,
+            "collection",
+            record_id,
+            **validate(ReceivableCollectionInput, request.data),
+        )
+        return respond(company_id, row, created)
+
+
+class ReceivableReverse(TenantAPIView):
+    @extend_schema(
+        operation_id="receivable_reverse",
+        request=ReceivableReverseInput,
+        responses={201: ReceivableRead, 200: ReceivableRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        authorize(request.user, company_id)
+        require_permission(request.user, company_id, "receivables.reverse")
+        row, created = reverse(
+            request.user, company_id, record_id, **validate(ReceivableReverseInput, request.data)
+        )
+        return respond(company_id, row, created)
+
+
+class ReceivableSummary(TenantAPIView):
+    @extend_schema(
+        operation_id="receivable_reconciliation", responses={200: ReceivableSummaryRead, **ERRORS}
+    )
+    def get(self, request, company_id):
+        authorize(request.user, company_id)
+        with report_scope(request.user, company_id) as member, localcontext() as context:
+            context.prec = 48
+            setup = get_object_or_404(ReceivableSetup.objects, company_id=company_id)
+            ledger = ledger_for(member.company)
+            totals = (
+                entry_rows(company_id)
+                .filter(kind="invoice")
+                .aggregate(
+                    total=Sum("outstanding", default=0, output_field=MONEY),
+                    overdue=Sum(
+                        "outstanding",
+                        filter=Q(due_date__lt=company_day(member.company)),
+                        default=0,
+                        output_field=MONEY,
+                    ),
+                )
+            )
+            ledger_total = JournalLine.objects.filter(
+                company_id=company_id,
+                journal__status="posted",
+                account_id=setup.receivable_account_id,
+            ).aggregate(total=Sum(F("debit") - F("credit"), default=0, output_field=MONEY))["total"]
+            return Response(
+                ReceivableSummaryRead(
+                    {
+                        "currency": ledger.currency,
+                        "decimal_places": ledger.decimal_places,
+                        **totals,
+                        "ledger_total": ledger_total,
+                        "difference": totals["total"] - ledger_total,
+                    }
+                ).data
+            )

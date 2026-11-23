@@ -1,0 +1,635 @@
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useSearchParams } from "react-router";
+import { CompanyLookup, type Choice } from "../company-lookup";
+import { ErrorNotice, Loading, useCompany } from "../components";
+import { moneyText, type FinanceSchemas as S } from "../lib/accounting";
+import { companyPath, request } from "../lib/api";
+
+const accountFields = [
+  ["receivable_account", "Receivables control account", "asset"],
+  ["revenue_account", "Sales revenue account", "income"],
+  ["bank_account", "Collection bank or cash account", "asset"],
+] as const;
+
+type Entry = S["ReceivableRead"];
+type Mode = "invoice" | "collection" | "reverse";
+
+function amount(
+  value: string,
+  data: { decimal_places: number; currency: string },
+) {
+  return `${moneyText(value, data.decimal_places)} ${data.currency}`;
+}
+
+export default function CustomerAccounting() {
+  const company = useCompany();
+  const cache = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const page = Math.max(1, Number.parseInt(params.get("page") ?? "", 10) || 1);
+  const search = params.get("search")?.slice(0, 100) ?? "";
+  const openOnly = params.get("open") === "1";
+  const entry = params.get("entry");
+  const fulfillment = params.get("fulfillment");
+  const invoice = params.get("invoice");
+  const create = params.has("new");
+  const scope = [company.tenant.id, company.company.id];
+  const path = (route: string) =>
+    companyPath(company.tenant.id, company.company.id, route);
+  const allowed =
+    company.permissions.read_finance && company.permissions.read_receivables;
+  const finance = company.configuration.payload.modules.includes("finance");
+  const listMode = !entry && !fulfillment && !create;
+  const updateList = (filters: Record<string, string>) => {
+    const next = new URLSearchParams(params);
+    for (const [name, value] of Object.entries(filters)) {
+      if (value) next.set(name, value);
+      else next.delete(name);
+    }
+    setParams(next, { replace: true });
+  };
+  const setup = useQuery({
+    queryKey: ["receivable-setup", ...scope],
+    queryFn: ({ signal }) =>
+      request<S["ReceivableSetupEnvelope"]>(path("receivable-setup/"), {
+        signal,
+      }),
+    enabled: allowed,
+  });
+  const summary = useQuery({
+    queryKey: ["receivable-summary", ...scope],
+    queryFn: ({ signal }) =>
+      request<S["ReceivableSummaryRead"]>(path("receivables/summary/"), {
+        signal,
+      }),
+    enabled: allowed && listMode && !invoice && !!setup.data?.setup,
+  });
+  const filters = new URLSearchParams({ search, page: String(page) });
+  if (invoice) filters.set("invoice_id", invoice);
+  else if (openOnly) filters.set("open_only", "true");
+  const history = useQuery({
+    queryKey: ["receivables", ...scope, filters.toString()],
+    queryFn: ({ signal }) =>
+      request<S["ReceivablePage"]>(path(`receivables/?${filters}`), { signal }),
+    enabled: allowed && listMode && !!setup.data?.setup,
+  });
+  const detail = useQuery({
+    queryKey: ["receivable", ...scope, entry],
+    queryFn: ({ signal }) =>
+      request<S["ReceivableDetailRead"]>(
+        path(`receivables/${encodeURIComponent(entry!)}/`),
+        { signal },
+      ),
+    enabled: allowed && !!entry,
+  });
+  const previewPath = path(
+    `receivables/fulfillments/${encodeURIComponent(fulfillment ?? "")}/`,
+  );
+  const preview = useQuery({
+    queryKey: ["receivable-preview", ...scope, fulfillment],
+    queryFn: ({ signal }) =>
+      request<S["InvoicePreviewRead"]>(previewPath, { signal }),
+    enabled: allowed && !!fulfillment && !!setup.data?.setup,
+  });
+  const saved = async (row: Entry) => {
+    setParams({ entry: row.id }, { replace: true });
+    await Promise.all(
+      [
+        "receivable",
+        "receivables",
+        "receivable-summary",
+        "receivable-preview",
+        "lookup",
+        "finance-journals",
+        "finance-journal",
+        "finance-trial",
+        "activity",
+      ].map((key) => cache.invalidateQueries({ queryKey: [key, ...scope] })),
+    );
+  };
+
+  if (!allowed) {
+    return (
+      <section className="panel">
+        <h1>Customer accounting access required</h1>
+      </section>
+    );
+  }
+  if (setup.error) return <ErrorNotice error={setup.error} />;
+  if (!setup.data) return <Loading />;
+  if (!setup.data.setup) {
+    return (
+      <section className="panel document-details">
+        <h1>Customer accounting</h1>
+        <p>
+          Configure a receivables control account, a revenue account and a bank
+          or cash account.
+        </p>
+        <p>
+          <Link to="../accounting" relative="path">
+            Open general ledger setup
+          </Link>
+        </p>
+        {finance && company.permissions.configure_finance && (
+          <SetupForm
+            path={path("receivable-setup/")}
+            onSaved={() =>
+              cache.invalidateQueries({
+                queryKey: ["receivable-setup", ...scope],
+              })
+            }
+          />
+        )}
+      </section>
+    );
+  }
+  const canInvoice = finance && company.permissions.invoice_customers;
+  if (detail.error || preview.error) {
+    return (
+      <>
+        <p>
+          <Link to="?">Customer accounting</Link>
+        </p>
+        <ErrorNotice error={detail.error || preview.error} />
+      </>
+    );
+  }
+  if (entry) {
+    if (!detail.data) return <Loading />;
+    return (
+      <EntryDetail
+        key={entry}
+        row={detail.data}
+        path={path}
+        finance={finance}
+        onSaved={saved}
+      />
+    );
+  }
+  if (fulfillment || create) {
+    return (
+      <section className="panel document-details">
+        <p>
+          <Link to="?">Customer accounting</Link>
+        </p>
+        <h1>Customer invoice</h1>
+        {preview.data ? (
+          <>
+            <p>
+              {preview.data.source.customer_name} · {preview.data.source.number}
+            </p>
+            <InvoiceAmounts lines={preview.data.lines} totals={preview.data} />
+            {preview.data.invoice_id ? (
+              <p>
+                <Link to={`?entry=${preview.data.invoice_id}`}>
+                  Open the posted invoice
+                </Link>
+              </p>
+            ) : canInvoice && Number(preview.data.amount) > 0 ? (
+              <PostingForm
+                key={fulfillment}
+                mode="invoice"
+                path={previewPath}
+                postingDate={setup.data.posting_date}
+                onSaved={saved}
+              />
+            ) : (
+              <p>
+                {Number(preview.data.amount) === 0
+                  ? "This fulfillment has a zero invoice amount."
+                  : "Invoice posting is unavailable for your current access."}
+              </p>
+            )}
+          </>
+        ) : fulfillment ? (
+          <Loading />
+        ) : canInvoice ? (
+          <CompanyLookup
+            endpoint="receivables/fulfillments/"
+            label="Delivered orders"
+            onSelect={(row) => setParams({ fulfillment: row.id })}
+          />
+        ) : (
+          <p>Invoice posting is unavailable for your current access.</p>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <>
+      <section className="page-heading">
+        <div>
+          <h1>{invoice ? "Invoice collections" : "Customer accounting"}</h1>
+          {invoice && (
+            <Link to={`?entry=${encodeURIComponent(invoice)}`}>
+              Back to invoice
+            </Link>
+          )}
+        </div>
+        {canInvoice && !invoice && (
+          <Link className="primary" to="?new">
+            New customer invoice
+          </Link>
+        )}
+      </section>
+      {summary.error && <ErrorNotice error={summary.error} />}
+      {summary.data && !invoice && (
+        <section className="panel document-details">
+          <h2>Receivables balance</h2>
+          <dl>
+            <dt>Outstanding invoices</dt>
+            <dd>{amount(summary.data.total, summary.data)}</dd>
+            <dt>Overdue</dt>
+            <dd>{amount(summary.data.overdue, summary.data)}</dd>
+            <dt>Receivables control account</dt>
+            <dd>{amount(summary.data.ledger_total, summary.data)}</dd>
+            <dt>Reconciliation difference</dt>
+            <dd>{amount(summary.data.difference, summary.data)}</dd>
+          </dl>
+        </section>
+      )}
+      <section className="panel document-details">
+        <label>
+          Search customer documents
+          <input
+            type="search"
+            value={search}
+            maxLength={100}
+            onChange={(event) => {
+              updateList({ search: event.target.value, page: "" });
+            }}
+          />
+        </label>
+        {!invoice && (
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={openOnly}
+              onChange={(event) => {
+                updateList({ open: event.target.checked ? "1" : "", page: "" });
+              }}
+            />
+            Open invoices only
+          </label>
+        )}
+        {history.error && <ErrorNotice error={history.error} />}
+        {history.isPending && <Loading />}
+        {history.data && (
+          <>
+            <div className="table-scroll">
+              <table>
+                <caption>Customer transactions</caption>
+                <thead>
+                  <tr>
+                    {[
+                      "Reference",
+                      "Customer",
+                      "Type",
+                      "Amount",
+                      "Outstanding",
+                    ].map((label) => (
+                      <th key={label} scope="col">
+                        {label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.data.results.map((row) => (
+                    <tr key={row.id}>
+                      <th scope="row">
+                        <Link to={`?entry=${row.id}`}>{row.reference}</Link>
+                      </th>
+                      <td>{row.customer_name}</td>
+                      <td>
+                        {row.reverses_id ? `${row.kind} reversal` : row.kind}
+                      </td>
+                      <td>{amount(row.amount, row)}</td>
+                      <td>
+                        {row.outstanding === null
+                          ? "—"
+                          : amount(row.outstanding, row)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {history.data.count === 0 && (
+              <p>No matching customer transactions.</p>
+            )}
+            <div className="pagination">
+              <button
+                className="secondary"
+                disabled={!history.data.previous}
+                onClick={() => updateList({ page: String(page - 1) })}
+              >
+                Previous transactions
+              </button>
+              <span>Page {page}</span>
+              <button
+                className="secondary"
+                disabled={!history.data.next}
+                onClick={() => updateList({ page: String(page + 1) })}
+              >
+                Next transactions
+              </button>
+            </div>
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
+function SetupForm({
+  path,
+  onSaved,
+}: {
+  path: string;
+  onSaved: () => Promise<void>;
+}) {
+  const [accounts, setAccounts] = useState<
+    Partial<Record<(typeof accountFields)[number][0], Choice>>
+  >({});
+  const save = useMutation({
+    mutationFn: () =>
+      request<S["ReceivableSetupRead"]>(path, {
+        method: "POST",
+        body: JSON.stringify(
+          Object.fromEntries(
+            accountFields.map(([field]) => [
+              `${field}_id`,
+              accounts[field]?.id,
+            ]),
+          ),
+        ),
+      }),
+    onSuccess: onSaved,
+  });
+  return (
+    <form
+      className="settings-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!save.isPending) save.mutate();
+      }}
+    >
+      {accountFields.map(([field, label, kind]) => (
+        <div key={field}>
+          <CompanyLookup
+            endpoint={`accounts/?active=true&kind=${kind}`}
+            label={label}
+            onSelect={(row) =>
+              setAccounts((current) => ({ ...current, [field]: row }))
+            }
+          />
+          <p role="status">
+            {label} · {accounts[field]?.code ?? "Choose an account"}
+          </p>
+        </div>
+      ))}
+      {save.error && <ErrorNotice error={save.error} />}
+      <button
+        className="primary"
+        disabled={
+          save.isPending || accountFields.some(([field]) => !accounts[field])
+        }
+      >
+        Configure customer accounts
+      </button>
+    </form>
+  );
+}
+
+function InvoiceAmounts({
+  lines,
+  totals,
+}: Pick<S["InvoicePreviewRead"], "lines"> & {
+  totals: {
+    amount: string;
+    currency: string;
+    decimal_places: number;
+  };
+}) {
+  return (
+    <div className="table-scroll">
+      <table>
+        <caption>Invoiced quantities and prices</caption>
+        <thead>
+          <tr>
+            {["Item", "Quantity", "Unit price", "Amount"].map((label) => (
+              <th key={label} scope="col">
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line) => (
+            <tr key={line.item}>
+              <th scope="row">{line.item}</th>
+              <td>
+                {line.quantity} {line.unit}
+              </td>
+              <td>{line.unit_price}</td>
+              <td>{amount(line.amount, totals)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th colSpan={3} scope="row">
+              Total before tax
+            </th>
+            <td>{amount(totals.amount, totals)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+function EntryDetail({
+  row,
+  path,
+  finance,
+  onSaved,
+}: {
+  row: S["ReceivableDetailRead"];
+  path: (route: string) => string;
+  finance: boolean;
+  onSaved: (entry: Entry) => Promise<void>;
+}) {
+  const company = useCompany();
+  const [mode, setMode] = useState<Mode | null>(null);
+  const isInvoice = row.kind === "invoice";
+  const active = !row.reverses_id && !row.reversal_id;
+  return (
+    <section className="panel document-details">
+      <p>
+        <Link to="?">Customer accounting</Link>
+      </p>
+      <h1>
+        {isInvoice ? "Invoice" : "Collection"} {row.reference}
+        {row.reverses_id ? " reversal" : ""}
+      </h1>
+      <p>
+        {row.customer_name} · {row.fulfillment_number}
+      </p>
+      {row.customer_address && (
+        <p className="preserve-text">{row.customer_address}</p>
+      )}
+      <dl>
+        <dt>Posted</dt>
+        <dd>{row.entry_date}</dd>
+        {row.due_date && (
+          <>
+            <dt>Due date</dt>
+            <dd>{row.due_date}</dd>
+          </>
+        )}
+        <dt>Amount</dt>
+        <dd>{amount(row.amount, row)}</dd>
+        {row.outstanding !== null && (
+          <>
+            <dt>Outstanding</dt>
+            <dd>{amount(row.outstanding, row)}</dd>
+          </>
+        )}
+      </dl>
+      {row.lines.length > 0 && (
+        <InvoiceAmounts lines={row.lines} totals={row} />
+      )}
+      {row.note && <p className="preserve-text">{row.note}</p>}
+      <p>
+        <Link to={`../journals/${row.journal_id}`} relative="path">
+          Open journal
+        </Link>
+      </p>
+      {company.permissions.read_sales && (
+        <p>
+          <Link to={`../sales-orders?order=${row.order_id}`} relative="path">
+            Open sales order {row.order_number}
+          </Link>
+        </p>
+      )}
+      {row.invoice_id && (
+        <p>
+          <Link to={`?entry=${row.invoice_id}`}>Open related invoice</Link>
+        </p>
+      )}
+      {row.reversal_id && (
+        <p>
+          <Link to={`?entry=${row.reversal_id}`}>Open reversal</Link>
+        </p>
+      )}
+      {row.reverses_id && (
+        <p>
+          <Link to={`?entry=${row.reverses_id}`}>Open original document</Link>
+        </p>
+      )}
+      {isInvoice && !row.reverses_id && (
+        <p>
+          <Link to={`?invoice=${row.id}`}>View invoice collections</Link>
+        </p>
+      )}
+      <div className="form-actions">
+        {active &&
+          finance &&
+          isInvoice &&
+          company.permissions.collect_receivables &&
+          Number(row.outstanding) > 0 && (
+            <button className="primary" onClick={() => setMode("collection")}>
+              Record collection
+            </button>
+          )}
+        {active && company.permissions.reverse_receivables && (
+          <button className="secondary" onClick={() => setMode("reverse")}>
+            Reverse customer transaction
+          </button>
+        )}
+      </div>
+      {mode && (
+        <PostingForm
+          key={mode}
+          mode={mode}
+          path={path(
+            `receivables/${row.id}/${mode === "collection" ? "collections" : "reverse"}/`,
+          )}
+          onSaved={onSaved}
+        />
+      )}
+    </section>
+  );
+}
+
+function PostingForm({
+  mode,
+  path,
+  postingDate,
+  onSaved,
+}: {
+  mode: Mode;
+  path: string;
+  postingDate?: string;
+  onSaved: (row: Entry) => Promise<void>;
+}) {
+  const [token] = useState(() => crypto.randomUUID());
+  const save = useMutation({
+    mutationFn: (fields: FormData) =>
+      request<Entry>(path, {
+        method: "POST",
+        body: JSON.stringify({
+          ...Object.fromEntries(fields),
+          client_token: token,
+        }),
+      }),
+    onSuccess: onSaved,
+  });
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!save.isPending) save.mutate(new FormData(event.currentTarget));
+  };
+  return (
+    <form className="settings-form" onSubmit={submit}>
+      {mode === "invoice" && (
+        <label>
+          Customer invoice due date
+          <input
+            type="date"
+            name="due_date"
+            min={postingDate}
+            defaultValue={postingDate}
+            required
+          />
+        </label>
+      )}
+      {mode === "collection" && (
+        <>
+          <label>
+            Collection reference
+            <input name="reference" maxLength={100} required />
+          </label>
+          <label>
+            Amount collected
+            <input name="amount" inputMode="decimal" maxLength={25} required />
+          </label>
+        </>
+      )}
+      <label>
+        {mode === "reverse" ? "Customer reversal reason" : "Note"}
+        <textarea name="note" maxLength={1000} required={mode === "reverse"} />
+      </label>
+      {save.error && <ErrorNotice error={save.error} />}
+      <button className="primary" disabled={save.isPending}>
+        {mode === "invoice"
+          ? "Post customer invoice"
+          : mode === "collection"
+            ? "Post collection"
+            : "Confirm customer reversal"}
+      </button>
+    </form>
+  );
+}

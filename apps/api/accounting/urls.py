@@ -25,10 +25,28 @@ from .payables_api import (
     PendingCredits,
     SupplierAging,
 )
+from .receivables_api import (
+    BillableFulfillments,
+    ReceivableCollection,
+    ReceivableDetail,
+    ReceivableInvoice,
+    ReceivableList,
+    ReceivableReverse,
+    ReceivableSetupView,
+    ReceivableSummary,
+)
 from .valuation_api import PostingDetail, PostingList, ValuationSetupView, ValueReport
 
 prefix = "tenants/<uuid:tenant_id>/companies/<uuid:company_id>/"
 urlpatterns = [
+    path(prefix + "receivable-setup/", ReceivableSetupView.as_view()),
+    path(prefix + "receivables/", ReceivableList.as_view()),
+    path(prefix + "receivables/summary/", ReceivableSummary.as_view()),
+    path(prefix + "receivables/fulfillments/", BillableFulfillments.as_view()),
+    path(prefix + "receivables/fulfillments/<uuid:record_id>/", ReceivableInvoice.as_view()),
+    path(prefix + "receivables/<uuid:record_id>/", ReceivableDetail.as_view()),
+    path(prefix + "receivables/<uuid:record_id>/collections/", ReceivableCollection.as_view()),
+    path(prefix + "receivables/<uuid:record_id>/reverse/", ReceivableReverse.as_view()),
     path(prefix + "payable-setup/", PayableSetupView.as_view()),
     path(prefix + "payables/", PayableList.as_view()),
     path(prefix + "payables/receipts/", BillableReceipts.as_view()),

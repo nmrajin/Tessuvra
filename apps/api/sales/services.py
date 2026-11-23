@@ -288,6 +288,8 @@ def fulfill(actor, company_id, record_id, version, client_token, lines, warehous
 
 @transaction.atomic
 def reverse_fulfillment(actor, company_id, record_id, fulfillment_id, reason):
+    from accounting.receivables import check_fulfillment_reversal
+
     company = lock_company(actor, company_id, "sales.reverse")
     require_permission(actor, company_id, "sales.read")
     row = get_object_or_404(
@@ -305,6 +307,7 @@ def reverse_fulfillment(actor, company_id, record_id, fulfillment_id, reason):
         if row.reversed_by_id == actor.pk and row.reversal_reason == reason:
             return row
         raise SalesConflict("This fulfillment has already been reversed.")
+    check_fulfillment_reversal(company, row)
     row.status = SalesFulfillment.Status.REVERSED
     row.reversed_at = timezone.now()
     row.reversed_by = actor

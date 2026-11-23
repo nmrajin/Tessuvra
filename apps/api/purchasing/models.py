@@ -172,6 +172,7 @@ class DocumentCounter(TenantOwned):
             ("SR", "Supplier return"),
             ("SO", "Sales order"),
             ("SD", "Sales fulfillment"),
+            ("CI", "Customer invoice"),
         ],
     )
     year = models.PositiveSmallIntegerField()
@@ -181,7 +182,7 @@ class DocumentCounter(TenantOwned):
         constraints = [
             models.UniqueConstraint(fields=["company", "kind", "year"], name="procurement_counter"),
             models.CheckConstraint(
-                condition=Q(kind__in=["PO", "GR", "ST", "SI", "SR", "SO", "SD"]),
+                condition=Q(kind__in=["PO", "GR", "ST", "SI", "SR", "SO", "SD", "CI"]),
                 name="procurement_counter_kind",
             ),
         ]

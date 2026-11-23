@@ -94,6 +94,7 @@ function JournalDetail() {
       client.invalidateQueries({ queryKey: ["finance-trial"] }),
       client.invalidateQueries({ queryKey: ["stock-values"] }),
       client.invalidateQueries({ queryKey: ["payables"] }),
+      client.invalidateQueries({ queryKey: ["receivable-summary"] }),
       client.invalidateQueries({ queryKey: ["finance-masters"] }),
     ]);
   };
@@ -211,6 +212,16 @@ function JournalDetail() {
             {c.permissions.read_inventory && (
               <Link to="../../valuation" relative="path">
                 Open stock accounting trail
+              </Link>
+            )}
+          </p>
+        )}
+        {row.origin === "receivable" && (
+          <p>
+            Correct this journal through its customer transaction.{" "}
+            {c.permissions.read_receivables && (
+              <Link to="../../receivables" relative="path">
+                Open customer accounting
               </Link>
             )}
           </p>

@@ -202,7 +202,7 @@
         "type": "string"
       },
       "CompanyPermissionEnum": {
-        "description": "* `sales.read` - sales.read\n* `sales.order` - sales.order\n* `sales.cancel` - sales.cancel\n* `sales.fulfill` - sales.fulfill\n* `sales.reverse` - sales.reverse\n* `payables.read` - payables.read\n* `payables.post` - payables.post\n* `payables.pay` - payables.pay\n* `payables.reverse` - payables.reverse\n* `finance.read` - finance.read\n* `finance.configure` - finance.configure\n* `finance.accounts` - finance.accounts\n* `finance.periods` - finance.periods\n* `finance.draft` - finance.draft\n* `finance.post` - finance.post\n* `finance.reverse` - finance.reverse\n* `inventory.transfer` - inventory.transfer\n* `inventory.issue` - inventory.issue\n* `inventory.reverse` - inventory.reverse\n* `purchasing.return` - purchasing.return\n* `purchasing.order` - purchasing.order\n* `purchasing.receive` - purchasing.receive\n* `purchasing.reverse` - purchasing.reverse\n* `inventory.read` - inventory.read\n* `inventory.manage` - inventory.manage\n* `purchasing.read` - purchasing.read\n* `purchasing.create` - purchasing.create\n* `purchasing.manage` - purchasing.manage\n* `purchasing.approve` - purchasing.approve\n* `purchasing.configure` - purchasing.configure\n* `catalog.read` - catalog.read\n* `catalog.export` - catalog.export\n* `catalog.manage` - catalog.manage\n* `partners.read` - partners.read\n* `partners.export` - partners.export\n* `partners.manage` - partners.manage\n* `configuration.read` - configuration.read\n* `configuration.draft` - configuration.draft\n* `configuration.publish` - configuration.publish\n* `work.read` - work.read\n* `work.create` - work.create\n* `audit.read` - audit.read",
+        "description": "* `sales.read` - sales.read\n* `sales.order` - sales.order\n* `sales.cancel` - sales.cancel\n* `sales.fulfill` - sales.fulfill\n* `sales.reverse` - sales.reverse\n* `payables.read` - payables.read\n* `payables.post` - payables.post\n* `payables.pay` - payables.pay\n* `payables.reverse` - payables.reverse\n* `receivables.read` - receivables.read\n* `receivables.invoice` - receivables.invoice\n* `receivables.collect` - receivables.collect\n* `receivables.reverse` - receivables.reverse\n* `finance.read` - finance.read\n* `finance.configure` - finance.configure\n* `finance.accounts` - finance.accounts\n* `finance.periods` - finance.periods\n* `finance.draft` - finance.draft\n* `finance.post` - finance.post\n* `finance.reverse` - finance.reverse\n* `inventory.transfer` - inventory.transfer\n* `inventory.issue` - inventory.issue\n* `inventory.reverse` - inventory.reverse\n* `purchasing.return` - purchasing.return\n* `purchasing.order` - purchasing.order\n* `purchasing.receive` - purchasing.receive\n* `purchasing.reverse` - purchasing.reverse\n* `inventory.read` - inventory.read\n* `inventory.manage` - inventory.manage\n* `purchasing.read` - purchasing.read\n* `purchasing.create` - purchasing.create\n* `purchasing.manage` - purchasing.manage\n* `purchasing.approve` - purchasing.approve\n* `purchasing.configure` - purchasing.configure\n* `catalog.read` - catalog.read\n* `catalog.export` - catalog.export\n* `catalog.manage` - catalog.manage\n* `partners.read` - partners.read\n* `partners.export` - partners.export\n* `partners.manage` - partners.manage\n* `configuration.read` - configuration.read\n* `configuration.draft` - configuration.draft\n* `configuration.publish` - configuration.publish\n* `work.read` - work.read\n* `work.create` - work.create\n* `audit.read` - audit.read",
         "enum": [
           "sales.read",
           "sales.order",
@@ -213,6 +213,10 @@
           "payables.post",
           "payables.pay",
           "payables.reverse",
+          "receivables.read",
+          "receivables.invoice",
+          "receivables.collect",
+          "receivables.reverse",
           "finance.read",
           "finance.configure",
           "finance.accounts",
@@ -935,7 +939,7 @@
             "items": {
               "$ref": "#/components/schemas/CompanyPermissionEnum"
             },
-            "maxItems": 42,
+            "maxItems": 46,
             "type": "array"
           }
         },
@@ -1168,6 +1172,9 @@
           "cancel_sales_orders": {
             "type": "boolean"
           },
+          "collect_receivables": {
+            "type": "boolean"
+          },
           "configure_company": {
             "type": "boolean"
           },
@@ -1199,6 +1206,9 @@
             "type": "boolean"
           },
           "fulfill_sales_orders": {
+            "type": "boolean"
+          },
+          "invoice_customers": {
             "type": "boolean"
           },
           "issue_orders": {
@@ -1258,6 +1268,9 @@
           "read_payables": {
             "type": "boolean"
           },
+          "read_receivables": {
+            "type": "boolean"
+          },
           "read_requisitions": {
             "type": "boolean"
           },
@@ -1282,6 +1295,9 @@
           "reverse_receipts": {
             "type": "boolean"
           },
+          "reverse_receivables": {
+            "type": "boolean"
+          },
           "reverse_sales_fulfillment": {
             "type": "boolean"
           },
@@ -1295,6 +1311,7 @@
         "required": [
           "approve_requisitions",
           "cancel_sales_orders",
+          "collect_receivables",
           "configure_company",
           "configure_finance",
           "configure_requisitions",
@@ -1306,6 +1323,7 @@
           "export_catalog",
           "export_partners",
           "fulfill_sales_orders",
+          "invoice_customers",
           "issue_orders",
           "issue_stock",
           "manage_access",
@@ -1325,6 +1343,7 @@
           "read_inventory",
           "read_partners",
           "read_payables",
+          "read_receivables",
           "read_requisitions",
           "read_sales",
           "read_work_reference",
@@ -1333,6 +1352,7 @@
           "reverse_journals",
           "reverse_payables",
           "reverse_receipts",
+          "reverse_receivables",
           "reverse_sales_fulfillment",
           "reverse_stock",
           "transfer_stock"

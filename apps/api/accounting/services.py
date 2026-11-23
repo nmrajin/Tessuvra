@@ -200,7 +200,7 @@ def save_account(actor, company_id, values, record_id=None, expected_version=Non
         actor,
     )
     if not row.is_active:
-        from .models import PayableSetup, StockValuationSetup
+        from .models import PayableSetup, ReceivableSetup, StockValuationSetup
 
         if any(
             StockValuationSetup.objects.filter(company=company, **{field: row.pk}).exists()
@@ -223,6 +223,12 @@ def save_account(actor, company_id, values, record_id=None, expected_version=Non
             .exists()
         ):
             raise ValidationError("Active supplier posting accounts cannot be archived.")
+        if (
+            ReceivableSetup.objects.filter(company=company)
+            .filter(Q(receivable_account=row) | Q(revenue_account=row) | Q(bank_account=row))
+            .exists()
+        ):
+            raise ValidationError("Active customer posting accounts cannot be archived.")
     row.full_clean()
     row.save()
     audit(

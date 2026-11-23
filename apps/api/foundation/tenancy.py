@@ -62,7 +62,7 @@ def runtime_role_is_safe():
                 SELECT 1 FROM pg_roles privileged
                 WHERE (privileged.rolsuper OR privileged.rolbypassrls)
                   AND pg_has_role(current_user, privileged.oid, 'MEMBER')
-            )) AND (SELECT count(*) = 39 FROM pg_class c
+            )) AND (SELECT count(*) = 41 FROM pg_class c
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public' AND c.relname IN (
                     'foundation_company', 'foundation_membership',
@@ -82,10 +82,11 @@ def runtime_role_is_safe():
                     'accounting_journalline',
                     'accounting_stockvaluationsetup', 'accounting_stockposting',
                     'accounting_stockvalue', 'accounting_payablesetup', 'accounting_payableentry',
+                    'accounting_receivablesetup', 'accounting_receivableentry',
                     'sales_salesorder', 'sales_salesorderline',
                     'sales_salesfulfillment', 'sales_salesfulfillmentline'
                 ) AND c.relrowsecurity AND c.relforcerowsecurity)
-            AND (SELECT count(*) = 22 FROM pg_trigger t
+            AND (SELECT count(*) = 29 FROM pg_trigger t
                 JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='public' AND (c.relname LIKE 'accounting_%%'
                     OR c.relname LIKE 'sales_%%'
@@ -98,7 +99,10 @@ def runtime_role_is_safe():
                     'acct_payable_journal','acct_payable_receipt','acct_payable_return',
                     'acct_payable_account','acct_payable_stock_setup',
                     'sales_order_guard','sales_line_guard','sales_fulfillment_guard',
-                    'sales_fulfillment_line_guard','sales_fulfilled_cancel_guard')
+                    'sales_fulfillment_line_guard','sales_fulfilled_cancel_guard',
+                    'acct_receivable_setup','acct_receivable_entry','acct_receivable_journal',
+                    'acct_receivable_account','acct_receivable_stock_setup',
+                    'acct_receivable_payable_setup','acct_receivable_fulfillment')
                 AND NOT t.tgisinternal
                 AND t.tgenabled IN ('O','A'))
             FROM pg_roles r WHERE r.rolname = current_user
