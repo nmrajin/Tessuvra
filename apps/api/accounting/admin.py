@@ -4,7 +4,16 @@ from django.utils.html import format_html
 
 from foundation.admin import CompanyScopedAdmin, tenant_redirect
 
-from .models import Account, AccountingPeriod, JournalEntry, LedgerSetup, StockValuationSetup
+from .models import (
+    Account,
+    AccountingPeriod,
+    JournalEntry,
+    LedgerSetup,
+    PayableEntry,
+    PayableSetup,
+    StockValuationSetup,
+)
+from .payables import ACCOUNT_KINDS, configure
 from .services import save_account, save_period, save_setup, set_period_state
 
 
@@ -185,3 +194,55 @@ class ValuationAdmin(WritableAdmin):
             {f"{key}_id": getattr(obj, f"{key}_id") for key in ACCOUNT_KINDS},
         )
         obj.__dict__.update(row.__dict__)
+
+
+@admin.register(PayableSetup)
+class PayableSetupAdmin(WritableAdmin):
+    action_permission = "finance.configure"
+    fields = ("company", "payable_account", "service_account", "variance_account", "bank_account")
+    list_display = fields
+
+    def get_readonly_fields(self, request, obj=None):
+        return self.fields if obj else ()
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name in ACCOUNT_KINDS:
+            kwargs["queryset"] = Account.objects.filter(
+                company_id__in=self.company_ids(request),
+                kind=ACCOUNT_KINDS[db_field.name],
+                is_active=True,
+            )
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def save_model(self, request, obj, form, change):
+        setup, _ = configure(
+            request.user,
+            obj.company_id,
+            {f"{field}_id": getattr(obj, f"{field}_id") for field in ACCOUNT_KINDS},
+        )
+        obj.__dict__.update(setup.__dict__)
+
+
+@admin.register(PayableEntry)
+class PayableEntryAdmin(CompanyScopedAdmin):
+    action_permission = "payables.read"
+    list_display = ("reference", "kind", "supplier_name", "amount", "created_at")
+    search_fields = ("reference", "supplier_name")
+
+    def company_ids(self, request):
+        from foundation.access import permissions_for
+        from foundation.models import Membership
+
+        allowed = [
+            row.company_id
+            for row in Membership.objects.filter(
+                user=request.user, company_id__in=super().company_ids(request), is_active=True
+            ).select_related("custom_role")
+            if "finance.read" in permissions_for(row)
+        ]
+        return Membership.objects.filter(
+            user=request.user, company_id__in=allowed, is_active=True
+        ).values_list("company_id", flat=True)
+
+    def get_readonly_fields(self, request, obj=None):
+        return [field.name for field in self.model._meta.fields]

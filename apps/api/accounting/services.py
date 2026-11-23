@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import APIException, PermissionDenied
@@ -199,7 +200,7 @@ def save_account(actor, company_id, values, record_id=None, expected_version=Non
         actor,
     )
     if not row.is_active:
-        from .models import StockValuationSetup
+        from .models import PayableSetup, StockValuationSetup
 
         if any(
             StockValuationSetup.objects.filter(company=company, **{field: row.pk}).exists()
@@ -211,6 +212,17 @@ def save_account(actor, company_id, values, record_id=None, expected_version=Non
             ]
         ):
             raise ValidationError("Active stock valuation accounts cannot be archived.")
+        if (
+            PayableSetup.objects.filter(company=company)
+            .filter(
+                Q(payable_account=row)
+                | Q(bank_account=row)
+                | Q(service_account=row)
+                | Q(variance_account=row)
+            )
+            .exists()
+        ):
+            raise ValidationError("Active supplier posting accounts cannot be archived.")
     row.full_clean()
     row.save()
     audit(
@@ -484,8 +496,8 @@ def reverse_journal(actor, company_id, record_id, expected_version, entry_date, 
         JournalEntry.objects.select_related("ledger", "company"), company=company, pk=record_id
     )
     version(source, expected_version)
-    if source.origin == "stock":
-        raise LedgerConflict("Reverse the source stock document to correct its linked journal.")
+    if source.origin != "manual":
+        raise LedgerConflict("Reverse the source document to correct its linked journal.")
     if source.status != "posted" or source.reverses_id:
         raise LedgerConflict(
             "Reverse an original posted journal. Correct a reversal with a new manual journal."

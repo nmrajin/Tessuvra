@@ -312,6 +312,92 @@ test("valuation activation, source journals and reconciled costs use the real ba
         })
       ).status,
     ).toBe(200);
+    // Match the stock receipt to an invoice, then settle it through the workspace.
+    const apSetup = await api(page, prefix + "/payable-setup/");
+    if (!apSetup.data.setup) {
+      const mappings = [
+        ["payable_account_id", "AP", "liability"],
+        ["service_account_id", "SE", "expense"],
+        ["variance_account_id", "VP", "expense"],
+        ["bank_account_id", "BK", "asset"],
+      ];
+      const values: Record<string, string> = {};
+      for (const [field, code, kind] of mappings) {
+        const account = await api(page, prefix + "/accounts/", {
+          code: `${code}${nonce}`,
+          name: field,
+          kind,
+        });
+        expect(account.status).toBe(201);
+        values[field] = account.data.id;
+      }
+      expect((await api(page, prefix + "/payable-setup/", values)).status).toBe(
+        201,
+      );
+    }
+    await page.goto(root + `/payables?receipt=${receipt.data.id}`);
+    await page
+      .getByLabel("Supplier document reference", { exact: true })
+      .fill(`INV-${nonce}`);
+    await page.getByLabel("Amount", { exact: true }).fill("25.50");
+    await page.getByLabel("Invoice due date", { exact: true }).fill(today);
+    await page.getByRole("button", { name: "Post bill", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: `Bill INV-${nonce}`, exact: true }),
+    ).toBeVisible();
+    const billUrl = page.url();
+    await expect(
+      page.getByText("25.50 BDT", { exact: true }).first(),
+    ).toBeVisible();
+    await scan(page);
+    await narrow(page);
+    await page
+      .getByRole("button", { name: "Record payment", exact: true })
+      .click();
+    await page
+      .getByLabel("Payment reference", { exact: true })
+      .fill(`BANK-${nonce}`);
+    await page.getByLabel("Amount", { exact: true }).fill("25.50");
+    await page
+      .getByRole("button", { name: "Post payment", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: `Payment BANK-${nonce}`, exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Reverse transaction", exact: true })
+      .click();
+    await page
+      .getByLabel("Reversal reason", { exact: true })
+      .fill("Void the test payment");
+    await page
+      .getByRole("button", { name: "Confirm reversal", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        name: `Payment BANK-${nonce} reversal`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page.goto(billUrl);
+    await page
+      .getByRole("button", { name: "Reverse transaction", exact: true })
+      .click();
+    await page
+      .getByLabel("Reversal reason", { exact: true })
+      .fill("Void the test bill");
+    await page
+      .getByRole("button", { name: "Confirm reversal", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        name: `Bill INV-${nonce} reversal`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Supplier balances reconcile", { exact: true }),
+    ).toBeVisible();
     const latestOrder = (
       await api(page, prefix + `/purchase-orders/${order.id}/`)
     ).data;

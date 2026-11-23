@@ -285,6 +285,13 @@ export default function CompanyLayout() {
                   Stock valuation
                 </NavLink>
               )}
+            {data.permissions.read_finance &&
+              data.permissions.read_payables && (
+                <NavLink to={`${root}/payables`} onClick={() => setOpen(false)}>
+                  <Boxes size={19} />
+                  Supplier accounting
+                </NavLink>
+              )}
             {data.permissions.configure_requisitions && (
               <NavLink
                 to={`${root}/requisition-policy`}

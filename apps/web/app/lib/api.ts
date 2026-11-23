@@ -46,6 +46,10 @@ export interface Bootstrap {
     reverse_stock: boolean;
     return_stock: boolean;
     read_finance: boolean;
+    read_payables: boolean;
+    post_payables: boolean;
+    pay_suppliers: boolean;
+    reverse_payables: boolean;
     configure_finance: boolean;
     manage_accounts: boolean;
     manage_periods: boolean;

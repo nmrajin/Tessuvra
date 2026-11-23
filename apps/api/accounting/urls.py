@@ -14,10 +14,28 @@ from .api import (
     SetupView,
     TrialBalance,
 )
+from .payables_api import (
+    BillableReceipts,
+    PayableDetail,
+    PayableList,
+    PayableReceipt,
+    PayableReverse,
+    PayableSetupView,
+    PayableSummary,
+    PendingCredits,
+)
 from .valuation_api import PostingDetail, PostingList, ValuationSetupView, ValueReport
 
 prefix = "tenants/<uuid:tenant_id>/companies/<uuid:company_id>/"
 urlpatterns = [
+    path(prefix + "payable-setup/", PayableSetupView.as_view()),
+    path(prefix + "payables/", PayableList.as_view()),
+    path(prefix + "payables/receipts/", BillableReceipts.as_view()),
+    path(prefix + "payables/summary/", PayableSummary.as_view()),
+    path(prefix + "payables/receipts/<uuid:record_id>/", PayableReceipt.as_view()),
+    path(prefix + "payables/<uuid:record_id>/", PayableDetail.as_view()),
+    path(prefix + "payables/<uuid:record_id>/reverse/", PayableReverse.as_view()),
+    path(prefix + "payables/<uuid:record_id>/pending-credits/", PendingCredits.as_view()),
     path(prefix + "stock-valuation/", ValuationSetupView.as_view()),
     path(prefix + "stock-postings/", PostingList.as_view()),
     path(prefix + "stock-postings/<int:record_id>/", PostingDetail.as_view()),

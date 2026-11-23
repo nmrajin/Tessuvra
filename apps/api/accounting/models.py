@@ -124,7 +124,9 @@ class JournalEntry(TenantOwned):
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversal_entry"
     )
     origin = models.CharField(
-        max_length=10, choices=[("manual", "Manual"), ("stock", "Stock")], default="manual"
+        max_length=10,
+        choices=[("manual", "Manual"), ("stock", "Stock"), ("payable", "Payable")],
+        default="manual",
     )
     cancellation_reason = models.CharField(max_length=1000, blank=True)
 
@@ -135,7 +137,7 @@ class JournalEntry(TenantOwned):
         ]
         constraints = [
             models.CheckConstraint(
-                condition=Q(origin__in=["manual", "stock"]), name="journal_origin"
+                condition=Q(origin__in=["manual", "stock", "payable"]), name="journal_origin"
             ),
             models.UniqueConstraint(fields=["id", "company", "tenant"], name="journal_scope"),
             models.UniqueConstraint(fields=["company", "client_token"], name="journal_retry"),
@@ -273,5 +275,95 @@ class StockValue(TenantOwned):
             ),
             models.CheckConstraint(
                 condition=Q(quantity_after__gt=0) | Q(value_after=0), name="empty_stock_zero_value"
+            ),
+        ]
+
+
+class PayableSetup(TenantOwned):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.OneToOneField(Company, on_delete=models.PROTECT)
+    payable_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    service_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    variance_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    bank_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["id", "company", "tenant"], name="payable_setup_scope")
+        ]
+
+
+class PayableEntry(TenantOwned):
+    class Kind(models.TextChoices):
+        BILL = "bill", "Supplier bill"
+        CREDIT = "credit", "Supplier credit note"
+        PAYMENT = "payment", "Supplier payment"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.PROTECT)
+    setup = models.ForeignKey(PayableSetup, on_delete=models.PROTECT)
+    supplier = models.ForeignKey("masters.Partner", on_delete=models.PROTECT)
+    supplier_name = models.CharField(max_length=160)
+    receipt = models.ForeignKey("purchasing.GoodsReceipt", on_delete=models.PROTECT)
+    bill = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="settlements"
+    )
+    stock_return = models.ForeignKey(
+        "purchasing.StockDocument", null=True, blank=True, on_delete=models.PROTECT
+    )
+    reverses = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversal"
+    )
+    journal = models.OneToOneField(
+        JournalEntry, on_delete=models.PROTECT, related_name="payable_entry"
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    reference = models.CharField(max_length=100)
+    note = models.CharField(max_length=1000, blank=True)
+    amount = models.DecimalField(max_digits=24, decimal_places=4)
+    accrual = models.DecimalField(max_digits=24, decimal_places=4, default=0)
+    service_cost = models.DecimalField(max_digits=24, decimal_places=4, default=0)
+    due_date = models.DateField(null=True, blank=True)
+    client_token = models.UUIDField()
+    creation_hash = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT)
+
+    class Meta:
+        ordering = ["-created_at", "id"]
+        indexes = [
+            models.Index(fields=["company", "kind", "created_at"], name="payable_history"),
+            models.Index(
+                fields=["company", "supplier", "kind", "reference"], name="payable_reference"
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(fields=["id", "company", "tenant"], name="payable_entry_scope"),
+            models.UniqueConstraint(fields=["company", "client_token"], name="payable_retry"),
+            models.CheckConstraint(
+                condition=Q(amount__gt=0, accrual__gte=0, service_cost__gte=0),
+                name="payable_amounts",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    kind="bill",
+                    bill__isnull=True,
+                    stock_return__isnull=True,
+                    due_date__isnull=False,
+                )
+                | Q(
+                    kind="credit",
+                    bill__isnull=False,
+                    stock_return__isnull=False,
+                    due_date__isnull=True,
+                )
+                | Q(
+                    kind="payment",
+                    bill__isnull=False,
+                    stock_return__isnull=True,
+                    due_date__isnull=True,
+                ),
+                name="payable_source_kind",
             ),
         ]

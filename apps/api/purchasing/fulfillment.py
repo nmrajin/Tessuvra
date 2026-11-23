@@ -14,6 +14,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
+from accounting.payables import check_source_reversal
 from accounting.valuation import post_stock
 from foundation.access import require_permission
 from foundation.services import audit, current_revision
@@ -393,6 +394,7 @@ def reverse_receipt(actor, company_id, record_id, version, order_version, note):
             kind="reversal",
             actor=actor,
         )
+    check_source_reversal(company, receipt=row)
     post_stock(actor, company, row, receipt=True, reversal=True)
     row.reversed_by, row.reversed_at, row.reversal_reason = actor, timezone.now(), note.strip()
     row.version += 1

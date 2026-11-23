@@ -1,0 +1,14 @@
+# Supplier accounting
+
+Supplier accounting uses the same company-scoped services and ledger in SaaS and standalone installations. Enable General ledger and configure accounts for supplier payables, services, price variances and bank or cash. The workspace and Django admin share the account setup command. Mappings are fixed after setup and the mapped accounts remain active. Inventory and receipt accrual use separate control accounts.
+
+- **Supplier bill.** Select an accepted receipt and verify the listed quantities against the invoice. One active bill covers one complete receipt. Enter the supplier invoice number, amount before tax and due date. Stock must have a finalized valuation. The bill debits the original receipt accrual and recognized service expense, credits payables and puts the price difference in the configured variance account. Service-only receipts can be billed without stock valuation.
+- **Supplier credit.** Select an uncredited physical return from its supplier bill and record the supplier's credit note. The entry debits payables, credits the original return accrual and posts any difference to the variance account. A credit on a paid bill leaves a visible supplier credit balance.
+- **Supplier payment.** Record an external payment against a bill using its payment reference. The journal debits payables and credits the configured bank or cash account. Partial payments are supported. An outstanding return credit or insufficient bill balance blocks a payment.
+- **Correction.** Reverse a supplier document with a reason. The new entry carries the exact opposite journal and links to its source. Reverse payments and credits before reversing a bill. Reverse the financial match before reversing its original receipt or return. History remains available after disabling posting.
+
+All supplier journals post on an open company-local date and use the fixed ledger currency and precision. The application records supplier payments and never initiates a bank transfer. Company locks serialize source matching and settlements. Submission tokens bind retries to a user and the entered values, and active supplier references cannot be posted twice for the same document type.
+
+The workspace shows transaction history, per-bill balances, and a reconciliation of the supplier subledger with the payable control account. PostgreSQL enforces tenant policies, scoped references, immutable accounting rows, source and balance checks, and journal verification. The runtime role must pass the check for 35 protected tables and 17 guards. Journal history and corrections use the same ledger controls as the rest of Accounting.
+
+This milestone supports full-receipt matching in one currency. Multi-receipt and split invoices, unmatched bills, tax and withholding, supplier refunds, reallocating a credit to another bill, multiple cash or bank mappings, historical balances, payable aging and bank reconciliation remain open.

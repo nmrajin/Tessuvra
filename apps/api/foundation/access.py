@@ -18,6 +18,10 @@ from .models import Company, CompanyRole, Invitation, Membership, TenantMembersh
 from .tenancy import _database_scope, authorized_tenant, current_tenant_id, runtime_role_is_safe
 
 PERMISSIONS = {
+    "payables.read": "Read supplier bills and payments",
+    "payables.post": "Post supplier bills and credit notes",
+    "payables.pay": "Record supplier payments",
+    "payables.reverse": "Reverse supplier accounting documents",
     "finance.read": "Read ledger and reports",
     "finance.configure": "Configure ledger policy",
     "finance.accounts": "Maintain chart of accounts",
@@ -72,6 +76,9 @@ def require_permission(actor, company_id, permission):
     if settings.ERP_REQUIRE_ADMIN_MFA and permission in {
         "access.manage",
         "finance.configure",
+        "payables.post",
+        "payables.pay",
+        "payables.reverse",
         "finance.accounts",
         "finance.periods",
         "finance.post",

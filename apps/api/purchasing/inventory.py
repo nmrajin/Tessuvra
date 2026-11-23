@@ -10,6 +10,7 @@ from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from accounting.payables import check_source_reversal
 from accounting.valuation import post_stock
 from foundation.access import require_permission
 from foundation.services import audit
@@ -278,6 +279,7 @@ def reverse_document(actor, company_id, record_id, version, note):
             quantity=entry.quantity * (-1 if direction == "out" else 1),
             actor=actor,
         )
+    check_source_reversal(company, stock_return=row)
     post_stock(actor, company, row, reversal=True)
     row.reversed_at, row.reversed_by, row.reversal_reason = timezone.now(), actor, note.strip()
     row.version += 1

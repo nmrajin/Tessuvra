@@ -167,6 +167,11 @@ SPECTACULAR_SETTINGS = {
             ("income", "Income"),
             ("expense", "Expense"),
         ],
+        "PayableKindEnum": [
+            ("bill", "Supplier bill"),
+            ("credit", "Supplier credit note"),
+            ("payment", "Supplier payment"),
+        ],
         "JournalStatusEnum": [("draft", "Draft"), ("posted", "Posted"), ("cancelled", "Cancelled")],
         "RequisitionStatusEnum": [
             ("draft", "Draft"),

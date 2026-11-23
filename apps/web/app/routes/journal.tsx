@@ -93,6 +93,7 @@ function JournalDetail() {
       client.invalidateQueries({ queryKey: ["finance-journals"] }),
       client.invalidateQueries({ queryKey: ["finance-trial"] }),
       client.invalidateQueries({ queryKey: ["stock-values"] }),
+      client.invalidateQueries({ queryKey: ["payables"] }),
       client.invalidateQueries({ queryKey: ["finance-masters"] }),
     ]);
   };
@@ -192,6 +193,17 @@ function JournalDetail() {
             </tbody>
           </table>
         </div>
+        {row.origin === "payable" && (
+          <p>
+            Supplier accounting journal. Correct it through the source
+            transaction.{" "}
+            {c.permissions.read_payables && (
+              <Link to="../../payables" relative="path">
+                Open supplier accounting
+              </Link>
+            )}
+          </p>
+        )}
         {row.origin === "stock" && (
           <p>
             Automatic stock journal. Correct it through its source stock

@@ -236,6 +236,18 @@ export default function OrderPage() {
                 </Link>
               </p>
             )}
+            {!receipt.reversed_at &&
+              company.permissions.read_finance &&
+              company.permissions.read_payables && (
+                <p>
+                  <Link
+                    to={`../../payables?receipt=${receipt.id}`}
+                    relative="path"
+                  >
+                    Match supplier invoice to {receipt.number}
+                  </Link>
+                </p>
+              )}
             {receipt.reversed_at ? (
               <p>
                 Reversed by {receipt.reversed_by}: {receipt.reversal_reason}

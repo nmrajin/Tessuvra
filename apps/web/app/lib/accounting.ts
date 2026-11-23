@@ -13,6 +13,8 @@ export async function invalidateStockAccounting(
   await Promise.all(
     [
       "stock-values",
+      "payables",
+      "payables",
       "stock-postings",
       "stock-posting",
       "finance-journals",

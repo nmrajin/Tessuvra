@@ -15,15 +15,17 @@ This repository is an independent React Router/Vite + Django/DRF product. The le
 - Work-reference reads retain historical access when a module is disabled; creation is blocked server-side.
 - Frontend route boundaries use React Router; TanStack Query owns remote-data caching. Clear sensitive cache on logout/company switching.
 - Master-data writes use masters.services.save_master; preserve tenant/company scope, stable codes/unit semantics, expected versions and audit events. New routes must update the generated master OpenAPI/client types and pass all three contract drift checks. See docs/MASTER_DATA.md.
-- Requisition mutations use purchasing.services: expected versions, immutable submitted snapshots, retry-safe creation, independent approvals and numbering under the company lock. Preserve disabled-module historical access, generated contracts and the 33-table runtime policy check. See docs/PURCHASING.md.
+- Requisition mutations use purchasing.services: expected versions, immutable submitted snapshots, retry-safe creation, independent approvals and numbering under the company lock. Preserve disabled-module historical access, generated contracts and the 35-table runtime policy check. See docs/PURCHASING.md.
 - Business modules that are not implemented must remain unavailable, not fake working pages.
 - Run API checks/tests and frontend typecheck/build. Browser tests must use the real backend; do not replace them with mocked response tests.
 - PostgreSQL concurrency tests must run in CI. SQLite development checks cannot establish row-lock correctness.
 
 - Purchase order and stock receipt commands use purchasing.fulfillment. Preserve approved-source commitment, decimal prices/snapshots, partial receipt limits, version/idempotency checks and compensating stock entries. See docs/FULFILLMENT.md; the receipt ledger is not valuation or a financial ledger.
 
-- Stock transfer/issue/supplier-return commands use purchasing.inventory. Keep the company lock, nonnegative aggregate availability, immutable source/unit semantics, actor/content-bound retries and append-only reversals. Preserve receipt return limits/dependencies and the 33-table forced-policy guard; see docs/STOCK_CONTROL.md.
+- Stock transfer/issue/supplier-return commands use purchasing.inventory. Keep the company lock, nonnegative aggregate availability, immutable source/unit semantics, actor/content-bound retries and append-only reversals. Preserve receipt return limits/dependencies and the 35-table forced-policy guard; see docs/STOCK_CONTROL.md.
 
-- Ledger commands use accounting.services. Keep company locks, fixed currency/precision, all-preparer separation, immutable posted/cancelled rows, exact linked reversals and period controls. Require the 33-table RLS and ten-trigger runtime guard and generated accounting contract. SQLite cannot prove numeric precision or PostgreSQL safeguards; see docs/ACCOUNTING.md.
+- Ledger commands use accounting.services. Keep company locks, fixed currency/precision, all-preparer separation, immutable posted/cancelled rows, exact linked reversals and period controls. Require the 35-table RLS and seventeen-trigger runtime guard and generated accounting contract. SQLite cannot prove numeric precision or PostgreSQL safeguards; see docs/ACCOUNTING.md.
 
-- Opt-in stock valuation uses accounting.valuation within the company-locked stock command. Preserve clean-history activation, fixed account mappings, per-warehouse average costs, cumulative return clearing, exact source reversals and atomic stock/value/journal rollback. Require 33 forced-policy tables and ten enabled guards. See docs/STOCK_VALUATION.md.
+- Opt-in stock valuation uses accounting.valuation within the company-locked stock command. Preserve clean-history activation, fixed account mappings, per-warehouse average costs, cumulative return clearing, exact source reversals and atomic stock/value/journal rollback. Require 35 forced-policy tables and seventeen enabled guards. See docs/STOCK_VALUATION.md.
+
+- Supplier accounting uses accounting.payables. Keep company locking, source matching, actor-bound retries, controlled journals, positive payment limits, append-only reversals and linked-document correction order. See docs/PAYABLES.md.

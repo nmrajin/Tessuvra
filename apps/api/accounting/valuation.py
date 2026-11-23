@@ -21,6 +21,7 @@ from .models import (
     Account,
     JournalEntry,
     JournalLine,
+    PayableSetup,
     StockPosting,
     StockValuationSetup,
     StockValue,
@@ -68,6 +69,14 @@ def activate(actor, company_id, values):
         accounts[key] = account
     if len({account.pk for account in accounts.values()}) != 4:
         raise ValidationError("Use four distinct stock posting accounts.")
+    payable = PayableSetup.objects.filter(company=company).first()
+    if payable and (
+        payable.payable_account_id == accounts["clearing_account"].pk
+        or payable.bank_account_id == accounts["inventory_account"].pk
+    ):
+        raise ValidationError(
+            "Use separate accounts for cash, inventory, receipt accrual and payables."
+        )
     row = StockValuationSetup.objects.create(
         company=company, ledger=ledger, created_by=actor, **accounts
     )
@@ -90,9 +99,9 @@ def latest(company_id, warehouse_id, item_id):
     )
 
 
-def rounded(value, setup):
-    amount = value.quantize(Decimal(1).scaleb(-setup.ledger.decimal_places), rounding=ROUND_HALF_UP)
-    money(abs(amount), setup.ledger.decimal_places)
+def rounded(value, precision):
+    amount = value.quantize(Decimal(1).scaleb(-precision), rounding=ROUND_HALF_UP)
+    money(abs(amount), precision)
     return amount
 
 
@@ -108,7 +117,7 @@ def outbound(quantity, quantity_before, value_before, setup):
     return (
         value_before
         if quantity == quantity_before
-        else rounded(value_before * quantity / quantity_before, setup)
+        else rounded(value_before * quantity / quantity_before, setup.ledger.decimal_places)
     )
 
 
@@ -292,7 +301,8 @@ def _post_stock(actor, company, setup, source, *, receipt, reversal):
             quantity, value = buckets.get(bucket, state(company, movement))
             if receipt:
                 delta = rounded(
-                    movement.quantity * movement.receipt_line.order_line.unit_price, setup
+                    movement.quantity * movement.receipt_line.order_line.unit_price,
+                    setup.ledger.decimal_places,
                 )
                 clearing += delta
             elif movement.quantity < 0:
@@ -315,8 +325,11 @@ def _post_stock(actor, company, setup, source, *, receipt, reversal):
                         received_value.value_delta
                         * (already - movement.quantity)
                         / receipt_line.quantity,
-                        setup,
-                    ) - rounded(received_value.value_delta * already / receipt_line.quantity, setup)
+                        setup.ledger.decimal_places,
+                    ) - rounded(
+                        received_value.value_delta * already / receipt_line.quantity,
+                        setup.ledger.decimal_places,
+                    )
             else:
                 delta = transferred[movement.item_id]
             buckets[bucket] = (quantity + movement.quantity, value + delta)
