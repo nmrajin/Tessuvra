@@ -319,3 +319,76 @@ def test_postgres_master_edits_and_unit_archival_serialize(world):
         ]
         futures = [pool.submit(run, barrier, operation) for operation in operations]
         assert sorted(f.result(timeout=15) for f in futures) == [False, True]
+
+
+def test_master_export_requires_separate_grant_and_applies_scope_filters_and_csv_escaping(world):
+    import csv
+    from io import StringIO
+
+    from foundation.models import AuditEvent, CompanyRole, Membership
+
+    owner, member, foreign_owner, company, foreign, client = world
+    save_master(
+        Partner,
+        owner,
+        company.pk,
+        {
+            "code": "BUYER",
+            "name": "=1+1",
+            "is_customer": True,
+            "is_supplier": False,
+            "address": 'Line 1, "suite"\nLine 2',
+            "phone": "+880123",
+        },
+    )
+    save_master(Partner, owner, company.pk, {"code": "VENDOR", "name": "Vendor"})
+    save_master(
+        Partner,
+        foreign_owner,
+        foreign.pk,
+        {
+            "code": "PRIVATE",
+            "name": "Private customer",
+            "is_customer": True,
+        },
+    )
+    endpoint = (
+        f"/api/v1/tenants/{company.tenant_id}/companies/{company.pk}/master-data/export/partners/"
+    )
+    role = CompanyRole.objects.create(
+        company=company, name="Partner reader", permissions=["partners.read"]
+    )
+    Membership.objects.filter(company=company, user=member).update(custom_role=role)
+    client.force_login(member)
+    denied = client.get(endpoint, HTTP_ACCEPT="text/csv")
+    assert denied.status_code == 403
+    assert denied["Content-Type"] == "application/json"
+    client.force_login(owner)
+    response = client.get(endpoint, {"role": "customer", "active": "true"}, HTTP_ACCEPT="text/csv")
+    assert response.status_code == 200
+    assert response["Cache-Control"] == "no-store"
+    assert response["Content-Disposition"] == 'attachment; filename="tessuvra-partners.csv"'
+    rows = list(csv.DictReader(StringIO(response.content.decode("utf-8-sig"))))
+    assert [row["code"] for row in rows] == ["BUYER"]
+    assert rows[0]["name"] == "'=1+1" and rows[0]["phone"] == "'+880123"
+    assert rows[0]["address"] == 'Line 1, "suite"\nLine 2'
+    assert AuditEvent.objects.get(company=company, action="masters.exported").metadata == {
+        "kind": "partners",
+        "rows": 1,
+    }
+
+
+def test_master_export_limit_leaves_no_partial_download_or_audit(world, monkeypatch):
+    from foundation.models import AuditEvent
+
+    owner, _, _, company, _, client = world
+    for index in range(2):
+        save_master(Unit, owner, company.pk, {"code": f"EA{index}", "name": "Each"})
+    monkeypatch.setattr("masters.exports.MAX_ROWS", 1)
+    endpoint = (
+        f"/api/v1/tenants/{company.tenant_id}/companies/{company.pk}/master-data/export/units/"
+    )
+    result = client.get(endpoint)
+    assert result.status_code == 409 and result.data["code"] == "master_export_limit"
+    assert not result.has_header("Content-Disposition")
+    assert not AuditEvent.objects.filter(company=company, action="masters.exported").exists()

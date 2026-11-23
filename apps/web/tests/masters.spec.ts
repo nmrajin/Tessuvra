@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
 async function owner(page: Page) {
@@ -61,6 +62,16 @@ test("unit and item catalog persists, resolves a stale edit and isolates compani
     .getByRole("textbox", { name: "Search items", exact: true })
     .fill(itemCode);
   await expect(page.getByText(itemCode, { exact: true })).toBeVisible();
+  const downloading = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: "Download filtered CSV", exact: true })
+    .click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe("tessuvra-items.csv");
+  const csv = await readFile(await download.path(), "utf8");
+  expect(csv).toContain('"base_unit_code"');
+  expect(csv).toContain(`"${unitCode}"`);
+  expect(csv.split("\r\n").filter(Boolean)).toHaveLength(2);
   await page.reload();
   await page
     .getByRole("textbox", { name: "Search items", exact: true })

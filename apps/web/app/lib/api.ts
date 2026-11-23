@@ -37,6 +37,7 @@ export class ApiError extends Error {
 export async function request<T>(
   path: string,
   options: RequestInit = {},
+  responseType: "json" | "blob" = "json",
 ): Promise<T> {
   const csrf = document.cookie
     .split("; ")
@@ -64,6 +65,8 @@ export async function request<T>(
   };
   if (response.ok && path === "auth/logout/") announce("signed-out");
   if (response.status === 204) return undefined as T;
+  if (response.ok && responseType === "blob")
+    return (await response.blob()) as T;
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     if (body?.code === "authentication_required") {

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { Boxes, Plus, Search } from "lucide-react";
@@ -54,6 +54,35 @@ function MasterList({ kind }: { kind: MasterKind }) {
     queryKey: [...key, kind, search, active, filter, page],
     queryFn: () => request<MasterPage>(path(`${kind}/?${query}`)),
   });
+  const mayExport =
+    kind === "partners"
+      ? company.permissions.export_partners
+      : company.permissions.export_catalog;
+  const exportController = useRef<AbortController | null>(null);
+  useEffect(() => () => exportController.current?.abort(), []);
+  const exportCsv = useMutation({
+    mutationFn: async () => {
+      const controller = new AbortController();
+      exportController.current = controller;
+      const filters = new URLSearchParams(query);
+      filters.delete("page");
+      const blob = await request<Blob>(
+        path(`master-data/export/${kind}/?${filters}`),
+        { signal: controller.signal },
+        "blob",
+      );
+      if (controller.signal.aborted) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `tessuvra-${kind}.csv`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await client.invalidateQueries({
+        queryKey: ["activity", company.tenant.id, company.company.id],
+      });
+    },
+  });
   const manage =
     kind === "partners"
       ? company.permissions.manage_partners
@@ -80,7 +109,7 @@ function MasterList({ kind }: { kind: MasterKind }) {
           <h1>{label}</h1>
           <p className="muted">
             {kind === "items"
-              ? "The shared catalog for purchase requests and your company’s future sales and inventory workflows."
+              ? "The shared catalog for purchase requests, stock and sales orders."
               : kind === "units"
                 ? "Define the base units your company uses to describe quantities."
                 : "Keep one record for each business partner, with customer and supplier roles."}
@@ -90,6 +119,15 @@ function MasterList({ kind }: { kind: MasterKind }) {
           <button className="secondary" onClick={refresh}>
             Refresh records
           </button>
+          {mayExport && (
+            <button
+              className="secondary"
+              onClick={() => exportCsv.mutate()}
+              disabled={exportCsv.isPending}
+            >
+              {exportCsv.isPending ? "Preparing CSV…" : "Download filtered CSV"}
+            </button>
+          )}
           {manage && (
             <button
               className="primary"
@@ -104,6 +142,7 @@ function MasterList({ kind }: { kind: MasterKind }) {
           )}
         </div>
       </section>
+      {exportCsv.error && <ErrorNotice error={exportCsv.error} />}
       {saved && (
         <p role="status" className="success">
           {saved} saved.

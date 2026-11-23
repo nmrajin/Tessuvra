@@ -202,7 +202,7 @@
         "type": "string"
       },
       "CompanyPermissionEnum": {
-        "description": "* `sales.read` - sales.read\n* `sales.order` - sales.order\n* `sales.cancel` - sales.cancel\n* `payables.read` - payables.read\n* `payables.post` - payables.post\n* `payables.pay` - payables.pay\n* `payables.reverse` - payables.reverse\n* `finance.read` - finance.read\n* `finance.configure` - finance.configure\n* `finance.accounts` - finance.accounts\n* `finance.periods` - finance.periods\n* `finance.draft` - finance.draft\n* `finance.post` - finance.post\n* `finance.reverse` - finance.reverse\n* `inventory.transfer` - inventory.transfer\n* `inventory.issue` - inventory.issue\n* `inventory.reverse` - inventory.reverse\n* `purchasing.return` - purchasing.return\n* `purchasing.order` - purchasing.order\n* `purchasing.receive` - purchasing.receive\n* `purchasing.reverse` - purchasing.reverse\n* `inventory.read` - inventory.read\n* `inventory.manage` - inventory.manage\n* `purchasing.read` - purchasing.read\n* `purchasing.create` - purchasing.create\n* `purchasing.manage` - purchasing.manage\n* `purchasing.approve` - purchasing.approve\n* `purchasing.configure` - purchasing.configure\n* `catalog.read` - catalog.read\n* `catalog.manage` - catalog.manage\n* `partners.read` - partners.read\n* `partners.manage` - partners.manage\n* `configuration.read` - configuration.read\n* `configuration.draft` - configuration.draft\n* `configuration.publish` - configuration.publish\n* `work.read` - work.read\n* `work.create` - work.create\n* `audit.read` - audit.read",
+        "description": "* `sales.read` - sales.read\n* `sales.order` - sales.order\n* `sales.cancel` - sales.cancel\n* `payables.read` - payables.read\n* `payables.post` - payables.post\n* `payables.pay` - payables.pay\n* `payables.reverse` - payables.reverse\n* `finance.read` - finance.read\n* `finance.configure` - finance.configure\n* `finance.accounts` - finance.accounts\n* `finance.periods` - finance.periods\n* `finance.draft` - finance.draft\n* `finance.post` - finance.post\n* `finance.reverse` - finance.reverse\n* `inventory.transfer` - inventory.transfer\n* `inventory.issue` - inventory.issue\n* `inventory.reverse` - inventory.reverse\n* `purchasing.return` - purchasing.return\n* `purchasing.order` - purchasing.order\n* `purchasing.receive` - purchasing.receive\n* `purchasing.reverse` - purchasing.reverse\n* `inventory.read` - inventory.read\n* `inventory.manage` - inventory.manage\n* `purchasing.read` - purchasing.read\n* `purchasing.create` - purchasing.create\n* `purchasing.manage` - purchasing.manage\n* `purchasing.approve` - purchasing.approve\n* `purchasing.configure` - purchasing.configure\n* `catalog.read` - catalog.read\n* `catalog.export` - catalog.export\n* `catalog.manage` - catalog.manage\n* `partners.read` - partners.read\n* `partners.export` - partners.export\n* `partners.manage` - partners.manage\n* `configuration.read` - configuration.read\n* `configuration.draft` - configuration.draft\n* `configuration.publish` - configuration.publish\n* `work.read` - work.read\n* `work.create` - work.create\n* `audit.read` - audit.read",
         "enum": [
           "sales.read",
           "sales.order",
@@ -233,8 +233,10 @@
           "purchasing.approve",
           "purchasing.configure",
           "catalog.read",
+          "catalog.export",
           "catalog.manage",
           "partners.read",
+          "partners.export",
           "partners.manage",
           "configuration.read",
           "configuration.draft",
@@ -906,7 +908,7 @@
             "items": {
               "$ref": "#/components/schemas/CompanyPermissionEnum"
             },
-            "maxItems": 38,
+            "maxItems": 40,
             "type": "array"
           }
         },
@@ -1163,6 +1165,12 @@
           "draft_journals": {
             "type": "boolean"
           },
+          "export_catalog": {
+            "type": "boolean"
+          },
+          "export_partners": {
+            "type": "boolean"
+          },
           "issue_orders": {
             "type": "boolean"
           },
@@ -1262,6 +1270,8 @@
           "create_work_reference",
           "draft_configuration",
           "draft_journals",
+          "export_catalog",
+          "export_partners",
           "issue_orders",
           "issue_stock",
           "manage_access",

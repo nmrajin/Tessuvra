@@ -125,6 +125,24 @@ def page_schema(name, serializer):
 ERRORS = {400: ErrorEnvelope, 403: ErrorEnvelope, 404: ErrorEnvelope, 409: ErrorEnvelope}
 
 
+def master_rows(model, company_id, params):
+    rows = model.objects.filter(company_id=company_id)
+    if model is Item:
+        rows = rows.select_related("base_unit")
+    if "active" in params:
+        rows = rows.filter(is_active=params["active"])
+    if search := params.get("search"):
+        rows = rows.filter(Q(code__icontains=search) | Q(name__icontains=search))
+    if model is Item and "kind" in params:
+        rows = rows.filter(kind=params["kind"])
+    if model is Partner and "role" in params:
+        if params["role"] in {"customer", "both"}:
+            rows = rows.filter(is_customer=True)
+        if params["role"] in {"supplier", "both"}:
+            rows = rows.filter(is_supplier=True)
+    return rows
+
+
 class MasterList(TenantAPIView):
     model = None
     read_serializer = None
@@ -137,20 +155,7 @@ class MasterList(TenantAPIView):
         query = self.query_serializer(data=request.query_params.dict())
         query.is_valid(raise_exception=True)
         params = query.validated_data
-        rows = self.model.objects.filter(company_id=company_id)
-        if self.model is Item:
-            rows = rows.select_related("base_unit")
-        if "active" in params:
-            rows = rows.filter(is_active=params["active"])
-        if search := params.get("search"):
-            rows = rows.filter(Q(code__icontains=search) | Q(name__icontains=search))
-        if self.model is Item and "kind" in params:
-            rows = rows.filter(kind=params["kind"])
-        if self.model is Partner and "role" in params:
-            if params["role"] in {"customer", "both"}:
-                rows = rows.filter(is_customer=True)
-            if params["role"] in {"supplier", "both"}:
-                rows = rows.filter(is_supplier=True)
+        rows = master_rows(self.model, company_id, params)
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(rows, request)
         return paginator.get_paginated_response(self.read_serializer(page, many=True).data)
