@@ -349,6 +349,19 @@ test("valuation activation, source journals and reconciled costs use the real ba
     await expect(
       page.getByText("25.50 BDT", { exact: true }).first(),
     ).toBeVisible();
+    await page
+      .getByRole("link", { name: "Supplier aging report", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Supplier aging", exact: true }),
+    ).toBeVisible();
+    const balanceRow = page.getByRole("row").filter({ hasText: supplier.code });
+    await expect(
+      balanceRow.getByRole("cell", { name: "25.50", exact: true }).first(),
+    ).toBeVisible();
+    await scan(page);
+    await narrow(page);
+    await page.goto(billUrl);
     await scan(page);
     await narrow(page);
     await page

@@ -182,3 +182,54 @@ def test_postgres_payables_protected_under_runtime_role(world, runtime_role):
         with _database_scope(None):
             assert not PayableSetup.all_objects.exists()
             assert not PayableEntry.all_objects.exists()
+
+
+def test_supplier_aging_applies_cutoff_and_due_date_buckets(world, monkeypatch):
+    from datetime import timedelta
+
+    state, setup = supplier_setup(world)
+    owner, company, _, _, _, client, _, _ = state
+    today = company_day(company)
+    receipt = receive(state, "2")
+    bill, _ = post(
+        owner,
+        company.pk,
+        "bill",
+        receipt.pk,
+        uuid.uuid4(),
+        "AGING-1",
+        "24.69",
+        due_date=today - timedelta(days=31),
+    )
+    monkeypatch.setattr(
+        "accounting.payables.company_day", lambda company: today + timedelta(days=1)
+    )
+    command(state, "payment", bill, "10", "AGING-PAYMENT")
+    prefix = f"/api/v1/tenants/{company.tenant_id}/companies/{company.pk}/payables/aging/"
+
+    previous = client.get(prefix, {"as_of": today})
+    assert previous.status_code == 200, previous.data
+    earlier = previous.json()
+    assert earlier["count"] == 1
+    assert earlier["totals"]["overdue_31_60"] == "24.6900"
+    assert earlier["ledger_total"] == "24.6900" and earlier["difference"] == "0.0000"
+    report = client.get(prefix, {"as_of": today + timedelta(days=1)}).json()
+    assert report["results"][0]["supplier_name"] == "Supplier"
+    assert report["results"][0]["overdue_31_60"] == "14.6900"
+    assert report["ledger_total"] == "14.6900" and report["difference"] == "0.0000"
+
+
+def test_supplier_aging_separates_credits_after_settlement(world):
+    state, setup = supplier_setup(world)
+    owner, company, _, _, _, client, _, _ = state
+    receipt = receive(state, "2")
+    bill, _ = command(state, "bill", receipt, "24.69", "AGING-2")
+    command(state, "payment", bill, "24.69", "AGING-PAID")
+    returned = return_stock(state, receipt)
+    command(state, "credit", returned, "12.35", "AGING-CREDIT")
+    path = f"/api/v1/tenants/{company.tenant_id}/companies/{company.pk}/payables/aging/"
+    report = client.get(path, {"as_of": company_day(company)}).json()
+    assert report["totals"]["current"] == "0.0000"
+    assert report["totals"]["supplier_credits"] == "12.3500"
+    assert report["totals"]["net"] == "-12.3500"
+    assert report["ledger_total"] == "-12.3500" and report["difference"] == "0.0000"

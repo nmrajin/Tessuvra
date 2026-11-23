@@ -23,6 +23,7 @@ from .payables_api import (
     PayableSetupView,
     PayableSummary,
     PendingCredits,
+    SupplierAging,
 )
 from .valuation_api import PostingDetail, PostingList, ValuationSetupView, ValueReport
 
@@ -32,6 +33,7 @@ urlpatterns = [
     path(prefix + "payables/", PayableList.as_view()),
     path(prefix + "payables/receipts/", BillableReceipts.as_view()),
     path(prefix + "payables/summary/", PayableSummary.as_view()),
+    path(prefix + "payables/aging/", SupplierAging.as_view()),
     path(prefix + "payables/receipts/<uuid:record_id>/", PayableReceipt.as_view()),
     path(prefix + "payables/<uuid:record_id>/", PayableDetail.as_view()),
     path(prefix + "payables/<uuid:record_id>/reverse/", PayableReverse.as_view()),

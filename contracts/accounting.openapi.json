@@ -134,6 +134,55 @@
         ],
         "type": "object"
       },
+      "AgingAmounts": {
+        "properties": {
+          "current": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "net": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "overdue_1_30": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "overdue_31_60": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "overdue_61_90": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "overdue_91_plus": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "supplier_credits": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current",
+          "net",
+          "overdue_1_30",
+          "overdue_31_60",
+          "overdue_61_90",
+          "overdue_91_plus",
+          "supplier_credits"
+        ],
+        "type": "object"
+      },
       "BillableReceiptPage": {
         "properties": {
           "count": {
@@ -1680,6 +1729,127 @@
           "next",
           "previous",
           "results"
+        ],
+        "type": "object"
+      },
+      "SupplierAgingRead": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "decimal_places": {
+            "type": "integer"
+          },
+          "difference": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "ledger_total": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierAgingRow"
+            },
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/AgingAmounts"
+          }
+        },
+        "required": [
+          "as_of",
+          "count",
+          "currency",
+          "decimal_places",
+          "difference",
+          "ledger_total",
+          "next",
+          "previous",
+          "results",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "SupplierAgingRow": {
+        "properties": {
+          "current": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "net": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "overdue_1_30": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "overdue_31_60": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "overdue_61_90": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "overdue_91_plus": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "supplier_code": {
+            "type": "string"
+          },
+          "supplier_credits": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "supplier_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "supplier_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "current",
+          "net",
+          "overdue_1_30",
+          "overdue_31_60",
+          "overdue_61_90",
+          "overdue_91_plus",
+          "supplier_code",
+          "supplier_credits",
+          "supplier_id",
+          "supplier_name"
         ],
         "type": "object"
       },
@@ -4248,6 +4418,108 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PayableRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "payables"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/aging/": {
+      "get": {
+        "operationId": "payables_aging",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierAgingRead"
                 }
               }
             },

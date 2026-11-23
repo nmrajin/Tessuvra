@@ -14,14 +14,14 @@
 - Stock transfers, company-use issues and supplier returns with reasoned append-only reversals, nonnegative stock, retry tokens and receipt dependency checks. See STOCK_CONTROL.md.
 - Single-currency manual ledger with fixed precision, scoped accounts/periods, all-preparer posting separation, immutable posted journals, exact dated reversals and cumulative trial balance. PostgreSQL enforces 17 financial and source guards. See ACCOUNTING.md.
 - Opt-in per-warehouse moving-average stock valuation with receipt/issue/return accounting, cost-preserving transfers, exact dependent source reversals and dated inventory/ledger reconciliation. Existing stock history requires an explicit migration. See STOCK_VALUATION.md.
-- Supplier accounting covers whole-receipt bills, physical return credit notes, partial payment records, linked reversals and payable control-account reconciliation. See PAYABLES.md.
+- Supplier accounting covers whole-receipt bills, physical return credit notes, partial payment records, linked reversals, dated supplier aging and payable control-account reconciliation. See PAYABLES.md.
 - Generated accounting and purchasing OpenAPI/client contracts and drift checks alongside the master contract. A generated foundation contract covers sessions, authentication, MFA, access, configuration, work references and activity.
 - Separate process/readiness probes plus PostgreSQL archive and isolated restore tooling. The GitHub check rehearses restoration with the real schema and demo data. Live operational acceptance remains open.
 - Production SPA CSP generated from bootstrap-script hashes, common security/no-store headers, Nginx IP limits, compressed immutable assets, readable branding/contrast, keyboard-safe mobile navigation and accessible error feedback. Dependency scans, axe, Lighthouse and an Nginx smoke check are included in CI.
 
 ## Verification
 
-- Local backend: 147 tests pass on explicit development SQLite; thirty-five PostgreSQL-only concurrency/RLS cases skip. Both SaaS and standalone requisition lifecycles are exercised.
+- Local backend: 149 tests pass on explicit development SQLite; thirty-five PostgreSQL-only concurrency/RLS cases skip. Both SaaS and standalone requisition lifecycles are exercised.
 - Browser suite: 21 Chromium scenarios against the real backend and production SPA. It covers existing access/MFA/admin/configuration/master flows, independent requester-to-approver requisitions, warehouse transfers/issues/supplier returns and dependent reversals, independent ledger posting/period closure/trial balance, supplier invoice/payment posting and correction, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
 - Production login Lighthouse after correction: 95 performance, 100 accessibility, 100 best practices in one local mobile lab run. This is not a field metric or certification of all ERP screens.
 - Ruff, Prettier, TypeScript/build, Django system/migration checks and all four generated-contract checks pass locally. Installed Python and npm scans find zero known advisories following dependency upgrades.

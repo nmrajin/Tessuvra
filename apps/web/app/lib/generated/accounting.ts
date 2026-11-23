@@ -212,6 +212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/aging/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["payables_aging"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/receipts/": {
         parameters: {
             query?: never;
@@ -422,6 +438,22 @@ export interface components {
             kind: components["schemas"]["FinanceAccountKindEnum"];
             name: string;
             version: number;
+        };
+        AgingAmounts: {
+            /** Format: decimal */
+            current: string;
+            /** Format: decimal */
+            net: string;
+            /** Format: decimal */
+            overdue_1_30: string;
+            /** Format: decimal */
+            overdue_31_60: string;
+            /** Format: decimal */
+            overdue_61_90: string;
+            /** Format: decimal */
+            overdue_91_plus: string;
+            /** Format: decimal */
+            supplier_credits: string;
         };
         BillableReceiptPage: {
             count: number;
@@ -841,6 +873,43 @@ export interface components {
             /** Format: uri */
             previous: string | null;
             results: components["schemas"]["PostingSummary"][];
+        };
+        SupplierAgingRead: {
+            /** Format: date */
+            as_of: string;
+            count: number;
+            currency: string;
+            decimal_places: number;
+            /** Format: decimal */
+            difference: string;
+            /** Format: decimal */
+            ledger_total: string;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["SupplierAgingRow"][];
+            totals: components["schemas"]["AgingAmounts"];
+        };
+        SupplierAgingRow: {
+            /** Format: decimal */
+            current: string;
+            /** Format: decimal */
+            net: string;
+            /** Format: decimal */
+            overdue_1_30: string;
+            /** Format: decimal */
+            overdue_31_60: string;
+            /** Format: decimal */
+            overdue_61_90: string;
+            /** Format: decimal */
+            overdue_91_plus: string;
+            supplier_code: string;
+            /** Format: decimal */
+            supplier_credits: string;
+            /** Format: uuid */
+            supplier_id: string;
+            supplier_name: string;
         };
         TrialRead: {
             /** Format: date */
@@ -2156,6 +2225,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayableRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payables_aging: {
+        parameters: {
+            query: {
+                as_of: string;
+                page?: number;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierAgingRead"];
                 };
             };
             400: {

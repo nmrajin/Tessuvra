@@ -122,6 +122,11 @@ export default function Payables() {
         <>
           <section className="panel document-details">
             <h2>Supplier balances</h2>
+            <p>
+              <Link to="../payables-aging" relative="path">
+                Supplier aging report
+              </Link>
+            </p>
             {summary.error && <ErrorNotice error={summary.error} />}
             {summary.isPending && <Loading />}
             {summary.data && (

@@ -23,6 +23,7 @@ export default [
     route("journals", "routes/journals.tsx"),
     route("journals/:journalId", "routes/journal.tsx"),
     route("payables", "routes/payables.tsx"),
+    route("payables-aging", "routes/payables-aging.tsx"),
     route("valuation", "routes/valuation.tsx"),
     route("trial-balance", "routes/trial-balance.tsx"),
     route("stock", "routes/stock.tsx"),

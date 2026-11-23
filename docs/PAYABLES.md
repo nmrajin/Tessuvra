@@ -11,4 +11,6 @@ All supplier journals post on an open company-local date and use the fixed ledge
 
 The workspace shows transaction history, per-bill balances, and a reconciliation of the supplier subledger with the payable control account. PostgreSQL enforces tenant policies, scoped references, immutable accounting rows, source and balance checks, and journal verification. The runtime role must pass the check for 35 protected tables and 17 guards. Journal history and corrections use the same ledger controls as the rest of Accounting.
 
-This milestone supports full-receipt matching in one currency. Multi-receipt and split invoices, unmatched bills, tax and withholding, supplier refunds, reallocating a credit to another bill, multiple cash or bank mappings, historical balances, payable aging and bank reconciliation remain open.
+The dated supplier aging report groups open bills into current, 1–30, 31–60, 61–90 and 91+ days overdue according to the invoice due date. Credits after settlement are shown separately. It includes only postings made through the selected date and reconciles its all-page total with the payable control account at that date.
+
+This milestone supports full-receipt matching in one currency. Multi-receipt and split invoices, unmatched bills, tax and withholding, supplier refunds, reallocating a credit to another bill, multiple cash or bank mappings, historical opening balances and bank reconciliation remain open.

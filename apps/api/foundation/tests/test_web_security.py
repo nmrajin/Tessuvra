@@ -114,6 +114,7 @@ def test_readiness_requires_current_migrations_and_safe_role(client, settings, m
     assert client.get("/health/").status_code == 200
 
 
+@pytest.mark.django_db(transaction=True)
 def test_postgres_readiness_checks_the_actual_runtime_role(client, settings, runtime_role):
     settings.ERP_ENFORCE_RUNTIME_ROLE = True
     assert client.get("/ready/").status_code == 503

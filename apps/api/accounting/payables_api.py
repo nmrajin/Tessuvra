@@ -1,6 +1,18 @@
+from datetime import date
 from decimal import Decimal, localcontext
 
-from django.db.models import Case, DecimalField, F, OuterRef, Q, Subquery, Sum, Value, When
+from django.db.models import (
+    Case,
+    DecimalField,
+    ExpressionWrapper,
+    F,
+    OuterRef,
+    Q,
+    Subquery,
+    Sum,
+    Value,
+    When,
+)
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -418,3 +430,143 @@ class BillableReceipts(TenantAPIView):
         pager = PageNumberPagination()
         rows = pager.paginate_queryset(receipts.order_by("-created_at", "id"), request)
         return pager.get_paginated_response(BillableReceiptRead(rows, many=True).data)
+
+
+class AgingQuery(StrictInput, serializers.Serializer):
+    as_of = serializers.DateField()
+    page = serializers.IntegerField(min_value=1, required=False)
+
+
+class AgingAmounts(serializers.Serializer):
+    current = serializers.DecimalField(max_digits=38, decimal_places=4)
+    overdue_1_30 = serializers.DecimalField(max_digits=38, decimal_places=4)
+    overdue_31_60 = serializers.DecimalField(max_digits=38, decimal_places=4)
+    overdue_61_90 = serializers.DecimalField(max_digits=38, decimal_places=4)
+    overdue_91_plus = serializers.DecimalField(max_digits=38, decimal_places=4)
+    supplier_credits = serializers.DecimalField(max_digits=38, decimal_places=4)
+    net = serializers.DecimalField(max_digits=38, decimal_places=4)
+
+
+class SupplierAgingRow(AgingAmounts):
+    supplier_id = serializers.UUIDField()
+    supplier_code = serializers.CharField()
+    supplier_name = serializers.CharField(source="directory_name")
+
+
+class SupplierAgingRead(serializers.Serializer):
+    as_of = serializers.DateField()
+    currency = serializers.CharField()
+    decimal_places = serializers.IntegerField()
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = SupplierAgingRow(many=True)
+    totals = AgingAmounts()
+    ledger_total = serializers.DecimalField(max_digits=38, decimal_places=4)
+    difference = serializers.DecimalField(max_digits=38, decimal_places=4)
+
+
+def aging_bills(company_id, as_of):
+    posted = payable_rows(company_id).filter(journal__entry_date__lte=as_of)
+    reversed_ids = posted.filter(reverses__isnull=False).values("reverses_id")
+    settled = (
+        posted.filter(bill_id=OuterRef("pk"))
+        .order_by()
+        .values("bill_id")
+        .annotate(
+            total=Sum(settlement_effect(), output_field=TOTAL),
+        )
+        .values("total")
+    )
+    return (
+        posted.filter(kind="bill", reverses__isnull=True)
+        .exclude(pk__in=reversed_ids)
+        .annotate(
+            open_amount=ExpressionWrapper(
+                F("amount")
+                - Coalesce(
+                    Subquery(settled, output_field=TOTAL), Value(Decimal(0)), output_field=TOTAL
+                ),
+                output_field=TOTAL,
+            )
+        )
+        .exclude(open_amount=0)
+    )
+
+
+def aging_buckets(as_of):
+    def before(days):
+        return date.fromordinal(max(1, as_of.toordinal() - days))
+
+    ranges = {
+        "current": Q(due_date__gte=as_of),
+        "overdue_1_30": Q(due_date__gte=before(30), due_date__lt=as_of),
+        "overdue_31_60": Q(due_date__gte=before(60), due_date__lt=before(30)),
+        "overdue_61_90": Q(due_date__gte=before(90), due_date__lt=before(60)),
+        "overdue_91_plus": Q(due_date__lt=before(90)),
+    }
+    return {
+        **{
+            label: Sum(
+                "open_amount", filter=window & Q(open_amount__gt=0), default=0, output_field=TOTAL
+            )
+            for label, window in ranges.items()
+        },
+        "supplier_credits": Sum(
+            -F("open_amount"), filter=Q(open_amount__lt=0), default=0, output_field=TOTAL
+        ),
+        "net": Sum("open_amount", default=0, output_field=TOTAL),
+    }
+
+
+class SupplierAging(TenantAPIView):
+    @extend_schema(
+        operation_id="payables_aging",
+        parameters=[AgingQuery],
+        responses={200: SupplierAgingRead, **ERRORS},
+    )
+    def get(self, request, company_id):
+        authorize(request.user, company_id)
+        values = validate(AgingQuery, request.query_params.dict())
+        as_of = values["as_of"]
+        with report_scope(request.user, company_id) as member, localcontext() as context:
+            context.prec = 48
+            setup = get_object_or_404(PayableSetup.objects, company_id=company_id)
+            ledger = ledger_for(member.company)
+            bills = aging_bills(company_id, as_of)
+            amounts = aging_buckets(as_of)
+            totals = bills.aggregate(**amounts)
+            grouped = (
+                bills.order_by()
+                .values(
+                    "supplier_id",
+                    directory_name=F("supplier__name"),
+                    supplier_code=F("supplier__code"),
+                )
+                .annotate(**amounts)
+                .order_by("supplier_code", "supplier_id")
+            )
+            control = JournalLine.objects.filter(
+                company_id=company_id,
+                journal__status="posted",
+                journal__entry_date__lte=as_of,
+                account_id=setup.payable_account_id,
+            ).aggregate(total=Sum(F("credit") - F("debit"), default=0, output_field=TOTAL))["total"]
+            pager = PageNumberPagination()
+            page = pager.paginate_queryset(grouped, request)
+            return Response(
+                SupplierAgingRead(
+                    {
+                        "as_of": as_of,
+                        "currency": ledger.currency,
+                        "decimal_places": ledger.decimal_places,
+                        "count": pager.page.paginator.count,
+                        "next": pager.get_next_link(),
+                        "previous": pager.get_previous_link(),
+                        "results": page,
+                        "totals": totals,
+                        "ledger_total": control,
+                        "difference": totals["net"] - control,
+                    }
+                ).data
+            )
