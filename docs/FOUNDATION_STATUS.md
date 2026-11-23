@@ -32,7 +32,7 @@
 
 ## Remaining full-product scope
 
-This increment covers procurement, stock control, ledger, valuation, supplier accounting and sales order intake. Sales fulfilment, stock opening/count adjustments/reservations/historical migration, customer invoicing and receivables, advanced payables, bank reconciliation and financial statements, people/payroll and manufacturing remain unimplemented business modules. Their transaction pages cannot be enabled as fake capabilities.
+This increment covers procurement, stock control, ledger, valuation, supplier accounting and sales order intake. Sales fulfilment, stock opening and count adjustments, reservations, historical migration, customer invoicing and receivables, advanced payables, tax localization, foreign currency, bank reconciliation and financial statements remain open. People, attendance, payroll, project costing, manufacturing, batches, serial tracking and quality control are also pending.
 
 Customer signup, email delivery, password/operator recovery, passkeys, and authentication-event reporting remain follow-ups. Invitation creation returns a link for deliberate private sharing and does not send email. File storage, bulk imports, exports of additional modules, external workers/search and tenant quotas need scoped implementations.
 
@@ -40,9 +40,10 @@ Hosted subscriptions/entitlements, standalone offline distribution and live upgr
 
 ## Next implementation sequence
 
-1. Finish identity recovery, invitation email delivery and operational controls.
-2. Extend supplier invoice matching and settlement, add historical inventory migration, then build customer invoicing, receivables, bank reconciliation and close.
-3. Extend confirmed sales orders into fulfilment, customer invoicing and collections, then add people and manufacturing workflows and industry presets.
-4. Complete commercial entitlements, SaaS billing and standalone installation/upgrade/recovery acceptance alongside the business roadmap.
+1. Extend confirmed sales orders into dispatch and service delivery, with reservations, stock reversals and costing. Use fulfilled orders for customer invoicing, receivables and collections.
+2. Add inventory opening balances and count adjustments, historical inventory migration, broader supplier invoice matching and settlement, bank reconciliation and close.
+3. Implement identity recovery, invitation email delivery, bulk imports and additional operational controls alongside the business work.
+4. Add people, projects and payroll, manufacturing, and company configuration for supported rules, reports and industry presets.
+5. Complete entitlements, SaaS billing and live hosted and dedicated installation, monitoring, upgrade and recovery acceptance.
 
 See [requisition rules](PURCHASING.md), [web audit](WEB_AUDIT.md), [master data](MASTER_DATA.md), [access](ACCESS.md), [tenancy](TENANCY.md) and [product direction](SAAS_DIRECTION.md). Source belongs in the private [GitHub](https://github.com/nmrajin/Tessuvra) and [GitLab](https://gitlab.com/nmrajin/Tessuvra) repositories.

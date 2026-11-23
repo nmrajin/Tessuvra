@@ -119,7 +119,7 @@ A customer changes supported settings and published templates through scoped adm
 
 ## Current foundation and next implementation order
 
-The foundation now includes customer accounts/memberships, company ownership, tenant-aware API/frontend/admin context, PostgreSQL row policies, same-tenant relationship constraints and standalone account selection. It still has no subscription implementation, production installer, file/queue infrastructure or full ERP transaction modules. Runtime-role and migration tests extend the original foundation checks; actual CI results are recorded on the source reviews. This increment does not complete all hosted-SaaS acceptance gates.
+The 23 November 2026 foundation includes customer accounts, company memberships, tenant-aware API and admin access, PostgreSQL row policies and dedicated customer selection. Procurement, receipt stock, warehouse stock control, valuation, the manual ledger, supplier accounting and sales order confirmation are usable in both modes. The dedicated HTTPS installer packages a customer database and restricted runtime role. The source reviews record CI evidence for installation, TLS, migrations and isolated archive restoration. Live install, upgrade, restore and monitoring acceptance remain open for each target. Hosted subscriptions, file and queue infrastructure and the remaining ERP workflows are in development. See [foundation status](FOUNDATION_STATUS.md) and [dedicated installation](STANDALONE.md).
 
 | Milestone | Concrete result | Exit evidence |
 |---|---|---|
