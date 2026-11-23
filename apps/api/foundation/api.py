@@ -6,6 +6,7 @@ from django.contrib.auth import authenticate, login, logout
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotAuthenticated, NotFound, PermissionDenied
 from rest_framework.pagination import PageNumberPagination
@@ -15,6 +16,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework.views import exception_handler as drf_exception_handler
 
+from . import schema
 from .access import permissions_for, require_permission
 from .configuration import MODULES, default_configuration
 from .models import AuditEvent, ConfigurationRevision, Membership, TenantMembership, WorkReference
@@ -69,9 +71,14 @@ class LoginInput(StrictInput, serializers.Serializer):
     password = serializers.CharField(trim_whitespace=False, max_length=256)
 
 
+@extend_schema_field(schema.ConfigurationPayload)
+class ConfigurationPayloadField(serializers.JSONField):
+    pass
+
+
 class DraftInput(StrictInput, serializers.Serializer):
     base_version = serializers.IntegerField(min_value=0)
-    payload = serializers.JSONField()
+    payload = ConfigurationPayloadField()
 
 
 class WorkSerializer(StrictInput, serializers.ModelSerializer):
@@ -81,7 +88,7 @@ class WorkSerializer(StrictInput, serializers.ModelSerializer):
         read_only_fields = ["id", "created_at"]
 
 
-def revision_data(revision):
+def revision_data(revision, user):
     if revision is None:
         return None
     return {
@@ -91,6 +98,8 @@ def revision_data(revision):
         "status": revision.status,
         "payload": revision.payload,
         "created_at": revision.created_at,
+        "created_by": revision.created_by.email,
+        "prepared_by_me": revision.created_by_id == user.pk,
         "published_at": revision.published_at,
     }
 
@@ -99,6 +108,9 @@ def revision_data(revision):
 class SessionView(APIView):
     permission_classes = [AllowAny]
 
+    @extend_schema(
+        operation_id="session_read", responses={200: schema.SessionRead, **schema.ERRORS}
+    )
     def get(self, request):
         if not request.user.is_authenticated:
             return Response(
@@ -159,6 +171,11 @@ class LoginView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
 
+    @extend_schema(
+        operation_id="auth_login",
+        responses={200: schema.LoginRead, **schema.ERRORS},
+        request=LoginInput,
+    )
     def post(self, request):
         values = LoginInput(data=request.data)
         values.is_valid(raise_exception=True)
@@ -186,6 +203,7 @@ class LoginView(APIView):
 
 @method_decorator(csrf_protect, name="dispatch")
 class LogoutView(APIView):
+    @extend_schema(operation_id="auth_logout", responses={204: None, **schema.ERRORS}, request=None)
     def post(self, request):
         logout(request)
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -213,6 +231,9 @@ class TenantAPIView(APIView):
 
 
 class BootstrapView(TenantAPIView):
+    @extend_schema(
+        operation_id="workspace_read", responses={200: schema.BootstrapRead, **schema.ERRORS}
+    )
     def get(self, request, company_id):
         member = membership_for(request.user, company_id)
         grants = permissions_for(member)
@@ -231,49 +252,11 @@ class BootstrapView(TenantAPIView):
                 },
                 "role": member.role,
                 "permissions": {
-                    "configure_company": "configuration.read" in grants,
-                    "draft_configuration": "configuration.draft" in grants,
-                    "publish_configuration": "configuration.publish" in grants,
-                    "read_work_reference": "work.read" in grants,
-                    "create_work_reference": "work.create" in grants,
-                    "read_activity": "audit.read" in grants,
-                    "manage_access": "access.manage" in grants,
-                    "read_catalog": "catalog.read" in grants,
-                    "manage_catalog": "catalog.manage" in grants,
-                    "read_partners": "partners.read" in grants,
-                    "manage_partners": "partners.manage" in grants,
-                    **{
-                        key: grant in grants
-                        for key, grant in {
-                            "issue_orders": "purchasing.order",
-                            "receive_orders": "purchasing.receive",
-                            "reverse_receipts": "purchasing.reverse",
-                            "read_inventory": "inventory.read",
-                            "manage_inventory": "inventory.manage",
-                            "transfer_stock": "inventory.transfer",
-                            "issue_stock": "inventory.issue",
-                            "reverse_stock": "inventory.reverse",
-                            "return_stock": "purchasing.return",
-                            "read_finance": "finance.read",
-                            "read_payables": "payables.read",
-                            "post_payables": "payables.post",
-                            "pay_suppliers": "payables.pay",
-                            "reverse_payables": "payables.reverse",
-                            "configure_finance": "finance.configure",
-                            "manage_accounts": "finance.accounts",
-                            "manage_periods": "finance.periods",
-                            "draft_journals": "finance.draft",
-                            "post_journals": "finance.post",
-                            "reverse_journals": "finance.reverse",
-                        }.items()
-                    },
-                    **{
-                        f"{verb}_requisitions": f"purchasing.{verb}" in grants
-                        for verb in ["read", "create", "manage", "approve", "configure"]
-                    },
+                    key: grant in grants for key, grant in schema.BOOTSTRAP_GRANTS.items()
                 },
                 "configuration": {
                     "version": revision.version if revision else 0,
+                    "requires_independent_review": settings.ERP_REQUIRE_CONFIG_REVIEW,
                     "payload": payload,
                 },
                 "module_registry": MODULES,
@@ -282,27 +265,57 @@ class BootstrapView(TenantAPIView):
 
 
 class ConfigurationView(TenantAPIView):
+    @extend_schema(
+        operation_id="configuration_history",
+        responses={200: schema.RevisionHistory, **schema.ERRORS},
+        parameters=[schema.PAGE_PARAMETER],
+    )
     def get(self, request, company_id):
         member = require_permission(request.user, company_id, "configuration.read")
-        revisions = ConfigurationRevision.objects.filter(company=member.company)[:25]
-        return Response({"revisions": [revision_data(revision) for revision in revisions]})
+        revisions = ConfigurationRevision.objects.filter(company=member.company).select_related(
+            "created_by"
+        )
+        pager = PageNumberPagination()
+        page = pager.paginate_queryset(revisions, request)
+        return Response(
+            {
+                "revisions": [revision_data(revision, request.user) for revision in page],
+                "next": pager.get_next_link(),
+                "previous": pager.get_previous_link(),
+            }
+        )
 
+    @extend_schema(
+        operation_id="configuration_prepare",
+        responses={201: schema.RevisionRead, **schema.ERRORS},
+        request=DraftInput,
+    )
     def post(self, request, company_id):
         require_permission(request.user, company_id, "configuration.draft")
         values = DraftInput(data=request.data)
         values.is_valid(raise_exception=True)
         revision = create_draft(request.user, company_id, **values.validated_data)
-        return Response(revision_data(revision), status=status.HTTP_201_CREATED)
+        return Response(revision_data(revision, request.user), status=status.HTTP_201_CREATED)
 
 
 class PublishView(TenantAPIView):
+    @extend_schema(
+        operation_id="configuration_publish",
+        responses={200: schema.RevisionRead, **schema.ERRORS},
+        request=None,
+    )
     def post(self, request, company_id, revision_id):
         require_permission(request.user, company_id, "configuration.publish")
         revision = publish_revision(request.user, company_id, revision_id)
-        return Response(revision_data(revision))
+        return Response(revision_data(revision, request.user))
 
 
 class WorkReferenceView(TenantAPIView):
+    @extend_schema(
+        operation_id="work_references_list",
+        responses={200: schema.page_schema("WorkReferencePage", WorkSerializer), **schema.ERRORS},
+        parameters=[schema.PAGE_PARAMETER, schema.SEARCH_PARAMETER],
+    )
     def get(self, request, company_id):
         member = require_permission(request.user, company_id, "work.read")
         rows = WorkReference.objects.filter(company=member.company)
@@ -315,6 +328,11 @@ class WorkReferenceView(TenantAPIView):
         page = paginator.paginate_queryset(rows, request)
         return paginator.get_paginated_response(WorkSerializer(page, many=True).data)
 
+    @extend_schema(
+        operation_id="work_references_create",
+        responses={201: WorkSerializer, **schema.ERRORS},
+        request=WorkSerializer,
+    )
     def post(self, request, company_id):
         require_permission(request.user, company_id, "work.create")
         values = WorkSerializer(data=request.data)
@@ -324,6 +342,11 @@ class WorkReferenceView(TenantAPIView):
 
 
 class ActivityView(TenantAPIView):
+    @extend_schema(
+        operation_id="activity_list",
+        responses={200: schema.page_schema("ActivityPage", schema.ActivityRead), **schema.ERRORS},
+        parameters=[schema.PAGE_PARAMETER],
+    )
     def get(self, request, company_id):
         require_permission(request.user, company_id, "audit.read")
         rows = AuditEvent.objects.filter(company_id=company_id).select_related("actor")

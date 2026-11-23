@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const password = "new-invited-pass-871!";
 
-function otp(secret: string) {
+function otp(secret: string, shift = 0) {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
   let bits = "";
   for (const char of secret)
@@ -12,7 +12,7 @@ function otp(secret: string) {
     (bits.match(/.{8}/g) ?? []).map((value) => parseInt(value, 2)),
   );
   const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + shift));
   const digest = createHmac("sha1", bytes).update(counter).digest();
   const offset = digest[19] & 15;
   return ((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000)
@@ -243,5 +243,20 @@ test("authenticator setup, recovery sign-in and Django admin MFA boundary", asyn
   await expect(
     user.getByText("9 recovery codes remaining.", { exact: false }),
   ).toBeVisible();
+  await user.getByLabel("Current password", { exact: true }).fill(password);
+  await user
+    .getByLabel("Verification code", { exact: true })
+    .fill(otp(secret, 1));
+  await user
+    .getByRole("button", { name: "Replace recovery codes", exact: true })
+    .click();
+  await expect(user.locator(".recovery-panel code")).toHaveCount(10);
+  expect(
+    await user.locator(".recovery-panel code").allTextContents(),
+  ).not.toContain(recovery);
+  await user
+    .getByRole("button", { name: "I saved my codes", exact: true })
+    .click();
+  await expect(user.locator(".recovery-panel code")).toHaveCount(0);
   await context.close();
 });

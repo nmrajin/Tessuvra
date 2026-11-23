@@ -52,6 +52,7 @@ uv run ruff format --check .
 uv run python manage.py export_master_contract --check
 uv run python manage.py export_purchasing_contract --check
 uv run python manage.py export_accounting_contract --check
+uv run python manage.py export_foundation_contract --check
 uv run pip-audit --path .venv/lib/python3.12/site-packages
 uv run pytest -q
 ```

@@ -9,6 +9,7 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEBUG = os.getenv("DJANGO_DEBUG", "0") == "1"
 ERP_ENFORCE_RUNTIME_ROLE = not DEBUG
+ERP_REQUIRE_CONFIG_REVIEW = not DEBUG or os.getenv("ERP_REQUIRE_CONFIG_REVIEW") == "1"
 ERP_REQUIRE_ADMIN_MFA = os.getenv("ERP_REQUIRE_ADMIN_MFA", "0" if DEBUG else "1") == "1"
 ERP_MFA_ENCRYPTION_KEYS = list(filter(None, os.getenv("ERP_MFA_ENCRYPTION_KEYS", "").split(",")))
 ERP_MFA_ALLOW_DEVELOPMENT_KEY = DEBUG
@@ -167,6 +168,9 @@ SPECTACULAR_SETTINGS = {
             ("income", "Income"),
             ("expense", "Expense"),
         ],
+        "CompanyAccessRoleEnum": ["admin", "member"],
+        "ConfigurationRevisionStatusEnum": ["draft", "published"],
+        "CompanyPermissionEnum": "foundation.schema.PERMISSION_CHOICES",
         "PayableKindEnum": [
             ("bill", "Supplier bill"),
             ("credit", "Supplier credit note"),

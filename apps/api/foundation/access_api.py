@@ -1,5 +1,6 @@
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
+from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
@@ -7,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from . import schema
 from .access import (
     PERMISSIONS,
     accept_invitation,
@@ -55,6 +57,9 @@ def role_data(role):
 
 
 class RolesView(TenantAPIView):
+    @extend_schema(
+        operation_id="access_roles", responses={200: schema.RoleDirectory, **schema.ERRORS}
+    )
     def get(self, request, company_id):
         require_permission(request.user, company_id, "access.manage")
         return Response(
@@ -64,18 +69,33 @@ class RolesView(TenantAPIView):
             }
         )
 
+    @extend_schema(
+        operation_id="access_role_create",
+        responses={201: schema.RoleRead, **schema.ERRORS},
+        request=RoleInput,
+    )
     def post(self, request, company_id):
         role = save_role(request.user, company_id, **values(RoleInput, request))
         return Response(role_data(role), status=201)
 
 
 class RoleView(TenantAPIView):
+    @extend_schema(
+        operation_id="access_role_update",
+        responses={200: schema.RoleRead, **schema.ERRORS},
+        request=RoleInput,
+    )
     def put(self, request, company_id, role_id):
         role = save_role(request.user, company_id, role_id=role_id, **values(RoleInput, request))
         return Response(role_data(role))
 
 
 class MembersView(TenantAPIView):
+    @extend_schema(
+        operation_id="access_members",
+        responses={200: schema.page_schema("MemberPage", schema.MemberRead), **schema.ERRORS},
+        parameters=[schema.PAGE_PARAMETER],
+    )
     def get(self, request, company_id):
         require_permission(request.user, company_id, "access.manage")
         rows = (
@@ -100,12 +120,28 @@ class MembersView(TenantAPIView):
 
 
 class MemberView(TenantAPIView):
+    @extend_schema(
+        operation_id="access_member_change",
+        responses={
+            200: inline_serializer("MemberChanged", fields={"id": serializers.IntegerField()}),
+            **schema.ERRORS,
+        },
+        request=MemberInput,
+    )
     def put(self, request, company_id, member_id):
         member = change_member(request.user, company_id, member_id, **values(MemberInput, request))
         return Response({"id": member.pk})
 
 
 class InvitationsView(TenantAPIView):
+    @extend_schema(
+        operation_id="access_invitations",
+        responses={
+            200: schema.page_schema("InvitationPage", schema.InvitationRead),
+            **schema.ERRORS,
+        },
+        parameters=[schema.PAGE_PARAMETER],
+    )
     def get(self, request, company_id):
         require_permission(request.user, company_id, "access.manage")
         rows = Invitation.objects.filter(company_id=company_id)
@@ -125,6 +161,11 @@ class InvitationsView(TenantAPIView):
             ]
         )
 
+    @extend_schema(
+        operation_id="access_invitation_create",
+        responses={201: schema.InvitationCreated, **schema.ERRORS},
+        request=InviteInput,
+    )
     def post(self, request, company_id):
         invitation, token = create_invitation(
             request.user, company_id, **values(InviteInput, request)
@@ -141,6 +182,7 @@ class InvitationsView(TenantAPIView):
 
 
 class InvitationView(TenantAPIView):
+    @extend_schema(operation_id="access_invitation_revoke", responses={204: None, **schema.ERRORS})
     def delete(self, request, company_id, invitation_id):
         revoke_invitation(request.user, company_id, invitation_id)
         return Response(status=204)
@@ -152,6 +194,16 @@ class AcceptView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "invitation"
 
+    @extend_schema(
+        operation_id="auth_invitation_accept",
+        responses={
+            200: inline_serializer(
+                "InvitationAccepted", fields={"accepted": serializers.BooleanField()}
+            ),
+            **schema.ERRORS,
+        },
+        request=AcceptInput,
+    )
     def post(self, request):
         accept_invitation(request.user, **values(AcceptInput, request))
         return Response({"accepted": True})

@@ -76,7 +76,11 @@ test("configuration changes only after publication and persists after reload", a
   const original = await input.inputValue();
   await input.fill("Published pilot workspace");
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
-  await expect(page.getByText(/saved\. Review the preview/)).toBeVisible();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: /Review revision .* before publishing/ }),
+  ).toBeVisible();
   await page.goto(companyUrl);
   await expect(
     page.getByRole("heading", { name: original, exact: true }),
@@ -115,7 +119,11 @@ test("configuration changes only after publication and persists after reload", a
     .click();
   await page.getByLabel("Display name").fill(original);
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
-  await expect(page.getByText(/saved\. Review the preview/)).toBeVisible();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: /Review revision .* before publishing/ }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Publish draft", exact: true })
     .click();

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Max
 from django.shortcuts import get_object_or_404
@@ -8,6 +9,11 @@ from .access import require_permission
 from .configuration import validate_configuration
 from .models import AuditEvent, Company, ConfigurationRevision, Membership, WorkReference
 from .tenancy import authorized_tenant, current_tenant_id
+
+
+class IndependentReviewRequired(PermissionDenied):
+    default_code = "independent_configuration_review_required"
+    default_detail = "A different authorized reviewer must publish this configuration draft."
 
 
 class Conflict(APIException):
@@ -88,6 +94,8 @@ def publish_revision(actor, company_id, revision_id):
         raise NotFound("Revision not found.")
     if revision.status != ConfigurationRevision.Status.DRAFT:
         raise Conflict("This revision has already been published.")
+    if settings.ERP_REQUIRE_CONFIG_REVIEW and revision.created_by_id == actor.pk:
+        raise IndependentReviewRequired()
     published = current_revision(company)
     if revision.base_version != (published.version if published else 0):
         raise Conflict("Another revision was published. Create a new draft from it.")

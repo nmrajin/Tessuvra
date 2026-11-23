@@ -2,12 +2,14 @@ from django.conf import settings
 from django.contrib.auth import login
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
+from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from . import schema
 from .api import StrictInput
 from .security import (
     begin_enrollment,
@@ -15,6 +17,7 @@ from .security import (
     disable_factor,
     mark_session,
     pending_user,
+    regenerate_recovery_codes,
     security_for,
     verify_factor,
 )
@@ -43,6 +46,9 @@ class SecurityView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "security"
 
+    @extend_schema(
+        operation_id="security_status", responses={200: schema.SecurityRead, **schema.ERRORS}
+    )
     def get(self, request):
         security = security_for(request.user)
         return Response(
@@ -52,6 +58,11 @@ class SecurityView(APIView):
             }
         )
 
+    @extend_schema(
+        operation_id="security_setup",
+        responses={200: schema.AuthenticatorSetup, **schema.ERRORS},
+        request=PasswordInput,
+    )
     def post(self, request):
         return Response(begin_enrollment(request.user, **values(PasswordInput, request)))
 
@@ -59,6 +70,11 @@ class SecurityView(APIView):
 class ConfirmView(SecurityView):
     http_method_names = ["post", "options"]
 
+    @extend_schema(
+        operation_id="security_confirm",
+        responses={200: schema.RecoveryCodesRead, **schema.ERRORS},
+        request=CodeInput,
+    )
     def post(self, request):
         security_for(request.user)
         security, codes = confirm_enrollment(request.user, **values(CodeInput, request))
@@ -67,9 +83,38 @@ class ConfirmView(SecurityView):
         return Response({"recovery_codes": codes})
 
 
+class RecoveryCodesView(SecurityView):
+    http_method_names = ["post", "options"]
+
+    @extend_schema(
+        operation_id="security_replace_recovery_codes",
+        responses={200: schema.RecoveryCodesRead, **schema.ERRORS},
+        request=DisableInput,
+    )
+    def post(self, request):
+        security, codes = regenerate_recovery_codes(
+            request.user,
+            expected_version=request.session.get("security_version"),
+            **values(DisableInput, request),
+        )
+        request.session.cycle_key()
+        mark_session(request, security, renew_expiry=False)
+        return Response({"recovery_codes": codes})
+
+
 class DisableView(SecurityView):
     http_method_names = ["post", "options"]
 
+    @extend_schema(
+        operation_id="security_disable",
+        responses={
+            200: inline_serializer(
+                "FactorDisabled", fields={"enabled": serializers.BooleanField()}
+            ),
+            **schema.ERRORS,
+        },
+        request=DisableInput,
+    )
     def post(self, request):
         security = disable_factor(request.user, **values(DisableInput, request))
         request.session.cycle_key()
@@ -81,6 +126,16 @@ class VerifyView(SecurityView):
     http_method_names = ["post", "options"]
     permission_classes = [AllowAny]
 
+    @extend_schema(
+        operation_id="auth_verify_mfa",
+        responses={
+            200: inline_serializer(
+                "FactorVerified", fields={"authenticated": serializers.BooleanField()}
+            ),
+            **schema.ERRORS,
+        },
+        request=CodeInput,
+    )
     def post(self, request):
         data = values(CodeInput, request)
         user = pending_user(request)

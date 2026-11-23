@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ErrorNotice, useSession } from "../components";
-import { request } from "../lib/api";
+import { request, type FoundationSchemas as S } from "../lib/api";
 
 z.config({ jitless: true });
 
@@ -25,10 +25,10 @@ export default function Login() {
   const form = useForm<LoginValues>({ resolver: zodResolver(schema) });
   const login = useMutation({
     mutationFn: (values: LoginValues) =>
-      request<{ authenticated: boolean; mfa_required: boolean }>(
-        "auth/login/",
-        { method: "POST", body: JSON.stringify(values) },
-      ),
+      request<S["LoginRead"]>("auth/login/", {
+        method: "POST",
+        body: JSON.stringify(values),
+      }),
     onSuccess: async (result) => {
       if (result.mfa_required) {
         setMfa(true);

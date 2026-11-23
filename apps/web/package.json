@@ -10,8 +10,8 @@
     "test:e2e": "playwright test",
     "format": "prettier --write app vite.config.ts react-router.config.ts playwright.config.ts tests scripts tsconfig.json package.json",
     "format:check": "prettier --check app vite.config.ts react-router.config.ts playwright.config.ts tests scripts tsconfig.json package.json",
-    "contract:generate": "openapi-typescript ../../contracts/master-data.openapi.json -o app/lib/generated/master-data.ts && openapi-typescript ../../contracts/purchasing.openapi.json -o app/lib/generated/purchasing.ts && openapi-typescript ../../contracts/accounting.openapi.json -o app/lib/generated/accounting.ts",
-    "contract:check": "openapi-typescript ../../contracts/master-data.openapi.json -o app/lib/generated/master-data.ts --check && openapi-typescript ../../contracts/purchasing.openapi.json -o app/lib/generated/purchasing.ts --check && openapi-typescript ../../contracts/accounting.openapi.json -o app/lib/generated/accounting.ts --check",
+    "contract:generate": "openapi-typescript ../../contracts/master-data.openapi.json -o app/lib/generated/master-data.ts && openapi-typescript ../../contracts/purchasing.openapi.json -o app/lib/generated/purchasing.ts && openapi-typescript ../../contracts/accounting.openapi.json -o app/lib/generated/accounting.ts && openapi-typescript ../../contracts/foundation.openapi.json -o app/lib/generated/foundation.ts",
+    "contract:check": "openapi-typescript ../../contracts/master-data.openapi.json -o app/lib/generated/master-data.ts --check && openapi-typescript ../../contracts/purchasing.openapi.json -o app/lib/generated/purchasing.ts --check && openapi-typescript ../../contracts/accounting.openapi.json -o app/lib/generated/accounting.ts --check && openapi-typescript ../../contracts/foundation.openapi.json -o app/lib/generated/foundation.ts --check",
     "preview": "vite preview --host 127.0.0.1 --port 5173 --strictPort",
     "audit:dependencies": "npm audit --audit-level=moderate"
   },

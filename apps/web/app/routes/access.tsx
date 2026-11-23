@@ -1,24 +1,16 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNotice, Loading, useCompany } from "../components";
-import { companyPath, request, type Page } from "../lib/api";
+import {
+  companyPath,
+  request,
+  type Page,
+  type FoundationSchemas as S,
+} from "../lib/api";
 
-type Role = { id: string; name: string; permissions: string[] };
-type Member = {
-  id: number;
-  email: string;
-  role: string;
-  custom_role_id: string | null;
-  is_active: boolean;
-};
-type Invitation = {
-  id: string;
-  email: string;
-  role: string;
-  expires_at: string;
-  accepted_at: string | null;
-  revoked_at: string | null;
-};
+type Role = S["RoleRead"];
+type Member = S["MemberRead"];
+type Invitation = S["InvitationRead"];
 
 function grant(value: string) {
   return {
@@ -54,10 +46,7 @@ function AccessForm() {
   const key = ["access", company.tenant.id, company.company.id];
   const roles = useQuery({
     queryKey: [...key, "roles"],
-    queryFn: () =>
-      request<{ roles: Role[]; permissions: Record<string, string> }>(
-        path("roles/"),
-      ),
+    queryFn: () => request<S["RoleDirectory"]>(path("roles/")),
   });
   const members = useQuery({
     queryKey: [...key, "members", memberPage],
@@ -88,7 +77,7 @@ function AccessForm() {
   });
   const invite = useMutation({
     mutationFn: () =>
-      request<{ accept_path: string }>(path("invitations/"), {
+      request<S["InvitationCreated"]>(path("invitations/"), {
         method: "POST",
         body: JSON.stringify({ email, ...grant(inviteRole) }),
       }),

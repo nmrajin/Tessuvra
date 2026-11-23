@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ExternalLink, Save, Send } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { ErrorNotice, useCompany } from "../components";
+import { ErrorNotice, Loading, useCompany } from "../components";
 import {
   companyPath,
   request,
   type Configuration,
+  type FoundationSchemas as S,
   type Revision,
 } from "../lib/api";
 
@@ -37,11 +38,19 @@ function ConfigurationForm() {
   );
   const [saved, setSaved] = useState<Revision | null>(null);
   const [published, setPublished] = useState(false);
+  const [historyPage, setHistoryPage] = useState(1);
+  const needsReviewer = company.configuration.requires_independent_review;
+  const ownDraft = saved?.prepared_by_me && needsReviewer;
+  const isStale =
+    saved != null && saved.base_version !== company.configuration.version;
   const history = useQuery({
-    queryKey: ["configuration", tenantId, id],
-    queryFn: () =>
-      request<{ revisions: Revision[] }>(
-        companyPath(tenantId, id, "configuration/"),
+    queryKey: ["configuration", tenantId, id, historyPage],
+    queryFn: ({ signal }) =>
+      request<S["RevisionHistory"]>(
+        companyPath(tenantId, id, `configuration/?page=${historyPage}`),
+        {
+          signal,
+        },
       ),
   });
   const draft = useMutation({
@@ -56,6 +65,7 @@ function ConfigurationForm() {
     onSuccess: async (revision) => {
       setSaved(revision);
       setPublished(false);
+      setHistoryPage(1);
       await client.invalidateQueries({
         queryKey: ["configuration", tenantId, id],
       });
@@ -92,7 +102,9 @@ function ConfigurationForm() {
           <span className="eyebrow">COMPANY CONTROL</span>
           <h1>Company settings</h1>
           <p className="muted">
-            Preview a draft, then publish it to this company’s workspace.
+            {needsReviewer
+              ? "Save a draft for a different authorized user to review and publish."
+              : "Preview a draft and publish it to the company workspace."}
           </p>
         </div>
         <a
@@ -228,6 +240,8 @@ function ConfigurationForm() {
               className="primary"
               disabled={
                 !saved ||
+                ownDraft ||
+                isStale ||
                 publish.isPending ||
                 !company.permissions.publish_configuration
               }
@@ -239,8 +253,11 @@ function ConfigurationForm() {
           </div>
           {saved && (
             <p role="status" className="success">
-              Revision {saved.version} saved. Review the preview before
-              publishing.
+              {isStale
+                ? `Revision ${saved.version} is based on an older published configuration. Save a new draft before publishing.`
+                : ownDraft
+                  ? `Revision ${saved.version} is waiting for an independent reviewer.`
+                  : `Review revision ${saved.version}, prepared by ${saved.created_by}, before publishing.`}
             </p>
           )}
           {published && (
@@ -269,11 +286,14 @@ function ConfigurationForm() {
           <div className="panel history-panel">
             <h2>Configuration history</h2>
             {history.error && <ErrorNotice error={history.error} />}
+            {history.isPending && <Loading />}
             {history.data?.revisions.map((revision) => (
               <div className="revision-row" key={revision.id}>
                 <div>
                   <strong>Revision {revision.version}</strong>
-                  <small>{revision.status}</small>
+                  <small>
+                    {revision.status} · {revision.created_by}
+                  </small>
                 </div>
                 {revision.status === "published" ? (
                   <CheckCircle2 size={17} />
@@ -283,6 +303,7 @@ function ConfigurationForm() {
                     onClick={() => {
                       setPayload(revision.payload);
                       setSaved(revision);
+                      setPublished(false);
                     }}
                   >
                     Review
@@ -290,6 +311,23 @@ function ConfigurationForm() {
                 )}
               </div>
             ))}
+            <div className="pagination">
+              <button
+                className="secondary"
+                disabled={!history.data?.previous}
+                onClick={() => setHistoryPage(historyPage - 1)}
+              >
+                Previous revisions
+              </button>
+              <span>Page {historyPage}</span>
+              <button
+                className="secondary"
+                disabled={!history.data?.next}
+                onClick={() => setHistoryPage(historyPage + 1)}
+              >
+                Next revisions
+              </button>
+            </div>
           </div>
         </aside>
       </div>

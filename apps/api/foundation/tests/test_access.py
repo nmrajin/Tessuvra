@@ -371,3 +371,41 @@ def test_postgres_invitation_and_recovery_code_are_consumed_once(world):
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(target, [barrier, barrier]))
         assert sorted(results) == [False, True]
+
+
+def test_replacing_recovery_codes_requires_fresh_totp_and_revokes_old_credentials(
+    world, monkeypatch
+):
+    actor, _, _, company, _, client = world
+    password = "test-password-123!"
+    initial = client.post("/api/v1/auth/security/", {"password": password}, format="json").json()
+    totp = pyotp.TOTP(initial["secret"])
+    old = client.post("/api/v1/auth/security/confirm/", {"code": totp.now()}, format="json").json()[
+        "recovery_codes"
+    ]
+    other = APIClient()
+    other.post("/api/v1/auth/login/", {"email": actor.email, "password": password}, format="json")
+    assert (
+        other.post("/api/v1/auth/mfa/verify/", {"code": old[0]}, format="json").status_code == 200
+    )
+    endpoint = "/api/v1/auth/security/recovery-codes/"
+    assert (
+        client.post(endpoint, {"password": password, "code": old[1]}, format="json").status_code
+        == 403
+    )
+    expiry = client.session["_session_expiry"]
+    now = __import__("time").time()
+    monkeypatch.setattr("foundation.security.time.time", lambda: now + 30)
+    result = client.post(endpoint, {"password": password, "code": totp.at(now + 30)}, format="json")
+    assert result.status_code == 200, result.data
+    assert result["Cache-Control"] == "no-store"
+    codes = result.json()["recovery_codes"]
+    assert len(set(codes)) == 10 and set(codes).isdisjoint(old)
+    security = UserSecurity.objects.get(user=actor)
+    assert security.confirmed_at and codes[0] not in str(security.recovery_hashes)
+    assert not other.get("/api/v1/session/").json()["authenticated"]
+    assert client.get(url(company, "bootstrap/")).status_code == 200
+    assert client.session["_session_expiry"] == expiry
+    with pytest.raises(PermissionDenied):
+        verify_factor(actor, old[1])
+    assert verify_factor(actor, codes[0])

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "react-router";
 import { ShieldCheck } from "lucide-react";
 import { ErrorNotice, Loading, useSession } from "../components";
-import { request } from "../lib/api";
+import { request, type FoundationSchemas as S } from "../lib/api";
 
 export default function SecurityPage() {
   const session = useSession();
@@ -11,35 +11,49 @@ export default function SecurityPage() {
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(
-    null,
-  );
+  const [setup, setSetup] = useState<S["AuthenticatorSetup"] | null>(null);
   const [recovery, setRecovery] = useState<string[]>([]);
   const status = useQuery({
     queryKey: ["security"],
-    queryFn: () =>
-      request<{ enabled: boolean; recovery_codes_remaining: number }>(
-        "auth/security/",
-      ),
+    queryFn: () => request<S["SecurityRead"]>("auth/security/"),
     enabled: !!session.data?.authenticated,
   });
   const begin = useMutation({
-    mutationFn: () =>
-      request<{ secret: string; uri: string }>("auth/security/", {
+    mutationFn: async () => {
+      const result = await request<S["AuthenticatorSetup"]>("auth/security/", {
         method: "POST",
         body: JSON.stringify({ password }),
-      }),
-    onSuccess: setSetup,
+      });
+      setSetup(result);
+      setPassword("");
+    },
   });
   const confirm = useMutation({
-    mutationFn: () =>
-      request<{ recovery_codes: string[] }>("auth/security/confirm/", {
-        method: "POST",
-        body: JSON.stringify({ code }),
-      }),
-    onSuccess: (data) => {
-      setRecovery(data.recovery_codes);
+    mutationFn: async () => {
+      const result = await request<S["RecoveryCodesRead"]>(
+        "auth/security/confirm/",
+        {
+          method: "POST",
+          body: JSON.stringify({ code }),
+        },
+      );
+      setRecovery(result.recovery_codes);
+    },
+    onSuccess: () => {
       setSetup(null);
+      setCode("");
+      client.invalidateQueries({ queryKey: ["security"] });
+    },
+  });
+  const regenerate = useMutation({
+    mutationFn: async () => {
+      const result = await request<S["RecoveryCodesRead"]>(
+        "auth/security/recovery-codes/",
+        { method: "POST", body: JSON.stringify({ password, code }) },
+      );
+      setRecovery(result.recovery_codes);
+    },
+    onSuccess: () => {
       setPassword("");
       setCode("");
       client.invalidateQueries({ queryKey: ["security"] });
@@ -70,6 +84,11 @@ export default function SecurityPage() {
   if (session.error || status.error)
     return <ErrorNotice error={session.error || status.error} />;
   if (!status.data) return <Loading />;
+  const busy =
+    begin.isPending ||
+    confirm.isPending ||
+    disable.isPending ||
+    regenerate.isPending;
   return (
     <main id="main-content" tabIndex={-1} className="account-page">
       <div className="section-heading">
@@ -117,11 +136,13 @@ export default function SecurityPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            status.data.enabled
-              ? disable.mutate()
-              : setup
-                ? confirm.mutate()
-                : begin.mutate();
+            if (busy) return;
+            if (status.data.enabled) {
+              const button = (e.nativeEvent as SubmitEvent).submitter;
+              if (button?.getAttribute("value") === "disable") disable.mutate();
+              else regenerate.mutate();
+            } else if (setup) confirm.mutate();
+            else begin.mutate();
           }}
         >
           {!setup && (
@@ -162,26 +183,42 @@ export default function SecurityPage() {
               />
             </label>
           )}
-          {[begin.error, confirm.error, disable.error, logout.error]
+          {[
+            begin.error,
+            confirm.error,
+            regenerate.error,
+            disable.error,
+            logout.error,
+          ]
             .filter(Boolean)
             .map((error, i) => (
               <ErrorNotice key={i} error={error} />
             ))}
-          <button
-            className="primary"
-            disabled={begin.isPending || confirm.isPending || disable.isPending}
-          >
-            {status.data.enabled
-              ? "Disable MFA"
-              : setup
-                ? "Confirm MFA"
-                : "Set up authenticator"}
-          </button>
+          <div className="form-actions">
+            <button className="primary" disabled={busy}>
+              {status.data.enabled
+                ? "Replace recovery codes"
+                : setup
+                  ? "Confirm MFA"
+                  : "Set up authenticator"}
+            </button>
+            {status.data.enabled && (
+              <button
+                type="submit"
+                className="secondary"
+                value="disable"
+                disabled={busy}
+              >
+                Disable MFA
+              </button>
+            )}
+          </div>
           {status.data.enabled && (
             <p className="muted small">
-              Disabling needs your password and an unused app or recovery code.
-              Administrators must re-enroll before using protected
-              administration when MFA is required.
+              Replacing recovery codes requires your password and a fresh
+              authenticator code. This invalidates previous codes and signs out
+              other sessions. Disabling MFA also accepts an unused recovery
+              code.
             </p>
           )}
         </form>

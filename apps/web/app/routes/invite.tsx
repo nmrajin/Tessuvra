@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ErrorNotice, useSession } from "../components";
-import { request } from "../lib/api";
+import { request, type FoundationSchemas as S } from "../lib/api";
 
 export default function InvitePage() {
   const session = useSession();
@@ -34,13 +34,10 @@ export default function InvitePage() {
   });
   const signIn = useMutation({
     mutationFn: () =>
-      request<{ mfa_required: boolean }>(
-        mfa ? "auth/mfa/verify/" : "auth/login/",
-        {
-          method: "POST",
-          body: JSON.stringify(mfa ? { code } : { email, password }),
-        },
-      ),
+      request<S["LoginRead"]>(mfa ? "auth/mfa/verify/" : "auth/login/", {
+        method: "POST",
+        body: JSON.stringify(mfa ? { code } : { email, password }),
+      }),
     onSuccess: (result) => {
       setPassword("");
       setCode("");

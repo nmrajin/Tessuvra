@@ -380,3 +380,60 @@ def test_postgres_concurrent_publications_have_one_winner(world):
     with ThreadPoolExecutor(max_workers=2) as pool:
         outcomes = list(pool.map(run, drafts))
     assert sorted(outcomes) == ["conflict", "published"]
+
+
+def test_independent_configuration_review_requires_distinct_active_reviewer(world, settings):
+    from foundation.models import CompanyRole
+
+    author, reviewer, outsider, company, _, client = world
+    settings.ERP_REQUIRE_CONFIG_REVIEW = True
+    role = CompanyRole.objects.create(
+        company=company,
+        name="Reviewer",
+        permissions=["configuration.read", "configuration.publish"],
+    )
+    Membership.objects.filter(company=company, user=reviewer).update(custom_role=role)
+    changed = default_configuration()
+    changed["brand"]["display_name"] = "Independently reviewed"
+    draft = create_draft(author, company.pk, changed, 1)
+    other = create_draft(author, company.pk, default_configuration(), 1)
+    endpoint = path(company, f"configuration/{draft.pk}/publish/")
+    denied = client.post(endpoint)
+    assert denied.status_code == 403
+    assert denied.data["code"] == "independent_configuration_review_required"
+    assert client.get(path(company, "bootstrap/")).data["configuration"][
+        "requires_independent_review"
+    ]
+
+    client.force_login(outsider)
+    assert client.post(endpoint).status_code == 404
+    client.force_login(reviewer)
+    revisions = client.get(path(company, "configuration/")).json()["revisions"]
+    selected = next(row for row in revisions if row["id"] == str(draft.pk))
+    assert selected["created_by"] == author.email and not selected["prepared_by_me"]
+    assert client.post(endpoint).status_code == 200
+    assert client.post(path(company, f"configuration/{other.pk}/publish/")).status_code == 409
+    draft.refresh_from_db()
+    assert draft.created_by_id == author.pk and draft.published_by_id == reviewer.pk
+    assert client.get(path(company, "bootstrap/")).json()["configuration"]["payload"] == changed
+
+
+def test_django_admin_cannot_publish_own_initial_configuration(world, settings):
+    author, _, _, _, _, _ = world
+    settings.ERP_REQUIRE_CONFIG_REVIEW = True
+    company = Company.objects.create(name="New business", slug="new-business")
+    Membership.objects.create(company=company, user=author, role="admin")
+    draft = create_draft(author, company.pk, default_configuration(), 0)
+    client = Client()
+    client.force_login(author)
+    response = client.post(
+        f"/admin/foundation/configurationrevision/?tenant={company.tenant_id}",
+        {"action": "publish_selected", "_selected_action": [str(draft.pk)], "index": "0"},
+        follow=True,
+    )
+    assert response.status_code == 200
+    assert any(
+        "different authorized reviewer" in str(message) for message in response.context["messages"]
+    )
+    draft.refresh_from_db()
+    assert draft.status == ConfigurationRevision.Status.DRAFT

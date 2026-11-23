@@ -42,11 +42,12 @@ def session_verified(request, security=None):
     )
 
 
-def mark_session(request, security):
+def mark_session(request, security, *, renew_expiry=True):
     request.session["security_version"] = security.version
     request.session["mfa_verified"] = bool(security.confirmed_at)
     request.session["last_activity"] = time.time()
-    request.session.set_expiry(timezone.now() + timedelta(seconds=settings.SESSION_COOKIE_AGE))
+    if renew_expiry:
+        request.session.set_expiry(timezone.now() + timedelta(seconds=settings.SESSION_COOKIE_AGE))
 
 
 def password_required(user, password):
@@ -72,7 +73,7 @@ def begin_enrollment(user, password):
     }
 
 
-def consume_code(security, code, *, pending=False):
+def consume_code(security, code, *, pending=False, recovery_allowed=True):
     """Caller holds row lock. False still commits failure counters."""
     now = timezone.now()
     if security.locked_until and security.locked_until > now:
@@ -89,7 +90,7 @@ def consume_code(security, code, *, pending=False):
                 security.last_counter = candidate
                 success = True
                 break
-    elif not pending and security.confirmed_at and len(code) <= 64:
+    elif recovery_allowed and not pending and security.confirmed_at and len(code) <= 64:
         for index, hashed in enumerate(security.recovery_hashes):
             if check_password(code, hashed):
                 security.recovery_hashes.pop(index)
@@ -106,6 +107,12 @@ def consume_code(security, code, *, pending=False):
     return success
 
 
+def replace_recovery_codes(security):
+    codes = [secrets.token_hex(10) for _ in range(10)]
+    security.recovery_hashes = [make_password(code) for code in codes]
+    return codes
+
+
 def confirm_enrollment(user, code):
     codes = []
     with transaction.atomic():
@@ -118,12 +125,11 @@ def confirm_enrollment(user, code):
             raise PermissionDenied("Setup expired. Start again.")
         valid = consume_code(security, code, pending=True)
         if valid:
-            codes = [secrets.token_hex(10) for _ in range(10)]
+            codes = replace_recovery_codes(security)
             security.secret = security.pending_secret
             security.pending_secret = ""
             security.pending_expires_at = None
             security.confirmed_at = timezone.now()
-            security.recovery_hashes = [make_password(code) for code in codes]
             security.version += 1
             security.save()
     if not valid:
@@ -161,6 +167,26 @@ def disable_factor(user, password, code):
             "Code invalid, already used, or temporarily locked. Try again later."
         )
     return security
+
+
+def regenerate_recovery_codes(user, password, code, expected_version):
+    password_required(user, password)
+    with transaction.atomic():
+        security = UserSecurity.objects.select_for_update().get(user=user)
+        if not security.confirmed_at or security.version != expected_version:
+            raise PermissionDenied(
+                "Sign in with your authenticator before replacing recovery codes."
+            )
+        valid = consume_code(security, code, recovery_allowed=False)
+        if valid:
+            codes = replace_recovery_codes(security)
+            security.version += 1
+            security.save(update_fields=["recovery_hashes", "version"])
+    if not valid:
+        raise PermissionDenied(
+            "Enter a fresh authenticator code or wait for the lockout to expire."
+        )
+    return security, codes
 
 
 def pending_user(request):

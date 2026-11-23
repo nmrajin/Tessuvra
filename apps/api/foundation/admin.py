@@ -184,7 +184,7 @@ class RevisionForm(forms.ModelForm):
 @admin.register(ConfigurationRevision)
 class RevisionAdmin(CompanyScopedAdmin):
     form = RevisionForm
-    list_display = ["company", "version", "status", "created_at", "published_at"]
+    list_display = ["company", "version", "status", "created_by", "created_at", "published_at"]
     actions = ["publish_selected"]
     fields = ["company", "base_version", "payload"]
 
@@ -211,7 +211,7 @@ class RevisionAdmin(CompanyScopedAdmin):
         return False
 
     def get_readonly_fields(self, request, obj=None):
-        return self.fields if obj else []
+        return [*self.fields, "created_by"] if obj else []
 
     def save_model(self, request, obj, form, change):
         # Django's form cannot choose an unauthorized company; services check again.
