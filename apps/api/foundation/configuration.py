@@ -9,7 +9,7 @@ MODULES = {
     "purchasing": {"label": "Purchasing", "available": True},
     "inventory": {"label": "Stock control", "available": True},
     "finance": {"label": "General ledger", "available": True},
-    "sales": {"label": "Sales", "available": False},
+    "sales": {"label": "Sales orders", "available": True},
     "people": {"label": "People", "available": False},
     "manufacturing": {"label": "Manufacturing", "available": False},
 }

@@ -13,6 +13,7 @@ export default [
     route("items", "routes/items.tsx"),
     route("units", "routes/units.tsx"),
     route("partners", "routes/partners.tsx"),
+    route("sales-orders", "routes/sales.tsx"),
     route("purchase-orders", "routes/purchase-orders.tsx"),
     route("purchase-orders/new", "routes/purchase-order-new.tsx"),
     route("purchase-orders/:orderId", "routes/purchase-order.tsx"),

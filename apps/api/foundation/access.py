@@ -18,6 +18,9 @@ from .models import Company, CompanyRole, Invitation, Membership, TenantMembersh
 from .tenancy import _database_scope, authorized_tenant, current_tenant_id, runtime_role_is_safe
 
 PERMISSIONS = {
+    "sales.read": "Read sales orders",
+    "sales.order": "Confirm sales orders",
+    "sales.cancel": "Cancel sales orders",
     "payables.read": "Read supplier bills and payments",
     "payables.post": "Post supplier bills and credit notes",
     "payables.pay": "Record supplier payments",
@@ -76,6 +79,8 @@ def require_permission(actor, company_id, permission):
     if settings.ERP_REQUIRE_ADMIN_MFA and permission in {
         "access.manage",
         "finance.configure",
+        "sales.order",
+        "sales.cancel",
         "payables.post",
         "payables.pay",
         "payables.reverse",

@@ -55,13 +55,14 @@ def runtime_role_is_safe():
                 SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public'
                   AND (c.relname LIKE 'foundation_%%' OR c.relname LIKE 'masters_%%'
-                    OR c.relname LIKE 'purchasing_%%' OR c.relname LIKE 'accounting_%%')
+                    OR c.relname LIKE 'purchasing_%%' OR c.relname LIKE 'accounting_%%'
+                    OR c.relname LIKE 'sales_%%')
                   AND pg_has_role(current_user, c.relowner, 'MEMBER') AND c.relrowsecurity
             ) OR EXISTS (
                 SELECT 1 FROM pg_roles privileged
                 WHERE (privileged.rolsuper OR privileged.rolbypassrls)
                   AND pg_has_role(current_user, privileged.oid, 'MEMBER')
-            )) AND (SELECT count(*) = 35 FROM pg_class c
+            )) AND (SELECT count(*) = 37 FROM pg_class c
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public' AND c.relname IN (
                     'foundation_company', 'foundation_membership',
@@ -80,11 +81,13 @@ def runtime_role_is_safe():
                     'accounting_journalcounter', 'accounting_journalentry',
                     'accounting_journalline',
                     'accounting_stockvaluationsetup', 'accounting_stockposting',
-                    'accounting_stockvalue', 'accounting_payablesetup', 'accounting_payableentry'
+                    'accounting_stockvalue', 'accounting_payablesetup', 'accounting_payableentry',
+                    'sales_salesorder', 'sales_salesorderline'
                 ) AND c.relrowsecurity AND c.relforcerowsecurity)
-            AND (SELECT count(*) = 17 FROM pg_trigger t
+            AND (SELECT count(*) = 19 FROM pg_trigger t
                 JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='public' AND (c.relname LIKE 'accounting_%%'
+                    OR c.relname LIKE 'sales_%%'
                     OR c.relname IN ('purchasing_stockmovement','purchasing_goodsreceipt',
                         'purchasing_stockdocument'))
                 AND t.tgname IN ('acct_setup_guard','acct_account_guard','acct_period_guard',
@@ -92,7 +95,8 @@ def runtime_role_is_safe():
                     'acct_stock_posting_guard','acct_stock_value_guard','acct_stock_movement_guard',
                     'acct_stock_entry_guard','acct_payable_setup','acct_payable_entry',
                     'acct_payable_journal','acct_payable_receipt','acct_payable_return',
-                    'acct_payable_account','acct_payable_stock_setup')
+                    'acct_payable_account','acct_payable_stock_setup',
+                    'sales_order_guard','sales_line_guard')
                 AND NOT t.tgisinternal
                 AND t.tgenabled IN ('O','A'))
             FROM pg_roles r WHERE r.rolname = current_user

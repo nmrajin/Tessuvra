@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "masters",
     "purchasing",
     "accounting",
+    "sales",
     "drf_spectacular",
 ]
 MIDDLEWARE = [
@@ -174,6 +175,7 @@ SPECTACULAR_SETTINGS = {
         "CompanyAccessRoleEnum": ["admin", "member"],
         "ConfigurationRevisionStatusEnum": ["draft", "published"],
         "CompanyPermissionEnum": "foundation.schema.PERMISSION_CHOICES",
+        "SalesOrderStatusEnum": ["confirmed", "cancelled"],
         "PayableKindEnum": [
             ("bill", "Supplier bill"),
             ("credit", "Supplier credit note"),

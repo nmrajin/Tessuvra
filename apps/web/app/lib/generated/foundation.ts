@@ -388,7 +388,10 @@ export interface components {
          */
         CompanyAccessRoleEnum: "admin" | "member";
         /**
-         * @description * `payables.read` - payables.read
+         * @description * `sales.read` - sales.read
+         *     * `sales.order` - sales.order
+         *     * `sales.cancel` - sales.cancel
+         *     * `payables.read` - payables.read
          *     * `payables.post` - payables.post
          *     * `payables.pay` - payables.pay
          *     * `payables.reverse` - payables.reverse
@@ -425,7 +428,7 @@ export interface components {
          *     * `audit.read` - audit.read
          * @enum {string}
          */
-        CompanyPermissionEnum: "payables.read" | "payables.post" | "payables.pay" | "payables.reverse" | "finance.read" | "finance.configure" | "finance.accounts" | "finance.periods" | "finance.draft" | "finance.post" | "finance.reverse" | "inventory.transfer" | "inventory.issue" | "inventory.reverse" | "purchasing.return" | "purchasing.order" | "purchasing.receive" | "purchasing.reverse" | "inventory.read" | "inventory.manage" | "purchasing.read" | "purchasing.create" | "purchasing.manage" | "purchasing.approve" | "purchasing.configure" | "catalog.read" | "catalog.manage" | "partners.read" | "partners.manage" | "configuration.read" | "configuration.draft" | "configuration.publish" | "work.read" | "work.create" | "audit.read";
+        CompanyPermissionEnum: "sales.read" | "sales.order" | "sales.cancel" | "payables.read" | "payables.post" | "payables.pay" | "payables.reverse" | "finance.read" | "finance.configure" | "finance.accounts" | "finance.periods" | "finance.draft" | "finance.post" | "finance.reverse" | "inventory.transfer" | "inventory.issue" | "inventory.reverse" | "purchasing.return" | "purchasing.order" | "purchasing.receive" | "purchasing.reverse" | "inventory.read" | "inventory.manage" | "purchasing.read" | "purchasing.create" | "purchasing.manage" | "purchasing.approve" | "purchasing.configure" | "catalog.read" | "catalog.manage" | "partners.read" | "partners.manage" | "configuration.read" | "configuration.draft" | "configuration.publish" | "work.read" | "work.create" | "audit.read";
         CompanyRead: {
             currency: string;
             /** Format: uuid */
@@ -671,9 +674,11 @@ export interface components {
         };
         WorkspaceGrants: {
             approve_requisitions: boolean;
+            cancel_sales_orders: boolean;
             configure_company: boolean;
             configure_finance: boolean;
             configure_requisitions: boolean;
+            confirm_sales_orders: boolean;
             create_requisitions: boolean;
             create_work_reference: boolean;
             draft_configuration: boolean;
@@ -698,6 +703,7 @@ export interface components {
             read_partners: boolean;
             read_payables: boolean;
             read_requisitions: boolean;
+            read_sales: boolean;
             read_work_reference: boolean;
             receive_orders: boolean;
             return_stock: boolean;

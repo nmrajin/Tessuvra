@@ -4,7 +4,7 @@
 
 - Independent Django/DRF and React Router/Vite product with locked dependencies, migrations and real-backend browser tests. The legacy ERP and studio portfolio have no runtime dependency.
 - Explicit customer accounts and company grants, scoped URLs/admin, current active memberships, customer/company switching and cache clearing, and standalone customer pinning through the same schema and permissions.
-- Thirty-five business tables with forced PostgreSQL tenant policies and composite company/actor/reference relationships. Production rejects privileged/owner runtime connections or missing forced policies. Global identity and Tenant/TenantMembership/UserSecurity/LoginBucket are explicitly authorized control-plane data.
+- Thirty-seven business tables with forced PostgreSQL tenant policies and composite company/actor/reference relationships. Production rejects privileged/owner runtime connections or missing forced policies. Global identity and Tenant/TenantMembership/UserSecurity/LoginBucket are explicitly authorized control-plane data.
 - Company roles, revocable single-use invitations, last-administrator protection, encrypted TOTP, hashed single-use recovery codes, factor replay/lockouts and security-version session invalidation. Shared database password lockouts, absolute/idle session expiry and cross-tab logout/cache invalidation.
 - Versioned company configuration with draft/publication services, stale-base rejection and immutable publications. Terminology, validated branding and implemented modules are configurable. Production requires a different authorized reviewer to publish a draft. Delegated privileged grants also require production MFA enrollment.
 - Scoped work references and transactional business audit.
@@ -12,24 +12,25 @@
 - Purchase-requisition drafts, retry-safe creation, active/scoped master validation, quantity precision, immutable submitted snapshots, per-company/year numbering, independent quorum/rejection, cancellation reasons and approval history. Company policy is configurable in the workspace and Django admin; submitted documents are read-only in admin and link to the operational workspace. New work is blocked when disabled; authorized history and pending decisions remain available.
 - Purchase orders from approved requests, frozen prices/currency/supplier snapshots, partial stock/service receipts, warehouse administration, receipt reversals and on-hand/movement history. See FULFILLMENT.md.
 - Stock transfers, company-use issues and supplier returns with reasoned append-only reversals, nonnegative stock, retry tokens and receipt dependency checks. See STOCK_CONTROL.md.
-- Single-currency manual ledger with fixed precision, scoped accounts/periods, all-preparer posting separation, immutable posted journals, exact dated reversals and cumulative trial balance. PostgreSQL enforces 17 financial and source guards. See ACCOUNTING.md.
+- Single-currency manual ledger with fixed precision, scoped accounts/periods, all-preparer posting separation, immutable posted journals, exact dated reversals and cumulative trial balance. PostgreSQL enforces 19 financial and source guards. See ACCOUNTING.md.
 - Opt-in per-warehouse moving-average stock valuation with receipt/issue/return accounting, cost-preserving transfers, exact dependent source reversals and dated inventory/ledger reconciliation. Existing stock history requires an explicit migration. See STOCK_VALUATION.md.
 - Supplier accounting covers whole-receipt bills, physical return credit notes, partial payment records, linked reversals, dated supplier aging and payable control-account reconciliation. See PAYABLES.md.
-- Generated accounting and purchasing OpenAPI/client contracts and drift checks alongside the master contract. A generated foundation contract covers sessions, authentication, MFA, access, configuration, work references and activity.
+- Sales orders confirm customer commitments and preserve prices, quantities and cancellation history. Fulfilment and invoicing remain open. See SALES_ORDERS.md.
+- Generated sales, accounting and purchasing OpenAPI/client contracts and drift checks alongside the master contract. A generated foundation contract covers sessions, authentication, MFA, access, configuration, work references and activity.
 - Separate process/readiness probes plus PostgreSQL archive and isolated restore tooling. The GitHub check rehearses restoration with the real schema and demo data. Live operational acceptance remains open.
 - Production SPA CSP generated from bootstrap-script hashes, common security/no-store headers, Nginx IP limits, compressed immutable assets, readable branding/contrast, keyboard-safe mobile navigation and accessible error feedback. Dependency scans, axe, Lighthouse and an Nginx smoke check are included in CI.
 
 ## Verification
 
-- Local backend: 149 tests pass on explicit development SQLite; thirty-five PostgreSQL-only concurrency/RLS cases skip. Both SaaS and standalone requisition lifecycles are exercised.
-- Browser suite: 21 Chromium scenarios against the real backend and production SPA. It covers existing access/MFA/admin/configuration/master flows, independent requester-to-approver requisitions, warehouse transfers/issues/supplier returns and dependent reversals, independent ledger posting/period closure/trial balance, supplier invoice/payment posting and correction, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
+- Local backend: 152 tests pass on explicit development SQLite; thirty-seven PostgreSQL-only concurrency/RLS cases skip. Both SaaS and standalone requisition lifecycles are exercised.
+- Browser suite: 22 Chromium scenarios against the real backend and production SPA. It covers existing access/MFA/admin/configuration/master flows, independent requester-to-approver requisitions, warehouse transfers/issues/supplier returns and dependent reversals, independent ledger posting/period closure/trial balance, supplier invoice/payment posting and correction, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
 - Production login Lighthouse after correction: 95 performance, 100 accessibility, 100 best practices in one local mobile lab run. This is not a field metric or certification of all ERP screens.
-- Ruff, Prettier, TypeScript/build, Django system/migration checks and all four generated-contract checks pass locally. Installed Python and npm scans find zero known advisories following dependency upgrades.
+- Ruff, Prettier, TypeScript/build, Django system/migration checks and all five generated-contract checks pass locally. Installed Python and npm scans find zero known advisories following dependency upgrades.
 - PostgreSQL row locks, composite relationships and restricted-runtime-role tests must pass on the actual remote review commit. Nginx smoke runs in both CI web jobs; Docker image/Compose execution and live TLS deployment are not established by local checks.
 
 ## Remaining full-product scope
 
-This is a working procurement, stock-control, ledger and valuation increment, not the completed universal ERP or a production-ready SaaS release. Sales, stock opening/count adjustments/reservations/historical migration, customer invoicing and receivables, advanced payables, bank reconciliation and financial statements, people/payroll and manufacturing remain unimplemented business modules. Their transaction pages cannot be enabled as fake capabilities.
+This is a working procurement, stock-control, ledger and valuation increment, not the completed universal ERP or a production-ready SaaS release. Sales fulfilment, stock opening/count adjustments/reservations/historical migration, customer invoicing and receivables, advanced payables, bank reconciliation and financial statements, people/payroll and manufacturing remain unimplemented business modules. Their transaction pages cannot be enabled as fake capabilities.
 
 Customer signup, email delivery, password/operator recovery, passkeys, and authentication-event reporting remain follow-ups. Invitation creation returns a link for deliberate private sharing and does not send email. File storage/exports, external workers/search and tenant quotas need their own isolation implementation.
 
@@ -39,7 +40,7 @@ Hosted subscriptions/entitlements, supported standalone installation/upgrades, p
 
 1. Finish identity recovery, invitation email delivery and operational controls.
 2. Extend supplier invoice matching and settlement, add historical inventory migration, then build customer invoicing, receivables, bank reconciliation and close.
-3. Add sales, then the remaining agreed business modules and industry presets.
+3. Extend confirmed sales orders into fulfilment, customer invoicing and collections, then add people and manufacturing workflows and industry presets.
 4. Complete commercial entitlements, SaaS billing and standalone installation/upgrade/recovery acceptance alongside the business roadmap.
 
 See [requisition rules](PURCHASING.md), [web audit](WEB_AUDIT.md), [master data](MASTER_DATA.md), [access](ACCESS.md), [tenancy](TENANCY.md) and [product direction](SAAS_DIRECTION.md). Source belongs in the private [GitHub](https://github.com/nmrajin/Tessuvra) and [GitLab](https://gitlab.com/nmrajin/Tessuvra) repositories.

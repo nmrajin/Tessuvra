@@ -269,6 +269,14 @@ export default function CompanyLayout() {
                 Stock documents
               </NavLink>
             )}
+            {data.permissions.read_sales && (
+              <NavLink
+                to={`${root}/sales-orders`}
+                onClick={() => setOpen(false)}
+              >
+                <Boxes size={19} /> Sales orders
+              </NavLink>
+            )}
             {data.permissions.read_finance && (
               <NavLink to={`${root}/accounting`} onClick={() => setOpen(false)}>
                 <Boxes size={19} />
