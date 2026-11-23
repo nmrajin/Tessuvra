@@ -10,9 +10,12 @@ import pyotp
 from cryptography.fernet import Fernet, MultiFernet
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
-from django.core.exceptions import ImproperlyConfigured
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import transaction
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
+from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
 from .models import User, UserSecurity
@@ -187,6 +190,40 @@ def regenerate_recovery_codes(user, password, code, expected_version):
             "Enter a fresh authenticator code or wait for the lockout to expire."
         )
     return security, codes
+
+
+@sensitive_variables("password", "new_password")
+def change_password(user, password, new_password, code, expected_version):
+    with transaction.atomic():
+        security = UserSecurity.objects.select_for_update().get(user=user)
+        locked_user = User.objects.select_for_update().get(pk=user.pk)
+        if (
+            not locked_user.is_active
+            or locked_user.password != user.password
+            or security.version != expected_version
+        ):
+            raise PermissionDenied("Sign in again before changing your password.")
+        if not check_password(password, locked_user.password):
+            raise PermissionDenied("Current password is incorrect.")
+        if password == new_password:
+            raise serializers.ValidationError({"new_password": ["Choose a different password."]})
+        try:
+            validate_password(new_password, locked_user)
+        except ValidationError as error:
+            raise serializers.ValidationError({"new_password": error.messages}) from error
+        valid = not security.confirmed_at or consume_code(security, code, recovery_allowed=False)
+        if valid:
+            locked_user.set_password(new_password)
+            locked_user.save(update_fields=["password"])
+            security.version += 1
+            security.pending_secret = ""
+            security.pending_expires_at = None
+            security.save(update_fields=["version", "pending_secret", "pending_expires_at"])
+    if not valid:
+        raise PermissionDenied(
+            "Enter a fresh authenticator code or wait for the lockout to expire."
+        )
+    return locked_user, security
 
 
 def pending_user(request):

@@ -39,6 +39,8 @@ PyOTP implements TOTP; secrets are encrypted using cryptography's MultiFernet. R
 
 Password authentication for an enrolled identity creates a five-minute pending challenge, not an authenticated ERP/admin session. Factor completion rechecks active identity and the password-derived session hash, rotates the session and records the security version. Enrollment/disable increment that version: older sessions lose access on their next request. Native /admin/login/ routes to the same MFA-aware sign-in screen. Disabling needs the current password and an unused factor/recovery code.
 
+Signed-in users can change their own password in Account security, including through the Django admin password-change link. The form requires the current password and confirms the new password. Enrolled accounts also need a fresh authenticator code. Changing the password rotates the current session identifier, keeps its expiration and invalidates other sessions and pending sign-ins. Existing MFA enrollment and recovery codes remain valid.
+
 ERP_REQUIRE_ADMIN_MFA defaults to **1 outside DEBUG**, **0 in development**. With this policy enabled, company administrators must enroll before company API access, and staff must enroll before Django admin. Disabling a factor does not bypass that enrollment requirement. Production operators must retain this policy during deployment. Normal standalone ERP operations use the same authentication and require no hosted billing call.
 
 ## Encryption and deployment

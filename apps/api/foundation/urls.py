@@ -19,13 +19,21 @@ from .api import (
     SessionView,
     WorkReferenceView,
 )
-from .security_api import ConfirmView, DisableView, RecoveryCodesView, SecurityView, VerifyView
+from .security_api import (
+    ConfirmView,
+    DisableView,
+    PasswordChangeView,
+    RecoveryCodesView,
+    SecurityView,
+    VerifyView,
+)
 
 urlpatterns = [
     path("auth/security/", SecurityView.as_view()),
     path("auth/security/confirm/", ConfirmView.as_view()),
     path("auth/security/disable/", DisableView.as_view()),
     path("auth/security/recovery-codes/", RecoveryCodesView.as_view()),
+    path("auth/security/password/", PasswordChangeView.as_view()),
     path("auth/mfa/verify/", VerifyView.as_view()),
     path("auth/invitations/accept/", AcceptView.as_view()),
     path("tenants/<uuid:tenant_id>/companies/<uuid:company_id>/roles/", RolesView.as_view()),

@@ -260,3 +260,39 @@ test("authenticator setup, recovery sign-in and Django admin MFA boundary", asyn
   await expect(user.locator(".recovery-panel code")).toHaveCount(0);
   await context.close();
 });
+
+test("account password change keeps the active workspace session", async ({
+  page,
+  browser,
+}) => {
+  await owner(page);
+  const email = `password-${Date.now()}@example.test`;
+  const replacement = "changed-invited-pass-381!";
+  const link = await invitation(page, email);
+  const context = await browser.newContext();
+  const user = await context.newPage();
+  await accept(user, link, email);
+  await user
+    .getByRole("link", { name: "Account security", exact: true })
+    .click();
+  await user.getByLabel("Current password for this change").fill(password);
+  await user.getByLabel("New password", { exact: true }).fill(replacement);
+  await user
+    .getByLabel("Confirm new password", { exact: true })
+    .fill(replacement);
+  await user
+    .getByRole("button", { name: "Change password", exact: true })
+    .click();
+  await expect(
+    user.getByText("Password changed.", { exact: true }),
+  ).toBeVisible();
+  await user.getByRole("link", { name: "Workspace" }).click();
+  await expect(user).toHaveURL(/\/tenants\/[^/]+\/companies\/[^/]+$/);
+  await user.goto("/security");
+  await user.getByRole("button", { name: "Sign out", exact: true }).click();
+  await user.getByLabel("Email", { exact: true }).fill(email);
+  await user.getByLabel("Password", { exact: true }).fill(replacement);
+  await user.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(user).toHaveURL(/\/tenants\/[^/]+\/companies\/[^/]+$/);
+  await context.close();
+});

@@ -409,3 +409,59 @@ def test_replacing_recovery_codes_requires_fresh_totp_and_revokes_old_credential
     with pytest.raises(PermissionDenied):
         verify_factor(actor, old[1])
     assert verify_factor(actor, codes[0])
+
+
+def test_password_change_enforces_credentials_policy_and_csrf(world):
+    actor, _, _, company, _, client = world
+    endpoint = "/api/v1/auth/security/password/"
+    payload = {"password": "test-password-123!", "new_password": "mangrove-saffron-831!"}
+    csrf = APIClient(enforce_csrf_checks=True)
+    csrf.force_login(actor)
+    assert csrf.post(endpoint, payload, format="json").status_code == 403
+    assert client.post(endpoint, {**payload, "password": "wrong"}, format="json").status_code == 403
+    weak = client.post(endpoint, {**payload, "new_password": "123456789"}, format="json")
+    assert weak.status_code == 400 and weak.data["fields"]["new_password"]
+    assert client.post(endpoint, payload, format="json").status_code == 204
+    actor.refresh_from_db()
+    assert actor.check_password(payload["new_password"])
+    assert client.get(url(company, "bootstrap/")).status_code == 200
+    assert client.get("/admin/password_change/")["Location"] == "/security"
+
+
+def test_enrolled_password_change_requires_fresh_factor_and_revokes_other_sessions(
+    world, monkeypatch
+):
+    actor, _, _, company, _, client = world
+    password = "test-password-123!"
+    setup = client.post("/api/v1/auth/security/", {"password": password}, format="json").json()
+    totp = pyotp.TOTP(setup["secret"])
+    current = totp.now()
+    codes = client.post("/api/v1/auth/security/confirm/", {"code": current}, format="json").json()[
+        "recovery_codes"
+    ]
+    other = APIClient()
+    login = "/api/v1/auth/login/"
+    verify = "/api/v1/auth/mfa/verify/"
+    details = {"email": actor.email, "password": password}
+    other.post(login, details, format="json")
+    assert other.post(verify, {"code": codes[0]}, format="json").status_code == 200
+    pending = APIClient()
+    pending.post(login, details, format="json")
+    expiry = client.session["_session_expiry"]
+    old_session_key = client.session.session_key
+    payload = {"password": password, "new_password": "mangrove-saffron-831!"}
+    endpoint = "/api/v1/auth/security/password/"
+    for code in ("", current, codes[1]):
+        assert client.post(endpoint, {**payload, "code": code}, format="json").status_code == 403
+    assert other.get("/api/v1/session/").json()["authenticated"]
+    future = time.time() + 30
+    monkeypatch.setattr("foundation.security.time.time", lambda: future)
+    result = client.post(endpoint, {**payload, "code": totp.at(future)}, format="json")
+    assert result.status_code == 204 and result["Cache-Control"] == "no-store"
+    assert client.session.session_key != old_session_key
+    assert client.session["_session_expiry"] == expiry
+    assert client.get(url(company, "bootstrap/")).status_code == 200
+    assert not other.get("/api/v1/session/").json()["authenticated"]
+    assert pending.post(verify, {"code": codes[1]}, format="json").status_code == 403
+    assert UserSecurity.objects.get(user=actor).confirmed_at
+    assert verify_factor(actor, codes[1])

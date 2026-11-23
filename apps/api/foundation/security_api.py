@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.contrib.auth import login
+from django.contrib.auth import login, update_session_auth_hash
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 from drf_spectacular.utils import extend_schema, inline_serializer
@@ -13,6 +13,7 @@ from . import schema
 from .api import StrictInput
 from .security import (
     begin_enrollment,
+    change_password,
     confirm_enrollment,
     disable_factor,
     mark_session,
@@ -33,6 +34,11 @@ class PasswordInput(StrictInput, serializers.Serializer):
 
 class DisableInput(CodeInput):
     password = serializers.CharField(trim_whitespace=False, max_length=256)
+
+
+class PasswordChangeInput(PasswordInput):
+    new_password = serializers.CharField(trim_whitespace=False, max_length=256)
+    code = serializers.CharField(max_length=64, default="", allow_blank=True)
 
 
 def values(schema, request):
@@ -120,6 +126,25 @@ class DisableView(SecurityView):
         request.session.cycle_key()
         mark_session(request, security)
         return Response({"enabled": False})
+
+
+class PasswordChangeView(SecurityView):
+    http_method_names = ["post", "options"]
+
+    @extend_schema(
+        operation_id="security_change_password",
+        responses={204: None, **schema.ERRORS},
+        request=PasswordChangeInput,
+    )
+    def post(self, request):
+        user, security = change_password(
+            request.user,
+            expected_version=request.session.get("security_version", 0),
+            **values(PasswordChangeInput, request),
+        )
+        update_session_auth_hash(request, user)
+        mark_session(request, security, renew_expiry=False)
+        return Response(status=204)
 
 
 class VerifyView(SecurityView):

@@ -12,6 +12,7 @@ urlpatterns = [
     path("health/", lambda request: JsonResponse({"status": "ok"})),
     path("ready/", readiness),
     path("admin/login/", lambda request: redirect("/login")),
+    path("admin/password_change/", lambda request: redirect("/security")),
     path("admin/", admin.site.urls),
     path("api/v1/", include("foundation.urls")),
     path("api/v1/", include("masters.urls")),
