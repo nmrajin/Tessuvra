@@ -62,7 +62,7 @@ def runtime_role_is_safe():
                 SELECT 1 FROM pg_roles privileged
                 WHERE (privileged.rolsuper OR privileged.rolbypassrls)
                   AND pg_has_role(current_user, privileged.oid, 'MEMBER')
-            )) AND (SELECT count(*) = 41 FROM pg_class c
+            )) AND (SELECT count(*) = 42 FROM pg_class c
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public' AND c.relname IN (
                     'foundation_company', 'foundation_membership',
@@ -84,9 +84,9 @@ def runtime_role_is_safe():
                     'accounting_stockvalue', 'accounting_payablesetup', 'accounting_payableentry',
                     'accounting_receivablesetup', 'accounting_receivableentry',
                     'sales_salesorder', 'sales_salesorderline',
-                    'sales_salesfulfillment', 'sales_salesfulfillmentline'
+                    'sales_salesfulfillment', 'sales_salesfulfillmentline', 'sales_salesreservation'
                 ) AND c.relrowsecurity AND c.relforcerowsecurity)
-            AND (SELECT count(*) = 31 FROM pg_trigger t
+            AND (SELECT count(*) = 35 FROM pg_trigger t
                 JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='public' AND (c.relname LIKE 'accounting_%%'
                     OR c.relname LIKE 'sales_%%'
@@ -103,7 +103,9 @@ def runtime_role_is_safe():
                     'acct_receivable_setup','acct_receivable_entry','acct_receivable_journal',
                     'acct_receivable_account','acct_receivable_stock_setup',
                     'acct_receivable_payable_setup','acct_receivable_fulfillment',
-                    'acct_customer_return_line','acct_customer_return_stock')
+                    'acct_customer_return_line','acct_customer_return_stock',
+                    'sales_reservation_guard','sales_reservation_stock_lock',
+                    'sales_reservation_stock_guard','sales_reservation_restore_guard')
                 AND NOT t.tgisinternal
                 AND t.tgenabled IN ('O','A'))
             FROM pg_roles r WHERE r.rolname = current_user

@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from django.db.models import Q
+from django.db.models import Case, F, Q, When
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
@@ -11,7 +11,14 @@ from foundation.access import require_permission
 from foundation.api import StrictInput, TenantAPIView
 from foundation.schema import ERRORS, PAGE_PARAMETER, SEARCH_PARAMETER, page_schema
 
-from .models import SalesFulfillment, SalesFulfillmentLine, SalesOrder, SalesOrderLine
+from .models import (
+    SalesFulfillment,
+    SalesFulfillmentLine,
+    SalesOrder,
+    SalesOrderLine,
+    SalesReservation,
+)
+from .reservations import release, reservation_quantities, reserve
 from .services import cancel, confirm, fulfill, fulfilled_quantities, reverse_fulfillment
 
 
@@ -53,6 +60,11 @@ class FulfillmentInput(StrictInput, serializers.Serializer):
 
 class FulfillmentReverseInput(StrictInput, serializers.Serializer):
     reason = serializers.CharField(max_length=1000)
+
+
+class ReservationInput(FulfillmentLineInput):
+    warehouse_id = serializers.UUIDField()
+    client_token = serializers.UUIDField()
 
 
 class CustomerSnapshot(serializers.Serializer):
@@ -209,7 +221,7 @@ class FulfillmentLineRead(serializers.ModelSerializer):
 
     class Meta:
         model = SalesFulfillmentLine
-        fields = ["order_line_id", "quantity", "snapshot"]
+        fields = ["order_line_id", "quantity", "reserved_quantity", "snapshot"]
         read_only_fields = fields
 
 
@@ -297,3 +309,95 @@ class SalesFulfillmentReverse(TenantAPIView):
         )
         row = fulfillments(company_id, record_id).get(pk=row.pk)
         return Response(FulfillmentRead(row).data)
+
+
+class ReservationRead(serializers.ModelSerializer):
+    order_line_id = serializers.UUIDField(read_only=True)
+    warehouse_id = serializers.UUIDField(read_only=True)
+    warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
+    item_code = serializers.CharField(source="order_line.snapshot.item_code", read_only=True)
+    unit_code = serializers.CharField(source="order_line.snapshot.unit_code", read_only=True)
+    consumed_quantity = serializers.DecimalField(
+        source="consumed", max_digits=18, decimal_places=6, read_only=True
+    )
+    held_quantity = serializers.DecimalField(max_digits=18, decimal_places=6, read_only=True)
+    created_by = serializers.EmailField(source="created_by.email", read_only=True)
+    released_by = serializers.EmailField(
+        source="released_by.email", read_only=True, allow_null=True
+    )
+
+    class Meta:
+        model = SalesReservation
+        fields = [
+            "id",
+            "order_line_id",
+            "warehouse_id",
+            "warehouse_code",
+            "item_code",
+            "unit_code",
+            "quantity",
+            "consumed_quantity",
+            "held_quantity",
+            "created_by",
+            "created_at",
+            "released_at",
+            "released_by",
+            "release_reason",
+        ]
+        read_only_fields = fields
+
+
+def reservations(company_id, order_id):
+    rows = SalesReservation.objects.filter(
+        company_id=company_id, order_line__order_id=order_id
+    ).select_related("order_line", "warehouse", "created_by", "released_by")
+    return (
+        reservation_quantities(rows)
+        .annotate(
+            held_quantity=Case(
+                When(released_at__isnull=True, then=F("held")),
+                default=Decimal(0),
+            )
+        )
+        .order_by("-created_at", "id")
+    )
+
+
+class SalesReservationList(TenantAPIView):
+    @extend_schema(
+        operation_id="sales_reservations_list",
+        parameters=[PAGE_PARAMETER],
+        responses={200: page_schema("SalesReservationPage", ReservationRead), **ERRORS},
+    )
+    def get(self, request, company_id, record_id):
+        require_permission(request.user, company_id, "sales.read")
+        require_permission(request.user, company_id, "inventory.read")
+        get_object_or_404(rows(company_id), pk=record_id)
+        pager = PageNumberPagination()
+        page = pager.paginate_queryset(reservations(company_id, record_id), request)
+        return pager.get_paginated_response(ReservationRead(page, many=True).data)
+
+    @extend_schema(
+        operation_id="sales_reservations_create",
+        request=ReservationInput,
+        responses={201: ReservationRead, 200: ReservationRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        data = ReservationInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        row, created = reserve(request.user, company_id, record_id, **data.validated_data)
+        payload = ReservationRead(reservations(company_id, record_id).get(pk=row.pk)).data
+        return Response(payload, status=201 if created else 200)
+
+
+class SalesReservationRelease(TenantAPIView):
+    @extend_schema(
+        operation_id="sales_reservations_release",
+        request=FulfillmentReverseInput,
+        responses={200: ReservationRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id, reservation_id):
+        data = FulfillmentReverseInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        row = release(request.user, company_id, record_id, reservation_id, **data.validated_data)
+        return Response(ReservationRead(reservations(company_id, record_id).get(pk=row.pk)).data)

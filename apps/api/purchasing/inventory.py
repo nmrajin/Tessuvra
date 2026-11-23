@@ -53,12 +53,20 @@ def customer_return_quantities(dispatch_id, *, exclude=None):
     )
 
 
-def verify_available(company_id, quantities):
+def available_stock(company_id, warehouse_id, item_id):
+    from sales.reservations import stock_reservations
+
+    return balance(company_id, warehouse_id, item_id) - stock_reservations(
+        company_id, warehouse_id, item_id
+    )
+
+
+def verify_available(company_id, quantities, reservation_usage=None):
+    reservation_usage = reservation_usage or {}
     for (warehouse_id, item_id), quantity in quantities.items():
-        if balance(company_id, warehouse_id, item_id) < quantity:
-            raise RequisitionConflict(
-                "Insufficient stock. Refresh the on-hand balance before posting."
-            )
+        covered = reservation_usage.get((warehouse_id, item_id), Decimal(0))
+        if available_stock(company_id, warehouse_id, item_id) < quantity - covered:
+            raise RequisitionConflict("Insufficient stock. Check on-hand and reserved quantities.")
 
 
 def identifier(value):
@@ -167,6 +175,8 @@ def post_document(
     receipt_id=None,
     receipt_version=None,
     reference="",
+    *,
+    reservation_usage=None,
 ):
     if kind not in GRANTS:
         raise ValidationError("Select a supported stock operation.")
@@ -287,7 +297,7 @@ def post_document(
         if amount != amount.quantize(Decimal(1).scaleb(-unit.decimal_places)):
             raise ValidationError(f"{item.code} allows {unit.decimal_places} decimal places.")
         required[(source.pk, item.pk)] += amount
-    verify_available(company.pk, required)
+    verify_available(company.pk, required, reservation_usage)
     row = StockDocument.objects.create(
         company=company,
         kind=kind,

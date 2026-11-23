@@ -1,6 +1,7 @@
 from decimal import Decimal
 
-from django.db.models import Q, Sum
+from django.db.models import F, OuterRef, Q, Subquery, Sum
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
@@ -202,6 +203,8 @@ class StockBalanceRead(serializers.Serializer):
     item_name = serializers.CharField(source="item__name")
     unit_code = serializers.CharField(source="unit__code")
     quantity = serializers.DecimalField(max_digits=38, decimal_places=6)
+    reserved_quantity = serializers.DecimalField(max_digits=38, decimal_places=6)
+    available_quantity = serializers.DecimalField(max_digits=38, decimal_places=6)
 
 
 class MovementRead(serializers.ModelSerializer):
@@ -422,6 +425,8 @@ class StockBalances(TenantAPIView):
         responses={200: page_schema("StockBalancePage", StockBalanceRead), **ERRORS},
     )
     def get(self, request, company_id):
+        from sales.models import SalesFulfillmentLine, SalesReservation
+
         require_permission(request.user, company_id, "inventory.read")
         query = params(StockQuery, request)
         rows = StockMovement.objects.filter(company_id=company_id)
@@ -430,6 +435,32 @@ class StockBalances(TenantAPIView):
                 rows = rows.filter(**{field: query[field]})
         if search := query.get("search"):
             rows = rows.filter(Q(item__code__icontains=search) | Q(item__name__icontains=search))
+        reserved = (
+            SalesReservation.objects.filter(
+                company_id=company_id,
+                warehouse_id=OuterRef("warehouse_id"),
+                order_line__item_id=OuterRef("item_id"),
+                released_at__isnull=True,
+            )
+            .order_by()
+            .values("warehouse_id")
+            .annotate(total=Sum("quantity"))
+            .values("total")
+        )
+        consumed = (
+            SalesFulfillmentLine.objects.filter(
+                company_id=company_id,
+                fulfillment__status="posted",
+                reservation__isnull=False,
+                reservation__released_at__isnull=True,
+                reservation__warehouse_id=OuterRef("warehouse_id"),
+                order_line__item_id=OuterRef("item_id"),
+            )
+            .order_by()
+            .values("reservation__warehouse_id")
+            .annotate(total=Sum("reserved_quantity"))
+            .values("total")
+        )
         rows = (
             rows.order_by()
             .values(
@@ -440,7 +471,12 @@ class StockBalances(TenantAPIView):
                 "item__name",
                 "unit__code",
             )
-            .annotate(quantity=Sum("quantity"))
+            .annotate(
+                quantity=Sum("quantity"),
+                reserved_quantity=Coalesce(Subquery(reserved), Decimal(0))
+                - Coalesce(Subquery(consumed), Decimal(0)),
+            )
+            .annotate(available_quantity=F("quantity") - F("reserved_quantity"))
             .order_by("warehouse__code", "item__code", "item_id")
         )
         return paginate(request, rows, StockBalanceRead)

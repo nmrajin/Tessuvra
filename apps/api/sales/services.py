@@ -17,6 +17,7 @@ from purchasing.models import Warehouse
 from purchasing.services import lock_company
 
 from .models import SalesFulfillment, SalesFulfillmentLine, SalesOrder, SalesOrderLine
+from .reservations import for_delivery, release_order
 
 
 class SalesConflict(APIException):
@@ -168,6 +169,7 @@ def cancel(actor, company_id, record_id, version, reason):
         raise SalesConflict("This sales order changed. Reload its current state before cancelling.")
     if order.fulfillments.filter(status=SalesFulfillment.Status.POSTED).exists():
         raise SalesConflict("Reverse active fulfillment before cancelling the sales order.")
+    release_order(actor, company, order, reason)
     order.status = SalesOrder.Status.CANCELLED
     order.version += 1
     order.cancelled_by = actor
@@ -247,6 +249,7 @@ def fulfill(actor, company_id, record_id, version, client_token, lines, warehous
             stock_lines.append({"item_id": line.item_id, "quantity": quantity})
     if bool(warehouse_id) != bool(stock_lines):
         raise ValidationError("Select a warehouse for stock items and leave it empty for services.")
+    reserved = for_delivery(selected, quantities, totals, warehouse_id)
     delivery_number = number(company, "SD")
     warehouse = document = None
     if stock_lines:
@@ -260,6 +263,11 @@ def fulfill(actor, company_id, record_id, version, client_token, lines, warehous
             "Customer fulfillment",
             source_warehouse_id=warehouse.pk,
             reference=f"{order.number} / {delivery_number}",
+            reservation_usage={
+                (warehouse.pk, line.item_id): reserved[line.pk][1]
+                for line in selected
+                if line.pk in reserved
+            },
         )
     row = SalesFulfillment.objects.create(
         company=company,
@@ -272,14 +280,20 @@ def fulfill(actor, company_id, record_id, version, client_token, lines, warehous
         creation_hash=digest,
         created_by=actor,
     )
-    SalesFulfillmentLine.objects.bulk_create(
-        [
+    delivered = []
+    for line in selected:
+        reservation_id, used = reserved.get(line.pk, (None, Decimal(0)))
+        delivered.append(
             SalesFulfillmentLine(
-                company=company, fulfillment=row, order_line=line, quantity=quantities[str(line.pk)]
+                company=company,
+                fulfillment=row,
+                order_line=line,
+                quantity=quantities[str(line.pk)],
+                reservation_id=reservation_id,
+                reserved_quantity=used,
             )
-            for line in selected
-        ]
-    )
+        )
+    SalesFulfillmentLine.objects.bulk_create(delivered)
     row.status = SalesFulfillment.Status.POSTED
     row.save(update_fields=["status"])
     audit(company, actor, "sales.fulfillment_posted", row, number=row.number, order=order.number)

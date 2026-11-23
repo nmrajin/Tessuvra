@@ -15,21 +15,23 @@ This repository is an independent React Router/Vite + Django/DRF product. The le
 - Work-reference reads retain historical access when a module is disabled; creation is blocked server-side.
 - Frontend route boundaries use React Router; TanStack Query owns remote-data caching. Clear sensitive cache on logout/company switching.
 - Master-data writes use masters.services.save_master; preserve tenant/company scope, stable codes/unit semantics, expected versions and audit events. New routes must update the generated master OpenAPI/client types and pass all five contract drift checks. See docs/MASTER_DATA.md.
-- Requisition mutations use purchasing.services: expected versions, immutable submitted snapshots, retry-safe creation, independent approvals and numbering under the company lock. Preserve disabled-module historical access, generated contracts and the 41-table runtime policy check. See docs/PURCHASING.md.
+- Requisition mutations use purchasing.services: expected versions, immutable submitted snapshots, retry-safe creation, independent approvals and numbering under the company lock. Preserve disabled-module historical access, generated contracts and the 42-table runtime policy check. See docs/PURCHASING.md.
 - Business modules that are not implemented must remain unavailable, not fake working pages.
 - Run `bash scripts/check-local.sh` before pushing. Use a disposable PostgreSQL database for concurrency, row-level security and full integration checks. Browser tests must use the real backend. Record any checks the local environment could not run.
 - Hosted CI is paused to conserve runner minutes. Keep the GitHub workflow manual and the GitLab workflow disabled until the owner requests resumption. Include `[skip ci]` in the pushed commit while the pause is in effect.
 
 - Purchase order and stock receipt commands use purchasing.fulfillment. Preserve approved-source commitment, decimal prices/snapshots, partial receipt limits, version/idempotency checks and compensating stock entries. See docs/FULFILLMENT.md; the receipt ledger is not valuation or a financial ledger.
 
-- Stock transfer/issue/supplier-return commands use purchasing.inventory. Keep the company lock, nonnegative aggregate availability, immutable source/unit semantics, actor/content-bound retries and append-only reversals. Preserve receipt return limits/dependencies and the 41-table forced-policy guard; see docs/STOCK_CONTROL.md.
+- Stock transfer/issue/supplier-return commands use purchasing.inventory. Keep the company lock, nonnegative aggregate availability, immutable source/unit semantics, actor/content-bound retries and append-only reversals. Preserve receipt return limits/dependencies and the 42-table forced-policy guard; see docs/STOCK_CONTROL.md.
 
-- Ledger commands use accounting.services. Keep company locks, fixed currency/precision, all-preparer separation, immutable posted/cancelled rows, exact linked reversals and period controls. Require the 41-table RLS and thirty-one-trigger runtime guard and generated accounting contract. SQLite cannot prove numeric precision or PostgreSQL safeguards; see docs/ACCOUNTING.md.
+- Ledger commands use accounting.services. Keep company locks, fixed currency/precision, all-preparer separation, immutable posted/cancelled rows, exact linked reversals and period controls. Require the 42-table RLS and thirty-five-trigger runtime guard and generated accounting contract. SQLite cannot prove numeric precision or PostgreSQL safeguards; see docs/ACCOUNTING.md.
 
-- Opt-in stock valuation uses accounting.valuation within the company-locked stock command. Preserve clean-history activation, fixed account mappings, per-warehouse average costs, cumulative return clearing, exact source reversals and atomic stock/value/journal rollback. Require 41 forced-policy tables and thirty-one enabled guards. See docs/STOCK_VALUATION.md.
+- Opt-in stock valuation uses accounting.valuation within the company-locked stock command. Preserve clean-history activation, fixed account mappings, per-warehouse average costs, cumulative return clearing, exact source reversals and atomic stock/value/journal rollback. Require 42 forced-policy tables and thirty-five enabled guards. See docs/STOCK_VALUATION.md.
 
 - Supplier accounting uses accounting.payables. Keep company locking, source matching, actor-bound retries, controlled journals, positive payment limits, append-only reversals and linked-document correction order. See docs/PAYABLES.md.
 
 - Sales order confirmation, fulfillment, reversal and cancellation use sales.services. Preserve company locking, remaining order quantities, stock and valuation atomicity, retry tokens, immutable snapshots and disabled-module history. See docs/SALES_ORDERS.md.
+
+- Sales stock reservations use sales.reservations. Preserve held quantities through partial dispatch and reversal, explicit release, stock availability, cancellation cleanup and company-locked overbooking checks. See docs/SALES_ORDERS.md.
 
 - Customer accounting uses accounting.receivables. Invoice only posted fulfillment at its frozen prices. Preserve company locking, actor-bound retries, ledger balance checks, cumulative return allocations and the correction order from collections and credit notes to invoice to fulfillment. See docs/RECEIVABLES.md.

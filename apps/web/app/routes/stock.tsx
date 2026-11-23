@@ -78,9 +78,8 @@ function StockWorkspace() {
         )}
       </section>
       <p className="panel">
-        Quantities use each item’s base unit. Transfers, company-use issues and
-        supplier returns preserve posting history. Valuation, sales fulfilment
-        and opening adjustments remain outside this workflow.
+        Quantities use each item’s base unit. Available stock excludes units
+        held for confirmed sales orders.
       </p>
       <p>
         <Link to="../stock-documents" relative="path">
@@ -147,7 +146,14 @@ function StockWorkspace() {
                 {(tab === "warehouses"
                   ? ["Warehouse", "Name", "State", "Actions"]
                   : tab === "balances"
-                    ? ["Warehouse", "Item", "On hand", "Unit"]
+                    ? [
+                        "Warehouse",
+                        "Item",
+                        "On hand",
+                        "Reserved",
+                        "Available",
+                        "Unit",
+                      ]
                     : [
                         "Document",
                         "Warehouse",
@@ -194,6 +200,8 @@ function StockWorkspace() {
                           {row.item_code} · {row.item_name}
                         </td>
                         <td>{row.quantity}</td>
+                        <td>{row.reserved_quantity}</td>
+                        <td>{row.available_quantity}</td>
                         <td>{row.unit_code}</td>
                       </tr>
                     ))

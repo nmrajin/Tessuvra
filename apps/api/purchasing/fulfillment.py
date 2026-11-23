@@ -377,10 +377,12 @@ def reverse_receipt(actor, company_id, record_id, version, order_version, note):
         raise RequisitionConflict("Reverse active supplier returns before reversing this receipt.")
     if not note.strip() or len(note) > 1000:
         raise ValidationError("Give a reversal reason up to 1000 characters.")
+    from .inventory import available_stock
+
     for movement in StockMovement.objects.filter(
         receipt_line__receipt=row, kind="receipt"
     ).select_related("receipt_line"):
-        if balance(company_id, movement.warehouse_id, movement.item_id) < movement.quantity:
+        if available_stock(company_id, movement.warehouse_id, movement.item_id) < movement.quantity:
             raise ValidationError(
                 "The stock is no longer available for a complete receipt reversal."
             )

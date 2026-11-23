@@ -94,6 +94,45 @@ class SalesOrderLine(TenantOwned):
         ]
 
 
+class SalesReservation(TenantOwned):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.PROTECT)
+    order_line = models.ForeignKey(
+        SalesOrderLine, on_delete=models.PROTECT, related_name="reservations"
+    )
+    warehouse = models.ForeignKey("purchasing.Warehouse", on_delete=models.PROTECT)
+    quantity = models.DecimalField(max_digits=18, decimal_places=6)
+    client_token = models.UUIDField()
+    creation_hash = models.CharField(max_length=64)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    released_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+", null=True)
+    released_at = models.DateTimeField(null=True)
+    release_reason = models.CharField(max_length=1000, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["id", "order_line", "company", "tenant"], name="sale_reservation_scope"
+            ),
+            models.UniqueConstraint(
+                fields=["company", "client_token"], name="sale_reservation_retry"
+            ),
+            models.UniqueConstraint(
+                fields=["order_line", "warehouse"],
+                condition=Q(released_at__isnull=True),
+                name="sale_reservation_open_once",
+            ),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="sale_reservation_quantity"),
+            models.CheckConstraint(
+                condition=Q(released_at__isnull=True, released_by__isnull=True, release_reason="")
+                | (Q(released_at__isnull=False, released_by__isnull=False) & ~Q(release_reason="")),
+                name="sale_reservation_release",
+            ),
+        ]
+
+
 class SalesFulfillment(TenantOwned):
     class Status(models.TextChoices):
         BUILDING = "building", "Preparing"
@@ -160,6 +199,10 @@ class SalesFulfillmentLine(TenantOwned):
     )
     order_line = models.ForeignKey(SalesOrderLine, on_delete=models.PROTECT)
     quantity = models.DecimalField(max_digits=18, decimal_places=6)
+    reservation = models.ForeignKey(
+        SalesReservation, on_delete=models.PROTECT, null=True, related_name="dispatches"
+    )
+    reserved_quantity = models.DecimalField(max_digits=18, decimal_places=6, default=0)
 
     class Meta:
         ordering = ["order_line__position"]
@@ -168,4 +211,13 @@ class SalesFulfillmentLine(TenantOwned):
                 fields=["fulfillment", "order_line"], name="sale_delivery_line_once"
             ),
             models.CheckConstraint(condition=Q(quantity__gt=0), name="sale_delivery_quantity"),
+            models.CheckConstraint(
+                condition=Q(reservation__isnull=True, reserved_quantity=0)
+                | Q(
+                    reservation__isnull=False,
+                    reserved_quantity__gt=0,
+                    reserved_quantity__lte=models.F("quantity"),
+                ),
+                name="sale_delivery_reservation_quantity",
+            ),
         ]

@@ -35,6 +35,7 @@ export function SalesFulfillment({ order }: { order: S["SalesOrderRead"] }) {
     await Promise.all([
       cache.invalidateQueries({ queryKey: key }),
       cache.invalidateQueries({ queryKey: ["sales-order", ...scope] }),
+      cache.invalidateQueries({ queryKey: ["sales-reservations", ...scope] }),
       cache.invalidateQueries({ queryKey: ["activity", ...scope.slice(0, 2)] }),
       ...(row.stock_document_id
         ? [
@@ -137,6 +138,8 @@ export function SalesFulfillment({ order }: { order: S["SalesOrderRead"] }) {
               <li key={line.order_line_id}>
                 {line.snapshot.item_code} · {line.quantity}{" "}
                 {line.snapshot.unit_code}
+                {Number(line.reserved_quantity) > 0 &&
+                  ` · ${line.reserved_quantity} from reservation`}
               </li>
             ))}
           </ul>

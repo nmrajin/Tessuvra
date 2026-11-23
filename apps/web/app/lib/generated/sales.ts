@@ -84,6 +84,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/sales-orders/{record_id}/reservations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sales_reservations_list"];
+        put?: never;
+        post: operations["sales_reservations_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/sales-orders/{record_id}/reservations/{reservation_id}/release/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sales_reservations_release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -121,6 +153,8 @@ export interface components {
             readonly order_line_id: string;
             /** Format: decimal */
             readonly quantity: string;
+            /** Format: decimal */
+            readonly reserved_quantity: string;
             readonly snapshot: components["schemas"]["SalesItemSnapshot"];
         };
         FulfillmentRead: {
@@ -152,6 +186,42 @@ export interface components {
         FulfillmentReadStatusEnum: "posted" | "reversed";
         FulfillmentReverseInputRequest: {
             reason: string;
+        };
+        ReservationInputRequest: {
+            /** Format: uuid */
+            client_token: string;
+            /** Format: uuid */
+            order_line_id: string;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: uuid */
+            warehouse_id: string;
+        };
+        ReservationRead: {
+            /** Format: decimal */
+            readonly consumed_quantity: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: email */
+            readonly created_by: string;
+            /** Format: decimal */
+            readonly held_quantity: string;
+            /** Format: uuid */
+            readonly id: string;
+            readonly item_code: string;
+            /** Format: uuid */
+            readonly order_line_id: string;
+            /** Format: decimal */
+            readonly quantity: string;
+            readonly release_reason: string;
+            /** Format: date-time */
+            readonly released_at: string | null;
+            /** Format: email */
+            readonly released_by: string | null;
+            readonly unit_code: string;
+            readonly warehouse_code: string;
+            /** Format: uuid */
+            readonly warehouse_id: string;
         };
         SalesCancelInputRequest: {
             reason: string;
@@ -256,6 +326,14 @@ export interface components {
             /** Format: decimal */
             readonly total: string;
             readonly version: number;
+        };
+        SalesReservationPage: {
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["ReservationRead"][];
         };
     };
     responses: never;
@@ -707,6 +785,218 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FulfillmentRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+        };
+    };
+    sales_reservations_list: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesReservationPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+        };
+    };
+    sales_reservations_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReservationInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReservationInputRequest"];
+                "multipart/form-data": components["schemas"]["ReservationInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+        };
+    };
+    sales_reservations_release: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                reservation_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FulfillmentReverseInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["FulfillmentReverseInputRequest"];
+                "multipart/form-data": components["schemas"]["FulfillmentReverseInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationRead"];
                 };
             };
             400: {

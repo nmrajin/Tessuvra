@@ -425,6 +425,7 @@ test("valuation activation, source journals and reconciled costs use the real ba
       itemId: item.id,
       itemCode: item.code,
       warehouseId: warehouse.id,
+      warehouseCode: warehouse.code,
     });
     const latestOrder = (
       await api(page, prefix + `/purchase-orders/${order.id}/`)
@@ -474,6 +475,7 @@ async function verifyCustomerReturn(
     itemId,
     itemCode,
     warehouseId,
+    warehouseCode,
   }: {
     prefix: string;
     root: string;
@@ -482,6 +484,7 @@ async function verifyCustomerReturn(
     itemId: string;
     itemCode: string;
     warehouseId: string;
+    warehouseCode: string;
   },
 ) {
   if (!(await api(page, prefix + "/receivable-setup/")).data.setup) {
@@ -515,6 +518,29 @@ async function verifyCustomerReturn(
     lines: [{ item_id: itemId, quantity: "2", unit_price: "12.3456" }],
   });
   expect(order.status).toBe(201);
+  const orderUrl = root + `/sales-orders?order=${order.data.id}`;
+  await page.goto(orderUrl);
+  const reservations = page.getByRole("region", { name: "Stock reservations" });
+  await reservations
+    .getByRole("button", { name: "Reserve stock", exact: true })
+    .click();
+  const lookup = reservations.getByRole("group", {
+    name: "Reservation warehouses",
+  });
+  await lookup.getByRole("searchbox").fill(warehouseCode);
+  await lookup
+    .getByRole("button", { name: `Select ${warehouseCode}`, exact: true })
+    .click();
+  await reservations.getByLabel("Quantity to reserve").fill("2");
+  await reservations.getByRole("button", { name: "Save reservation" }).click();
+  await expect(reservations.getByText(/2\.000000 .*held/)).toBeVisible();
+  await scan(page);
+  await narrow(page);
+  await page.goto(root + "/stock");
+  const bucket = page.getByRole("row").filter({ hasText: itemCode });
+  await expect(
+    bucket.getByRole("cell", { name: "0.000000", exact: true }),
+  ).toBeVisible();
   const fulfillment = await api(
     page,
     prefix + `/sales-orders/${order.data.id}/fulfillments/`,
@@ -526,6 +552,7 @@ async function verifyCustomerReturn(
     },
   );
   expect(fulfillment.status).toBe(201);
+  expect(fulfillment.data.lines[0].reserved_quantity).toBe("2.000000");
   const invoice = await api(
     page,
     prefix + `/receivables/fulfillments/${fulfillment.data.id}/`,
@@ -597,4 +624,18 @@ async function verifyCustomerReturn(
       )
     ).status,
   ).toBe(200);
+  await page.goto(orderUrl);
+  await reservations.getByText(/2\.000000 .*held/).click();
+  await reservations
+    .getByRole("button", { name: "Release reservation", exact: true })
+    .click();
+  await reservations
+    .getByLabel("Reservation release reason")
+    .fill("Release the restored stock");
+  await reservations
+    .getByRole("button", { name: "Confirm reservation release" })
+    .click();
+  await expect(reservations.getByRole("status")).toContainText(
+    "Reservation released",
+  );
 }

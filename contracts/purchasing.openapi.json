@@ -1418,6 +1418,11 @@
       },
       "StockBalanceRead": {
         "properties": {
+          "available_quantity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,32}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
           "item_code": {
             "type": "string"
           },
@@ -1429,6 +1434,11 @@
             "type": "string"
           },
           "quantity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,32}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "reserved_quantity": {
             "format": "decimal",
             "pattern": "^-?\\d{0,32}(?:\\.\\d{0,6})?$",
             "type": "string"
@@ -1445,10 +1455,12 @@
           }
         },
         "required": [
+          "available_quantity",
           "item_code",
           "item_id",
           "item_name",
           "quantity",
+          "reserved_quantity",
           "unit_code",
           "warehouse_code",
           "warehouse_id"

@@ -687,12 +687,16 @@ export interface components {
             results: components["schemas"]["StockBalanceRead"][];
         };
         StockBalanceRead: {
+            /** Format: decimal */
+            available_quantity: string;
             item_code: string;
             /** Format: uuid */
             item_id: string;
             item_name: string;
             /** Format: decimal */
             quantity: string;
+            /** Format: decimal */
+            reserved_quantity: string;
             unit_code: string;
             warehouse_code: string;
             /** Format: uuid */

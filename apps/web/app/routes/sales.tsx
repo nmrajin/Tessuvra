@@ -6,6 +6,7 @@ import { ErrorNotice, Loading, useCompany } from "../components";
 import { companyPath, request } from "../lib/api";
 import type { components } from "../lib/generated/sales";
 import { SalesFulfillment } from "../sales-fulfillment";
+import { SalesReservations } from "../sales-reservations";
 
 type S = components["schemas"];
 
@@ -70,6 +71,7 @@ export default function SalesOrders() {
             {order.data && (
               <>
                 <OrderDetail key={order.data.id} order={order.data} />
+                <SalesReservations key={order.data.id} order={order.data} />
                 <SalesFulfillment key={order.data.id} order={order.data} />
               </>
             )}
