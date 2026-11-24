@@ -5,7 +5,9 @@ from decimal import Decimal
 from threading import Barrier
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection, connections, transaction
+from django.test import override_settings
 
 from accounting.models import JournalEntry, PayableEntry, PayableOpening
 from accounting.payables import reverse
@@ -18,6 +20,7 @@ from accounting.services import (
     set_period_state,
 )
 from accounting.valuation import company_day
+from foundation.access import change_member, save_role
 from foundation.models import Membership
 from foundation.tenancy import _database_scope, tenant_scope
 from masters.models import Partner
@@ -58,6 +61,102 @@ def opening_values(state):
 
 def post_opening_api(client, path, values):
     return client.post(path, values, format="json")
+
+
+OPENING_CSV_HEADER = "supplier_code,reference,due_date,amount\n"
+
+
+def preview_csv(client, path, csv):
+    upload = SimpleUploadedFile("opening.csv", csv.encode("utf-8-sig"), content_type="text/csv")
+    return client.post(path, {"file": upload}, format="multipart")
+
+
+def test_supplier_opening_csv_previews_and_posts_the_reconciled_batch(world):
+    state, _ = supplier_setup(world)
+    _, company, _, _, order, client, _, _ = state
+    path = prefix_for(company) + "opening/"
+    values = opening_values(state)
+    due = values["invoices"][0]["due_date"].isoformat()
+    template = client.get(path + "csv/")
+    assert template.status_code == 200
+    assert template.content.decode().strip() == OPENING_CSV_HEADER.strip()
+    csv = OPENING_CSV_HEADER + f'{order.supplier.code.lower()},"legacy, 1",{due},25.50\n'
+    preview = preview_csv(client, path + "csv/", csv)
+    assert preview.status_code == 200, preview.data
+    invoices = [
+        {
+            "supplier_code": order.supplier.code,
+            "reference": "LEGACY, 1",
+            "due_date": due,
+            "amount": "25.50",
+        }
+    ]
+    assert preview.json() == {"rows": 1, "invoices": invoices, "issues": []}
+    assert not PayableOpening.objects.exists()
+    assert not JournalEntry.objects.filter(origin="payable").exists()
+    body = {**values, "invoices": preview.json()["invoices"]}
+    assert post_opening_api(client, path, {**body, "control_total": "25.49"}).status_code == 400
+    posted = post_opening_api(client, path, body)
+    assert posted.status_code == 201, posted.data
+    assert PayableEntry.objects.get().reference == "LEGACY, 1"
+    assert client.get(prefix_for(company) + "summary/").data["difference"] == "0.0000"
+
+
+def test_supplier_opening_csv_reports_invalid_lines_without_importing(world):
+    state, _ = supplier_setup(world)
+    _, company, _, _, order, client, _, _ = state
+    _, _, other, _, foreign, _ = world
+    save_master(
+        Partner,
+        other,
+        foreign.pk,
+        {"code": "FOREIGN", "name": "Other supplier", "is_supplier": True},
+    )
+    supplier = order.supplier.code
+    due = company_day(company).isoformat()
+    csv = (
+        OPENING_CSV_HEADER
+        + f"{supplier},invoice-1,{due},10\n"
+        + "\n"
+        + f"{supplier.lower()},INVOICE-1,{due},5.50\n"
+        + f"FOREIGN,invoice-2,{due},10\n"
+        + f"{supplier},bad-amount,{due},1.001\n"
+        + f"{supplier},bad-date,invalid,10\n"
+    )
+    response = preview_csv(client, prefix_for(company) + "opening/csv/", csv)
+    assert response.status_code == 200, response.data
+    assert response.json()["rows"] == 5
+    assert response.json()["invoices"] == []
+    issues = response.json()["issues"]
+    assert [issue["line"] for issue in issues] == [4, 5, 6, 7]
+    assert "reference repeats" in issues[0]["message"]
+    assert "active supplier in this company" in issues[1]["message"]
+    assert "at most 2 decimal places" in issues[2]["message"]
+    assert "due_date" in issues[3]["message"]
+    assert not PayableOpening.objects.exists()
+
+
+def test_supplier_opening_csv_requires_the_opening_grant_and_production_mfa(world):
+    state, _ = supplier_setup(world)
+    _, company, _, _, order, client, _, _ = state
+    owner, member, _, _, foreign, _ = world
+    path = prefix_for(company) + "opening/csv/"
+    csv = OPENING_CSV_HEADER + f"{order.supplier.code},inv,{company_day(company)},10\n"
+    assert client.get(prefix_for(foreign) + "opening/csv/").status_code == 404
+    membership = Membership.objects.get(company=company, user=member)
+    grants = ["finance.read", "payables.read"]
+    reader = save_role(owner, company.pk, "Supplier reader", grants)
+    change_member(owner, company.pk, membership.pk, "member", reader.pk, True)
+    client.force_login(member)
+    assert client.get(path).status_code == 403
+    assert preview_csv(client, path, csv).status_code == 403
+    importer = save_role(owner, company.pk, "Supplier importer", [*grants, "payables.opening"])
+    change_member(owner, company.pk, membership.pk, "member", importer.pk, True)
+    with override_settings(ERP_REQUIRE_ADMIN_MFA=True):
+        blocked = preview_csv(client, path, csv)
+        assert blocked.status_code == 403
+        assert blocked.json()["code"] == "mfa_enrollment_required"
+    assert preview_csv(client, path, csv).json()["issues"] == []
 
 
 @pytest.mark.parametrize("mode", ["saas", "standalone"])

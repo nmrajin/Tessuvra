@@ -1227,6 +1227,44 @@ async function verifySupplierOpening(
   });
   await expect(submit).toBeDisabled();
   await control.fill("25.50");
+  await expect(submit).toBeEnabled();
+  await page.getByLabel("Invoice source").selectOption("csv");
+  await expect(submit).toBeDisabled();
+  const download = page.waitForEvent("download");
+  await page
+    .getByRole("link", { name: "Download invoice CSV template" })
+    .click();
+  expect((await download).suggestedFilename()).toBe(
+    "tessuvra-supplier-opening-template.csv",
+  );
+  const file = page.getByLabel("Invoice CSV file");
+  const preview = page.getByRole("button", { name: "Preview CSV" });
+  const header = "supplier_code,reference,due_date,amount\n";
+  await file.setInputFiles({
+    name: "unpaid.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(`${header}UNKNOWN,${billRef},${today},25.50\n`),
+  });
+  await preview.click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Line 2 Use an active supplier in this company.",
+  );
+  await expect(submit).toBeDisabled();
+  await file.setInputFiles({
+    name: "unpaid.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      `${header}${supplier.data.code},${billRef},${today},25.50\n`,
+    ),
+  });
+  await expect(submit).toBeDisabled();
+  await preview.click();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "1 invoice matches the control total." }),
+  ).toBeVisible();
+  await expect(submit).toBeEnabled();
   await scan(page);
   await narrow(page);
   await submit.click();

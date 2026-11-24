@@ -14,13 +14,16 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from foundation.access import require_permission
 from foundation.api import StrictInput, TenantAPIView
+from foundation.csv_import import ImportIssue, csv_rows, csv_template
 from masters.api import ERRORS, page_schema
 from purchasing.models import GoodsReceipt, ReceiptLine, StockDocument
 
@@ -51,7 +54,13 @@ from .payables import (
 from .payables import (
     posted_entries as payable_rows,
 )
-from .payables_opening import MAX_OPENING_INVOICES, import_opening, opening_block_reason
+from .payables_opening import (
+    MAX_OPENING_INVOICES,
+    OPENING_GRANT,
+    import_opening,
+    opening_block_reason,
+    preview_opening_invoices,
+)
 from .services import ledger_for, report_scope
 from .valuation import company_day
 
@@ -142,6 +151,20 @@ class PayableOpeningInput(StrictInput, serializers.Serializer):
         max_digits=24, decimal_places=4, min_value=Decimal(".0001")
     )
     invoices = OpeningInvoiceInput(many=True, min_length=1, max_length=MAX_OPENING_INVOICES)
+
+
+class OpeningCsvUpload(StrictInput, serializers.Serializer):
+    file = serializers.FileField(max_length=255)
+
+
+class OpeningPreviewInvoice(OpeningInvoiceInput):
+    amount = serializers.CharField()
+
+
+class OpeningCsvPreview(serializers.Serializer):
+    rows = serializers.IntegerField()
+    invoices = OpeningPreviewInvoice(many=True)
+    issues = ImportIssue(many=True)
 
 
 class PayableOpeningRead(serializers.ModelSerializer):
@@ -437,6 +460,42 @@ class PayableOpeningView(TenantAPIView):
             request.user, company_id, **validate(PayableOpeningInput, request.data)
         )
         return Response(PayableOpeningRead(row).data, status=201 if created else 200)
+
+
+class PayableOpeningCsvView(TenantAPIView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        operation_id="payables_opening_csv_template",
+        responses={(200, "text/csv"): OpenApiTypes.BINARY, **ERRORS},
+    )
+    def get(self, request, company_id):
+        authorize(request.user, company_id)
+        require_permission(request.user, company_id, OPENING_GRANT)
+        return csv_template(OpeningInvoiceInput, "tessuvra-supplier-opening-template.csv")
+
+    @extend_schema(
+        operation_id="payables_opening_csv_preview",
+        request=OpeningCsvUpload,
+        responses={200: OpeningCsvPreview, 415: ERRORS[400], **ERRORS},
+    )
+    def post(self, request, company_id):
+        authorize(request.user, company_id)
+        require_permission(request.user, company_id, OPENING_GRANT)
+        upload = validate(OpeningCsvUpload, request.data)
+        count, rows, issues = csv_rows(
+            upload["file"], OpeningInvoiceInput, max_rows=MAX_OPENING_INVOICES
+        )
+        with report_scope(request.user, company_id) as member:
+            require_permission(request.user, company_id, OPENING_GRANT)
+            invoices, invoice_issues = preview_opening_invoices(member.company, rows)
+        issues.extend(invoice_issues)
+        result = {
+            "rows": count,
+            "invoices": [] if issues else invoices,
+            "issues": sorted(issues, key=lambda issue: issue["line"]),
+        }
+        return Response(OpeningCsvPreview(result).data)
 
 
 class PayableDetail(TenantAPIView):

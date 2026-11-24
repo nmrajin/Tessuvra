@@ -63,16 +63,40 @@ export function SupplierOpeningForm({
   const [reference, setReference] = useState("");
   const [control, setControl] = useState("");
   const [lines, setLines] = useState("");
+  const [source, setSource] = useState<"paste" | "csv">("paste");
+  const [file, setFile] = useState<File | null>(null);
+  const path = companyPath(
+    company.tenant.id,
+    company.company.id,
+    "payables/opening/",
+  );
+  const preview = useMutation({
+    mutationFn: (file: File) => {
+      const body = new FormData();
+      body.set("file", file);
+      return request<S["OpeningCsvPreview"]>(`${path}csv/`, {
+        method: "POST",
+        body,
+      });
+    },
+  });
   const parsed = useMemo(
     () => parseInvoices(lines, status.decimal_places),
     [lines, status.decimal_places],
   );
+  const invoices =
+    source === "paste" ? parsed.invoices : preview.data?.invoices;
+  const invoiceTotal =
+    source === "paste"
+      ? parsed.total
+      : invoices?.reduce(
+          (total, { amount }) => total + BigInt(amount.replace(".", "")),
+          0n,
+        );
   const controlUnits = minorUnits(control, status.decimal_places);
+  const matchesControl = !!controlUnits && controlUnits === invoiceTotal;
   const ready =
-    !!offset &&
-    !!parsed.invoices?.length &&
-    !!controlUnits &&
-    controlUnits === parsed.total;
+    !!offset && !!invoices?.length && matchesControl && !preview.isPending;
   const save = useMutation({
     mutationFn: () => {
       const body: S["PayableOpeningInputRequest"] = {
@@ -81,12 +105,12 @@ export function SupplierOpeningForm({
         entry_date: entryDate,
         offset_account_id: offset!.id,
         control_total: control,
-        invoices: parsed.invoices!,
+        invoices: invoices!,
       };
-      return request<S["PayableOpeningRead"]>(
-        companyPath(company.tenant.id, company.company.id, "payables/opening/"),
-        { method: "POST", body: JSON.stringify(body) },
-      );
+      return request<S["PayableOpeningRead"]>(path, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
     },
     onSuccess: onSaved,
   });
@@ -145,28 +169,100 @@ export function SupplierOpeningForm({
           />
         </label>
         <label>
-          Opening invoice rows
-          <textarea
-            required
-            rows={8}
-            maxLength={120000}
-            aria-describedby="opening-invoice-format"
-            value={lines}
-            onChange={(event) => setLines(event.target.value)}
-          />
+          Invoice source
+          <select
+            value={source}
+            disabled={preview.isPending || save.isPending}
+            onChange={(event) => {
+              setSource(event.target.value === "csv" ? "csv" : "paste");
+              setFile(null);
+              preview.reset();
+            }}
+          >
+            <option value="paste">Paste spreadsheet rows</option>
+            <option value="csv">Upload CSV</option>
+          </select>
         </label>
-        <p id="opening-invoice-format">
-          Paste up to 500 tab-separated rows, with supplier code, invoice
-          reference, due date (YYYY-MM-DD) and unpaid amount in that order.
-          Start with the first invoice.
-        </p>
+        {source === "paste" ? (
+          <>
+            <label>
+              Opening invoice rows
+              <textarea
+                required
+                rows={8}
+                maxLength={120000}
+                aria-describedby="opening-invoice-format"
+                value={lines}
+                onChange={(event) => setLines(event.target.value)}
+              />
+            </label>
+            <p id="opening-invoice-format">
+              Paste up to 500 tab-separated rows, with supplier code, invoice
+              reference, due date (YYYY-MM-DD) and unpaid amount in that order.
+              Start with the first invoice.
+            </p>
+          </>
+        ) : (
+          <>
+            <a
+              className="text-button"
+              href={`/api/v1/${path}csv/`}
+              download="tessuvra-supplier-opening-template.csv"
+            >
+              Download invoice CSV template
+            </a>
+            <label>
+              Invoice CSV file
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                aria-describedby="opening-invoice-csv-help"
+                disabled={preview.isPending || save.isPending}
+                onChange={(event) => {
+                  setFile(event.target.files?.[0] ?? null);
+                  preview.reset();
+                }}
+              />
+            </label>
+            <p id="opening-invoice-csv-help">
+              Use a UTF-8 CSV file with up to 500 invoices. Due dates use
+              YYYY-MM-DD.
+            </p>
+            <div className="form-actions">
+              <button
+                type="button"
+                className="secondary"
+                disabled={!file || preview.isPending || save.isPending}
+                onClick={() => file && preview.mutate(file)}
+              >
+                Preview CSV
+              </button>
+            </div>
+            {preview.error && <ErrorNotice error={preview.error} />}
+            {!!preview.data?.issues.length && (
+              <div className="error-notice" role="alert">
+                <p>Correct the CSV and preview the updated file.</p>
+                <ul>
+                  {preview.data.issues.map(({ line, message }) => (
+                    <li key={`${line}-${message}`}>
+                      <strong>Line {line}</strong> {message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
         <p role="status">
-          {parsed.error ||
-            (parsed.invoices?.length && control
-              ? parsed.total === controlUnits
-                ? `${parsed.invoices.length} ${parsed.invoices.length === 1 ? "invoice matches" : "invoices match"} the control total.`
+          {preview.isPending && "Checking CSV…"}
+          {source === "paste" && parsed.error}
+          {!!invoices?.length &&
+            (control
+              ? matchesControl
+                ? `${invoices.length} ${invoices.length === 1 ? "invoice matches" : "invoices match"} the control total.`
                 : "The invoice amounts must match the payable control total."
-              : null)}
+              : source === "csv" &&
+                `${invoices.length} ${invoices.length === 1 ? "invoice is" : "invoices are"} ready to reconcile.`)}
         </p>
         {save.error && <ErrorNotice error={save.error} />}
         <div className="form-actions">

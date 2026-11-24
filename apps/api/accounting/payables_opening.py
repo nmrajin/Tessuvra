@@ -30,20 +30,64 @@ def opening_block_reason(setup):
     return ""
 
 
+def unpaid_invoice(line, precision):
+    supplier = code(line["supplier_code"])
+    reference = payable_reference(line["reference"])
+    amount = money(line["amount"], precision)
+    if amount <= 0:
+        raise ValidationError("Every opening invoice must have a positive unpaid amount.")
+    return supplier, reference, day(line["due_date"]), amount
+
+
 def opening_invoices(invoices, precision):
     if not isinstance(invoices, (list, tuple)) or not 1 <= len(invoices) <= MAX_OPENING_INVOICES:
         raise ValidationError(f"Enter 1–{MAX_OPENING_INVOICES} unpaid supplier invoices.")
     normalized = {}
     for line in invoices:
-        supplier = code(line["supplier_code"])
-        ref = payable_reference(line["reference"])
-        amount = money(line["amount"], precision)
-        if amount <= 0:
-            raise ValidationError("Every opening invoice must have a positive unpaid amount.")
+        supplier, ref, due_date, amount = unpaid_invoice(line, precision)
         if (supplier, ref) in normalized:
             raise ValidationError("Each invoice reference must occur once per supplier.")
-        normalized[supplier, ref] = (day(line["due_date"]), amount)
+        normalized[supplier, ref] = (due_date, amount)
     return normalized
+
+
+def active_suppliers(company, codes):
+    return Partner.objects.filter(company=company, code__in=codes, is_supplier=True, is_active=True)
+
+
+def preview_opening_invoices(company, rows):
+    precision = ledger_for(company).decimal_places
+    parsed = []
+    issues = []
+    for line, data in rows:
+        try:
+            supplier, reference, due_date, amount = unpaid_invoice(data, precision)
+        except ValidationError as error:
+            issues.extend({"line": line, "message": message} for message in error.messages)
+        else:
+            parsed.append((line, supplier, reference, due_date, amount))
+
+    codes = {supplier for _, supplier, _, _, _ in parsed}
+    allowed = set(active_suppliers(company, codes).values_list("code", flat=True))
+    invoices = []
+    seen = set()
+    for line, supplier, reference, due_date, amount in parsed:
+        if supplier not in allowed:
+            issues.append({"line": line, "message": "Use an active supplier in this company."})
+        if (supplier, reference) in seen:
+            issues.append(
+                {"line": line, "message": "This invoice reference repeats for the supplier."}
+            )
+        seen.add((supplier, reference))
+        invoices.append(
+            {
+                "supplier_code": supplier,
+                "reference": reference,
+                "due_date": due_date,
+                "amount": format(amount, f".{precision}f"),
+            }
+        )
+    return invoices, issues
 
 
 @transaction.atomic
@@ -105,15 +149,7 @@ def import_opening(
         is_active=True,
     )
     codes = {supplier for supplier, _ in invoices}
-    suppliers = {
-        supplier.code: supplier
-        for supplier in Partner.objects.filter(
-            company=company,
-            code__in=codes,
-            is_supplier=True,
-            is_active=True,
-        )
-    }
+    suppliers = {supplier.code: supplier for supplier in active_suppliers(company, codes)}
     if missing := sorted(codes - suppliers.keys()):
         raise ValidationError(f"Use active company supplier codes. Check {', '.join(missing[:5])}.")
     opening = PayableOpening.objects.create(

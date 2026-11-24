@@ -15,7 +15,9 @@ Supplier accounting uses the same company-scoped services and ledger in SaaS and
 
 Use **Supplier accounting → Import opening balances** before the company starts supplier posting. The payable control account must have no posted activity. Set an opening date in an open period, choose an active equity offset account, and enter the reconciled payable control total from the previous system. The company role needs the **Import supplier opening balances** grant.
 
-Paste up to 500 unpaid invoices from a spreadsheet with four tab-separated columns in this order. Enter the active supplier code, the original supplier invoice reference, the original due date in YYYY-MM-DD format and the positive unpaid amount in ledger currency. Start with the first invoice row. The invoice amounts must equal the declared total. The batch posts atomically and the company can post it once.
+Use **Upload CSV** to download a template and preview up to 500 unpaid invoices in a UTF-8 file up to 512 KiB. The columns are `supplier_code`, `reference`, `due_date` and `amount`. The preview reports errors by CSV line and checks supplier access, duplicate references and ledger precision. Alternatively, paste the same four columns as tab-separated spreadsheet rows starting with the first invoice. Enter active supplier codes, original invoice references, original due dates in YYYY-MM-DD format and positive unpaid amounts in ledger currency.
+
+The invoice amounts must equal the declared control total. Posting revalidates the invoices and opening details under the company lock, then writes the batch atomically. The company can post one opening batch.
 
 Each opening invoice debits the selected equity account and credits payable control on the opening date. The invoice keeps its due date for aging and can be paid or receive an eligible credit application. Reverse an incorrect invoice after correcting its linked settlements. Opening invoices carry financial balances only. The import accepts unpaid invoice balances and preserves the reviewable batch in both the workspace and Django admin.
 
