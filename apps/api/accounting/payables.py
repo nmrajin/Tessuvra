@@ -5,7 +5,17 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q, Sum
+from django.db.models import (
+    Case,
+    DecimalField,
+    Exists,
+    ExpressionWrapper,
+    F,
+    OuterRef,
+    Q,
+    Sum,
+    When,
+)
 from django.shortcuts import get_object_or_404
 
 from foundation.access import require_permission
@@ -32,7 +42,7 @@ from .services import (
     money,
     text,
 )
-from .settlements import active, remaining, write_journal
+from .settlements import active, settlement_effect, settlement_total, write_journal
 from .valuation import company_day, cumulative_share, rounded
 
 ACCOUNT_KINDS = {
@@ -42,6 +52,8 @@ ACCOUNT_KINDS = {
     "bank_account": "asset",
 }
 GRANTS = {"bill": "payables.post", "credit": "payables.post", "payment": "payables.pay"}
+CREDIT_GRANTS = {"refund": "payables.refund", "apply_credit": "payables.apply_credit"}
+BALANCE = DecimalField(max_digits=38, decimal_places=4)
 
 
 @transaction.atomic
@@ -117,9 +129,42 @@ def source_cost(ledger, receipt):
     return accrual, service, clearing, lines
 
 
+def posted_entries(company_id):
+    return PayableEntry.objects.filter(company_id=company_id, journal__status="posted")
+
+
 def active_bills(company_id):
-    return active(
-        PayableEntry.objects.filter(company_id=company_id, kind="bill", journal__status="posted")
+    return active(posted_entries(company_id).filter(kind="bill"))
+
+
+def bill_balance(entries):
+    effect = settlement_effect()
+    source_effect = Case(
+        When(kind__in=CREDIT_GRANTS, then=-effect),
+        default=effect,
+        output_field=BALANCE,
+    )
+    return ExpressionWrapper(
+        F("amount")
+        - settlement_total(entries, "bill_id", source_effect)
+        - settlement_total(entries, "target_bill_id", effect),
+        output_field=BALANCE,
+    )
+
+
+def bills_with_balance(company_id):
+    return active_bills(company_id).annotate(outstanding=bill_balance(posted_entries(company_id)))
+
+
+def credit_targets(company_id, bill):
+    return (
+        bills_with_balance(company_id)
+        .exclude(pk=bill.pk)
+        .filter(
+            supplier_id=bill.supplier_id,
+            setup_id=bill.setup_id,
+            journal__ledger_id=bill.journal.ledger_id,
+        )
     )
 
 
@@ -178,6 +223,8 @@ def receipt_dates(rows, receipt_ids, posting_date):
         Q(receipt_id__in=receipt_ids)
         | Q(matches__receipt_line__receipt_id__in=receipt_ids)
         | Q(bill__matches__receipt_line__receipt_id__in=receipt_ids)
+        | Q(target_bill__receipt_id__in=receipt_ids)
+        | Q(target_bill__matches__receipt_line__receipt_id__in=receipt_ids)
         | Q(reverses__matches__receipt_line__receipt_id__in=receipt_ids),
         journal__entry_date__gt=posting_date,
     )
@@ -205,6 +252,20 @@ def company_setup(company):
     return setup
 
 
+def pending_returns(bill):
+    credited = (
+        active(posted_entries(bill.company_id))
+        .filter(bill=bill, kind="credit")
+        .values("stock_return_id")
+    )
+    return StockDocument.objects.filter(
+        company_id=bill.company_id,
+        receipt_id__in=bill_receipt_ids(bill),
+        kind="supplier_return",
+        reversed_at__isnull=True,
+    ).exclude(pk__in=credited)
+
+
 def journal_lines(row, clearing):
     if row.kind == "bill":
         return [
@@ -218,6 +279,16 @@ def journal_lines(row, clearing):
             (row.setup.payable_account_id, row.amount),
             (clearing, -row.accrual),
             (row.setup.variance_account_id, row.accrual - row.amount),
+        ]
+    if row.kind == "refund":
+        return [
+            (row.setup.bank_account_id, row.amount),
+            (row.setup.payable_account_id, -row.amount),
+        ]
+    if row.kind == "apply_credit":
+        return [
+            (row.setup.payable_account_id, row.amount),
+            (row.setup.payable_account_id, -row.amount),
         ]
     return [(row.setup.payable_account_id, row.amount), (row.setup.bank_account_id, -row.amount)]
 
@@ -238,6 +309,11 @@ def write_entry(actor, company, ledger, posting_date, row, clearing=None, source
         description=f"{row.get_kind_display()} · {row.supplier_name}",
         signed=journal_lines(row, clearing) if source is None else (),
         source=source,
+        line_memos=(
+            (f"Apply to bill {row.target_bill.reference}", f"Credit from bill {row.bill.reference}")
+            if row.kind == "apply_credit" and source is None
+            else ()
+        ),
         attach_sources=attach_matches if matches else None,
     )
     audit(
@@ -249,6 +325,11 @@ def write_entry(actor, company, ledger, posting_date, row, clearing=None, source
         journal=str(journal.pk),
         amount=str(row.amount),
         reference=row.reference,
+        **(
+            {"bill": str(row.bill_id), "target_bill": str(row.target_bill_id)}
+            if row.target_bill_id
+            else {}
+        ),
     )
     return row
 
@@ -321,21 +402,10 @@ def post(
                 )
                 accrual, clearing = -stock.clearing_delta, stock.setup.clearing_account_id
             else:
-                source_bill = get_object_or_404(active(rows).filter(kind="bill"), pk=source_id)
-                if amount > remaining(source_bill):
+                source_bill = get_object_or_404(bills_with_balance(company_id), pk=source_id)
+                if amount > source_bill.outstanding:
                     raise LedgerConflict("Payment exceeds the outstanding supplier bill balance.")
-                credited = (
-                    active(rows).filter(bill=source_bill, kind="credit").values("stock_return_id")
-                )
-                if (
-                    StockDocument.objects.filter(
-                        receipt_id__in=bill_receipt_ids(source_bill),
-                        kind="supplier_return",
-                        reversed_at__isnull=True,
-                    )
-                    .exclude(pk__in=credited)
-                    .exists()
-                ):
+                if pending_returns(source_bill).exists():
                     raise LedgerConflict(
                         "Record the credit notes for active supplier returns before paying."
                     )
@@ -533,11 +603,109 @@ def later_match_exists(bill):
 
 
 @transaction.atomic
+def settle_credit(
+    actor,
+    company_id,
+    kind,
+    bill_id,
+    client_token,
+    *,
+    amount,
+    note="",
+    reference="",
+    target_id=None,
+):
+    from purchasing.fulfillment import number
+
+    if kind not in CREDIT_GRANTS or bool(target_id) != (kind == "apply_credit"):
+        raise ValidationError("Select a supported supplier credit settlement.")
+    company = lock(actor, company_id, CREDIT_GRANTS[kind])
+    require_permission(actor, company_id, "payables.read")
+    ledger = ledger_for(company)
+    amount = money(amount, ledger.decimal_places)
+    if not amount:
+        raise ValidationError("Enter a positive amount.")
+    note = text(note, 1000, "Note", False)
+    reference = payable_reference(reference) if kind == "refund" else ""
+    fingerprint = digest(
+        actor,
+        {
+            "kind": kind,
+            "bill": str(bill_id),
+            "target": str(target_id) if target_id else None,
+            "amount": format(amount, ".4f"),
+            "reference": reference,
+            "note": note,
+        },
+    )
+    rows = PayableEntry.objects.filter(company=company)
+    if replay := repeated_entry(rows, client_token, fingerprint):
+        return replay, False
+    setup = company_setup(company)
+    bill = get_object_or_404(
+        bills_with_balance(company_id).select_related("receipt__order"),
+        pk=bill_id,
+        setup=setup,
+        journal__ledger=ledger,
+    )
+    if ledger.currency != company.currency or ledger.currency != bill.receipt.order.currency:
+        raise ValidationError("Supplier accounting requires a matching order and ledger currency.")
+    if amount > -bill.outstanding:
+        raise LedgerConflict("The amount exceeds the available supplier credit.")
+    target = None
+    receipts = bill_receipt_ids(bill)
+    if kind == "apply_credit":
+        target = get_object_or_404(credit_targets(company_id, bill), pk=target_id)
+        if amount > target.outstanding:
+            raise LedgerConflict("The amount exceeds the destination bill balance.")
+        if pending_returns(target).exists():
+            raise LedgerConflict("Record the destination bill's pending return credits first.")
+        receipts |= bill_receipt_ids(target)
+        reference = number(company, "SA")
+    elif active(rows).filter(kind=kind, supplier_id=bill.supplier_id, reference=reference).exists():
+        raise LedgerConflict("This supplier refund reference has already been recorded.")
+    posting_date = company_day(company)
+    if receipt_dates(rows, receipts, posting_date).exists():
+        raise LedgerConflict("Supplier posting dates cannot move backwards for these bills.")
+    row = PayableEntry(
+        company=company,
+        setup=setup,
+        bill=bill,
+        target_bill=target,
+        receipt_id=bill.receipt_id,
+        supplier_id=bill.supplier_id,
+        supplier_name=bill.supplier_name,
+        kind=kind,
+        reference=reference,
+        amount=amount,
+        note=note,
+        client_token=client_token,
+        creation_hash=fingerprint,
+        created_by=actor,
+    )
+    return write_entry(actor, company, ledger, posting_date, row), True
+
+
+def check_credit_funding_reversal(company_id, source):
+    if source.kind not in ("credit", "payment", "apply_credit"):
+        return
+    funded = source.target_bill_id if source.kind == "apply_credit" else source.bill_id
+    if active(posted_entries(company_id).filter(bill_id=funded, kind__in=CREDIT_GRANTS)).exists():
+        balance = bills_with_balance(company_id).get(pk=funded).outstanding
+        with localcontext() as context:
+            context.prec = 48
+            if balance + source.amount > 0:
+                raise LedgerConflict(
+                    "Reverse the refunds or credit applications funded by this bill first."
+                )
+
+
+@transaction.atomic
 def reverse(actor, company_id, record_id, client_token, note):
     company = lock(actor, company_id, "payables.reverse")
     require_permission(actor, company_id, "payables.read")
     rows = PayableEntry.objects.filter(company=company).select_related("journal__ledger", "setup")
-    source = get_object_or_404(rows, pk=record_id, reverses__isnull=True)
+    source = get_object_or_404(rows, pk=record_id, reverses__isnull=True, journal__status="posted")
     note = text(note, 1000, "Reversal reason")
     creation_hash = digest(actor, {"reverse": str(record_id), "note": note})
     repeat = rows.filter(client_token=client_token).first()
@@ -547,15 +715,23 @@ def reverse(actor, company_id, record_id, client_token, note):
         return repeat, False
     if rows.filter(reverses=source).exists():
         raise LedgerConflict("This transaction has already been reversed.")
-    if active(source.settlements.all()).exists():
+    if (
+        active(source.settlements.all()).exists()
+        or active(source.credit_applications.all()).exists()
+    ):
         raise LedgerConflict(
-            "Reverse the active credit notes and payments before reversing the bill."
+            "Reverse the active credit notes and payments, refunds and applications "
+            "before reversing the bill."
         )
     posting_date = company_day(company)
     bill = source if source.kind == "bill" else source.bill
     if source.has_matches and later_match_exists(source):
         raise LedgerConflict("Reverse later matched bills for these receipt lines first.")
-    if receipt_dates(rows, bill_receipt_ids(bill), posting_date).exists():
+    check_credit_funding_reversal(company_id, source)
+    receipts = bill_receipt_ids(bill)
+    if source.target_bill_id:
+        receipts |= bill_receipt_ids(source.target_bill)
+    if receipt_dates(rows, receipts, posting_date).exists():
         raise LedgerConflict("Supplier posting dates cannot move backwards for this receipt.")
     row = PayableEntry(
         company=company,
@@ -565,6 +741,7 @@ def reverse(actor, company_id, record_id, client_token, note):
         receipt_id=source.receipt_id,
         has_matches=source.has_matches,
         bill_id=source.bill_id,
+        target_bill_id=source.target_bill_id,
         stock_return_id=source.stock_return_id,
         kind=source.kind,
         reference=source.reference,

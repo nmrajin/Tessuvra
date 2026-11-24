@@ -25,6 +25,8 @@ from .payables_api import (
     PayableSummary,
     PendingCredits,
     SupplierAging,
+    SupplierCreditApplication,
+    SupplierRefund,
 )
 from .receivables_api import (
     BillableFulfillments,
@@ -73,6 +75,11 @@ urlpatterns = [
     path(prefix + "payables/<uuid:record_id>/", PayableDetail.as_view()),
     path(prefix + "payables/<uuid:record_id>/reverse/", PayableReverse.as_view()),
     path(prefix + "payables/<uuid:record_id>/pending-credits/", PendingCredits.as_view()),
+    path(prefix + "payables/<uuid:record_id>/refunds/", SupplierRefund.as_view()),
+    path(
+        prefix + "payables/<uuid:record_id>/credit-applications/",
+        SupplierCreditApplication.as_view(),
+    ),
     path(prefix + "stock-valuation/", ValuationSetupView.as_view()),
     path(prefix + "stock-valuation/cutover/", ValuationCutoverView.as_view()),
     path(prefix + "stock-postings/", PostingList.as_view()),

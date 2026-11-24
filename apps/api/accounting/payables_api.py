@@ -5,11 +5,9 @@ from django.db.models import (
     Case,
     DecimalField,
     Exists,
-    ExpressionWrapper,
     F,
     OuterRef,
     Q,
-    Subquery,
     Sum,
     Value,
     When,
@@ -29,17 +27,24 @@ from purchasing.models import GoodsReceipt, ReceiptLine, StockDocument
 from .api import AccountRead, ListQuery, validate
 from .models import JournalLine, PayableEntry, PayableMatch, PayableSetup, StockPosting
 from .payables import (
+    CREDIT_GRANTS,
     active_bills,
-    bill_receipt_ids,
+    bill_balance,
+    bills_with_balance,
     configure,
+    credit_targets,
     matched_quantities,
+    pending_returns,
     post,
     post_matched_bill,
     reverse,
+    settle_credit,
     source_cost,
 )
+from .payables import (
+    posted_entries as payable_rows,
+)
 from .services import ledger_for, report_scope
-from .settlements import active, settlement_effect
 
 TOTAL = DecimalField(max_digits=38, decimal_places=4)
 
@@ -68,7 +73,7 @@ class PayableSetupEnvelope(serializers.Serializer):
 
 
 class PayableInput(StrictInput, serializers.Serializer):
-    kind = serializers.ChoiceField(choices=PayableEntry.Kind.choices)
+    kind = serializers.ChoiceField(choices=PayableEntry.Kind.choices[:3])
     source_id = serializers.UUIDField()
     client_token = serializers.UUIDField()
     reference = serializers.CharField(max_length=100)
@@ -80,6 +85,20 @@ class PayableInput(StrictInput, serializers.Serializer):
 class PayableReverseInput(StrictInput, serializers.Serializer):
     client_token = serializers.UUIDField()
     note = serializers.CharField(max_length=1000)
+
+
+class SupplierSettlementInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    amount = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(".0001"))
+    note = serializers.CharField(max_length=1000, default="", allow_blank=True)
+
+
+class SupplierRefundInput(SupplierSettlementInput):
+    reference = serializers.CharField(max_length=100)
+
+
+class SupplierCreditInput(SupplierSettlementInput):
+    target_id = serializers.UUIDField()
 
 
 class MatchedLineInput(StrictInput, serializers.Serializer):
@@ -114,6 +133,7 @@ class PayableRead(serializers.ModelSerializer):
     journal_id = serializers.UUIDField(read_only=True)
     receipt_id = serializers.UUIDField(read_only=True)
     bill_id = serializers.UUIDField(read_only=True, allow_null=True)
+    target_bill_id = serializers.UUIDField(read_only=True, allow_null=True)
     reverses_id = serializers.UUIDField(read_only=True, allow_null=True)
     reversal_id = serializers.UUIDField(read_only=True, allow_null=True, source="reversal.pk")
     outstanding = serializers.DecimalField(
@@ -135,6 +155,7 @@ class PayableRead(serializers.ModelSerializer):
             "receipt_number",
             "has_matches",
             "bill_id",
+            "target_bill_id",
             "amount",
             "accrual",
             "service_cost",
@@ -229,33 +250,24 @@ def setup_rows(company_id):
     )
 
 
-def payable_rows(company_id):
-    return PayableEntry.objects.filter(company_id=company_id, journal__status="posted")
-
-
-def details(rows):
-    settlements = PayableEntry.objects.filter(bill_id=OuterRef("id"), journal__status="posted")
-    settled = (
-        settlements.order_by()
-        .values("bill_id")
-        .annotate(total=Sum(settlement_effect(), output_field=TOTAL))
-        .values("total")
-    )
+def details(rows, company_id):
     return rows.select_related("journal__ledger", "reversal", "receipt").annotate(
         outstanding=Case(
             When(
                 kind="bill",
                 reverses__isnull=True,
                 reversal__isnull=True,
-                then=F("amount")
-                - Coalesce(
-                    Subquery(settled, output_field=TOTAL), Value(Decimal(0)), output_field=TOTAL
-                ),
+                then=bill_balance(payable_rows(company_id)),
             ),
             default=None,
             output_field=TOTAL,
         )
     )
+
+
+def posting_response(company_id, row, created):
+    current = details(payable_rows(company_id), company_id).get(pk=row.pk)
+    return Response(PayableRead(current).data, status=201 if created else 200)
 
 
 class PayableSetupView(TenantAPIView):
@@ -303,11 +315,11 @@ class PayableList(TenantAPIView):
         if kind := query.get("kind"):
             rows = rows.filter(kind=kind)
         if bill_id := query.get("bill_id"):
-            rows = rows.filter(Q(bill_id=bill_id) | Q(pk=bill_id))
+            rows = rows.filter(Q(bill_id=bill_id) | Q(target_bill_id=bill_id) | Q(pk=bill_id))
         pager = PageNumberPagination()
         ids = pager.paginate_queryset(rows.values_list("pk", flat=True), request)
         return pager.get_paginated_response(
-            PayableRead(details(rows.filter(pk__in=ids)), many=True).data
+            PayableRead(details(rows.filter(pk__in=ids), company_id), many=True).data
         )
 
     @extend_schema(
@@ -318,10 +330,7 @@ class PayableList(TenantAPIView):
     def post(self, request, company_id):
         authorize(request.user, company_id)
         row, created = post(request.user, company_id, **validate(PayableInput, request.data))
-        return Response(
-            PayableRead(details(payable_rows(company_id)).get(pk=row.pk)).data,
-            status=201 if created else 200,
-        )
+        return posting_response(company_id, row, created)
 
 
 class MatchedBillView(TenantAPIView):
@@ -335,17 +344,14 @@ class MatchedBillView(TenantAPIView):
         row, created = post_matched_bill(
             request.user, company_id, **validate(MatchedBillInput, request.data)
         )
-        return Response(
-            PayableRead(details(payable_rows(company_id)).get(pk=row.pk)).data,
-            status=201 if created else 200,
-        )
+        return posting_response(company_id, row, created)
 
 
 class PayableDetail(TenantAPIView):
     @extend_schema(operation_id="payables_retrieve", responses={200: PayableDetailRead, **ERRORS})
     def get(self, request, company_id, record_id):
         authorize(request.user, company_id)
-        rows = details(payable_rows(company_id)).prefetch_related(
+        rows = details(payable_rows(company_id), company_id).prefetch_related(
             "matches__receipt_line__receipt",
             "matches__receipt_line__order_line",
             "matches__receipt_line__unit",
@@ -364,10 +370,68 @@ class PayableReverse(TenantAPIView):
         row, created = reverse(
             request.user, company_id, record_id, **validate(PayableReverseInput, request.data)
         )
-        return Response(
-            PayableRead(details(payable_rows(company_id)).get(pk=row.pk)).data,
-            status=201 if created else 200,
+        return posting_response(company_id, row, created)
+
+
+class SupplierRefund(TenantAPIView):
+    @extend_schema(
+        operation_id="payables_refund",
+        request=SupplierRefundInput,
+        responses={200: PayableRead, 201: PayableRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        authorize(request.user, company_id)
+        row, created = settle_credit(
+            request.user,
+            company_id,
+            "refund",
+            record_id,
+            **validate(SupplierRefundInput, request.data),
         )
+        return posting_response(company_id, row, created)
+
+
+class SupplierCreditApplication(TenantAPIView):
+    @extend_schema(
+        operation_id="payables_credit_application",
+        request=SupplierCreditInput,
+        responses={200: PayableRead, 201: PayableRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        authorize(request.user, company_id)
+        row, created = settle_credit(
+            request.user,
+            company_id,
+            "apply_credit",
+            record_id,
+            **validate(SupplierCreditInput, request.data),
+        )
+        return posting_response(company_id, row, created)
+
+    @extend_schema(
+        operation_id="payables_credit_targets",
+        parameters=[ListQuery],
+        responses={200: page_schema("SupplierCreditTargetPage", PayableRead), **ERRORS},
+    )
+    def get(self, request, company_id, record_id):
+        authorize(request.user, company_id)
+        require_permission(request.user, company_id, CREDIT_GRANTS["apply_credit"])
+        query = validate(ListQuery, request.query_params.dict())
+        source = get_object_or_404(bills_with_balance(company_id), pk=record_id)
+        rows = (
+            credit_targets(company_id, source)
+            .filter(outstanding__gt=0)
+            .select_related("journal__ledger", "receipt", "reversal")
+        )
+        if source.outstanding >= 0:
+            rows = rows.none()
+        if search := query.get("search"):
+            rows = rows.filter(
+                Q(reference__icontains=search) | Q(journal__number__icontains=search)
+            )
+        pager = PageNumberPagination()
+        page = pager.paginate_queryset(rows, request)
+        return pager.get_paginated_response(PayableRead(page, many=True).data)
 
 
 class PayableReceipt(TenantAPIView):
@@ -431,18 +495,8 @@ class PendingCredits(TenantAPIView):
     )
     def get(self, request, company_id, record_id):
         authorize(request.user, company_id)
-        bill = get_object_or_404(active(payable_rows(company_id)).filter(kind="bill"), pk=record_id)
-        credited = (
-            active(payable_rows(company_id))
-            .filter(bill=bill, kind="credit")
-            .values("stock_return_id")
-        )
-        returns = StockDocument.objects.filter(
-            company_id=company_id,
-            receipt_id__in=bill_receipt_ids(bill),
-            kind="supplier_return",
-            reversed_at__isnull=True,
-        ).exclude(pk__in=credited)
+        bill = get_object_or_404(active_bills(company_id), pk=record_id)
+        returns = pending_returns(bill)
         pager = PageNumberPagination()
         rows = pager.paginate_queryset(returns, request)
         return pager.get_paginated_response(PendingCreditRead(rows, many=True).data)
@@ -461,9 +515,10 @@ class PayableSummary(TenantAPIView):
             total = payable_rows(company_id).aggregate(
                 total=Sum(
                     Case(
+                        When(kind="apply_credit", then=Value(0)),
                         When(
-                            Q(kind="bill", reverses__isnull=True)
-                            | (~Q(kind="bill") & Q(reverses__isnull=False)),
+                            Q(kind__in=["bill", "refund"], reverses__isnull=True)
+                            | (Q(kind__in=["credit", "payment"]) & Q(reverses__isnull=False)),
                             then=F("amount"),
                         ),
                         default=-F("amount"),
@@ -595,27 +650,10 @@ class SupplierAgingRead(serializers.Serializer):
 def aging_bills(company_id, as_of):
     posted = payable_rows(company_id).filter(journal__entry_date__lte=as_of)
     reversed_ids = posted.filter(reverses__isnull=False).values("reverses_id")
-    settled = (
-        posted.filter(bill_id=OuterRef("pk"))
-        .order_by()
-        .values("bill_id")
-        .annotate(
-            total=Sum(settlement_effect(), output_field=TOTAL),
-        )
-        .values("total")
-    )
     return (
         posted.filter(kind="bill", reverses__isnull=True)
         .exclude(pk__in=reversed_ids)
-        .annotate(
-            open_amount=ExpressionWrapper(
-                F("amount")
-                - Coalesce(
-                    Subquery(settled, output_field=TOTAL), Value(Decimal(0)), output_field=TOTAL
-                ),
-                output_field=TOTAL,
-            )
-        )
+        .annotate(open_amount=bill_balance(posted))
         .exclude(open_amount=0)
     )
 

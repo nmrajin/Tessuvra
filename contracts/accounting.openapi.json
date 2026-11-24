@@ -1366,6 +1366,12 @@
           "supplier_name": {
             "readOnly": true,
             "type": "string"
+          },
+          "target_bill_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
           }
         },
         "required": [
@@ -1390,7 +1396,8 @@
           "reversal_id",
           "reverses_id",
           "service_cost",
-          "supplier_name"
+          "supplier_name",
+          "target_bill_id"
         ],
         "type": "object"
       },
@@ -1411,7 +1418,7 @@
             "type": "string"
           },
           "kind": {
-            "$ref": "#/components/schemas/PayableKindEnum"
+            "$ref": "#/components/schemas/PayablePostKindEnum"
           },
           "note": {
             "default": "",
@@ -1438,11 +1445,13 @@
         "type": "object"
       },
       "PayableKindEnum": {
-        "description": "* `bill` - Supplier bill\n* `credit` - Supplier credit note\n* `payment` - Supplier payment",
+        "description": "* `bill` - Supplier bill\n* `credit` - Supplier credit note\n* `payment` - Supplier payment\n* `refund` - Supplier refund\n* `apply_credit` - Supplier credit application",
         "enum": [
           "bill",
           "credit",
-          "payment"
+          "payment",
+          "refund",
+          "apply_credit"
         ],
         "type": "string"
       },
@@ -1530,6 +1539,15 @@
           "results"
         ],
         "type": "object"
+      },
+      "PayablePostKindEnum": {
+        "description": "* `bill` - Supplier bill\n* `credit` - Supplier credit note\n* `payment` - Supplier payment",
+        "enum": [
+          "bill",
+          "credit",
+          "payment"
+        ],
+        "type": "string"
       },
       "PayableRead": {
         "properties": {
@@ -1641,6 +1659,12 @@
           "supplier_name": {
             "readOnly": true,
             "type": "string"
+          },
+          "target_bill_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
           }
         },
         "required": [
@@ -1664,7 +1688,8 @@
           "reversal_id",
           "reverses_id",
           "service_cost",
-          "supplier_name"
+          "supplier_name",
+          "target_bill_id"
         ],
         "type": "object"
       },
@@ -3094,6 +3119,95 @@
           "supplier_credits",
           "supplier_id",
           "supplier_name"
+        ],
+        "type": "object"
+      },
+      "SupplierCreditInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "client_token": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "target_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "client_token",
+          "target_id"
+        ],
+        "type": "object"
+      },
+      "SupplierCreditTargetPage": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PayableRead"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
+      "SupplierRefundInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "client_token": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "client_token",
+          "reference"
         ],
         "type": "object"
       },
@@ -5510,14 +5624,16 @@
             }
           },
           {
-            "description": "* `bill` - Supplier bill\n* `credit` - Supplier credit note\n* `payment` - Supplier payment",
+            "description": "* `bill` - Supplier bill\n* `credit` - Supplier credit note\n* `payment` - Supplier payment\n* `refund` - Supplier refund\n* `apply_credit` - Supplier credit application",
             "in": "query",
             "name": "kind",
             "schema": {
               "enum": [
                 "bill",
                 "credit",
-                "payment"
+                "payment",
+                "refund",
+                "apply_credit"
               ],
               "minLength": 1,
               "type": "string"
@@ -6330,6 +6446,238 @@
         ]
       }
     },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/{record_id}/credit-applications/": {
+      "get": {
+        "operationId": "payables_credit_targets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierCreditTargetPage"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "payables"
+        ]
+      },
+      "post": {
+        "operationId": "payables_credit_application",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierCreditInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierCreditInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierCreditInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayableRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayableRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "payables"
+        ]
+      }
+    },
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/{record_id}/pending-credits/": {
       "get": {
         "operationId": "payables_pending_credits",
@@ -6375,6 +6723,130 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PendingCreditPage"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "payables"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/{record_id}/refunds/": {
+      "post": {
+        "operationId": "payables_refund",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierRefundInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierRefundInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierRefundInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayableRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayableRead"
                 }
               }
             },

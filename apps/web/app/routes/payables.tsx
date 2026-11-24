@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { CompanyLookup, type Choice } from "../company-lookup";
@@ -16,6 +16,8 @@ const labels = {
   bill: "Bill",
   credit: "Credit note",
   payment: "Payment",
+  refund: "Supplier refund",
+  apply_credit: "Credit application",
 } as const;
 type Entry = S["PayableRead"];
 type Match = S["MatchedLineInputRequest"];
@@ -598,10 +600,13 @@ function EntryPanel({
   onSaved: (row: Entry) => Promise<void>;
 }) {
   const c = useCompany(),
-    [action, setAction] = useState<"payment" | "credit" | "reverse">(),
+    [action, setAction] = useState<
+      Exclude<Entry["kind"], "bill"> | "reverse"
+    >(),
     [returnId, setReturnId] = useState<string>(),
     [creditPage, setCreditPage] = useState(1);
   const active = !row.reversal_id && !row.reverses_id;
+  const hasCredit = row.outstanding?.startsWith("-") ?? false;
   const finance = c.configuration.payload.modules.includes("finance");
   const date = row.due_date ? ` · Due ${row.due_date}` : "";
   const pending = useQuery({
@@ -641,13 +646,16 @@ function EntryPanel({
         {row.outstanding != null && (
           <>
             {" "}
-            · Outstanding <strong>{amountText(row.outstanding, row)}</strong>
+            · {hasCredit ? "Available credit" : "Outstanding"}{" "}
+            <strong>
+              {amountText(
+                hasCredit ? row.outstanding.slice(1) : row.outstanding,
+                row,
+              )}
+            </strong>
           </>
         )}
       </p>
-      {row.outstanding?.startsWith("-") && (
-        <p>Supplier credit remaining. This bill has no payment due.</p>
-      )}
       <p className="preserve-text">{row.note}</p>
       {row.matches.length > 0 && (
         <div className="table-scroll">
@@ -689,7 +697,17 @@ function EntryPanel({
         </Link>
         {row.bill_id && (
           <button className="secondary" onClick={() => onSelect(row.bill_id!)}>
-            Open supplier bill
+            {row.target_bill_id
+              ? "Open credit source bill"
+              : "Open supplier bill"}
+          </button>
+        )}
+        {row.target_bill_id && (
+          <button
+            className="secondary"
+            onClick={() => onSelect(row.target_bill_id!)}
+          >
+            Open destination bill
           </button>
         )}
         {row.reversal_id && (
@@ -713,7 +731,7 @@ function EntryPanel({
             {c.permissions.pay_suppliers &&
               row.outstanding &&
               row.outstanding !== "0.0000" &&
-              !row.outstanding.startsWith("-") && (
+              !hasCredit && (
                 <button
                   className="secondary"
                   onClick={() => setAction("payment")}
@@ -724,6 +742,19 @@ function EntryPanel({
             {c.permissions.post_payables && (
               <button className="secondary" onClick={() => setAction("credit")}>
                 Record return credit
+              </button>
+            )}
+            {hasCredit && c.permissions.apply_supplier_credit && (
+              <button
+                className="secondary"
+                onClick={() => setAction("apply_credit")}
+              >
+                Apply credit to another bill
+              </button>
+            )}
+            {hasCredit && c.permissions.refund_from_suppliers && (
+              <button className="secondary" onClick={() => setAction("refund")}>
+                Record supplier refund
               </button>
             )}
           </>
@@ -812,44 +843,48 @@ function PostingForm({
   const c = useCompany(),
     [token] = useState(() => crypto.randomUUID()),
     [reference, setReference] = useState(""),
+    [target, setTarget] = useState(""),
     [amount, setAmount] = useState(""),
     [dueDate, setDueDate] = useState(""),
     [note, setNote] = useState("");
+  const settlement = kind === "apply_credit" || kind === "refund";
+  const path = companyPath(
+    c.tenant.id,
+    c.company.id,
+    kind === "reverse"
+      ? `payables/${source}/reverse/`
+      : settlement
+        ? `payables/${source}/${kind === "refund" ? "refunds" : "credit-applications"}/`
+        : matches
+          ? "payables/matched-bills/"
+          : "payables/",
+  );
+  const canSubmit = ready && (kind !== "apply_credit" || !!target);
   const mutation = useMutation({
     mutationFn: () =>
-      request<Entry>(
-        companyPath(
-          c.tenant.id,
-          c.company.id,
+      request<Entry>(path, {
+        method: "POST",
+        body: JSON.stringify(
           kind === "reverse"
-            ? `payables/${source}/reverse/`
-            : matches
-              ? "payables/matched-bills/"
-              : "payables/",
+            ? { client_token: token, note }
+            : {
+                ...(!settlement &&
+                  (matches ? { lines: matches } : { kind, source_id: source })),
+                ...(kind === "apply_credit"
+                  ? { target_id: target }
+                  : { reference }),
+                client_token: token,
+                amount,
+                note,
+                ...(kind === "bill" ? { due_date: dueDate } : {}),
+              },
         ),
-        {
-          method: "POST",
-          body: JSON.stringify(
-            kind === "reverse"
-              ? { client_token: token, note }
-              : {
-                  ...(matches
-                    ? { lines: matches }
-                    : { kind, source_id: source }),
-                  client_token: token,
-                  reference,
-                  amount,
-                  note,
-                  ...(kind === "bill" ? { due_date: dueDate } : {}),
-                },
-          ),
-        },
-      ),
+      }),
     onSuccess: onSaved,
   });
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (ready && !mutation.isPending) mutation.mutate();
+    if (canSubmit && !mutation.isPending) mutation.mutate();
   }
   return (
     <form className="settings-form" onSubmit={submit}>
@@ -866,21 +901,33 @@ function PostingForm({
           account.
         </p>
       )}
+      {kind === "refund" && (
+        <p>
+          Record money already received in the configured bank or cash account.
+        </p>
+      )}
+      {kind === "apply_credit" && (
+        <CreditTargetField path={path} selected={target} onSelect={setTarget} />
+      )}
       {kind !== "reverse" && (
         <>
+          {kind !== "apply_credit" && (
+            <label>
+              {kind === "payment"
+                ? "Payment reference"
+                : kind === "refund"
+                  ? "Supplier refund reference"
+                  : "Supplier document reference"}
+              <input
+                required
+                maxLength={100}
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+              />
+            </label>
+          )}
           <label>
-            {kind === "payment"
-              ? "Payment reference"
-              : "Supplier document reference"}
-            <input
-              required
-              maxLength={100}
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
-            />
-          </label>
-          <label>
-            Amount
+            {kind === "apply_credit" ? "Credit to apply" : "Amount"}
             <input
               required
               inputMode="decimal"
@@ -913,7 +960,7 @@ function PostingForm({
         />
       </label>
       {mutation.error && <ErrorNotice error={mutation.error} />}
-      <button className="primary" disabled={mutation.isPending || !ready}>
+      <button className="primary" disabled={mutation.isPending || !canSubmit}>
         {kind === "reverse"
           ? "Confirm reversal"
           : matches
@@ -921,5 +968,87 @@ function PostingForm({
             : `Post ${labels[kind].toLowerCase()}`}
       </button>
     </form>
+  );
+}
+
+function CreditTargetField({
+  path,
+  selected,
+  onSelect,
+}: {
+  path: string;
+  selected: string;
+  onSelect: (id: string) => void;
+}) {
+  const targetId = useId();
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const query = new URLSearchParams({ search, page: String(page) });
+  const targets = useQuery({
+    queryKey: ["payables", path, search, page],
+    queryFn: ({ signal }) =>
+      request<S["SupplierCreditTargetPage"]>(`${path}?${query}`, { signal }),
+  });
+  function move(next: number) {
+    setPage(next);
+    onSelect("");
+  }
+  return (
+    <>
+      <label>
+        Search destination bills
+        <input
+          type="search"
+          value={search}
+          maxLength={100}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            move(1);
+          }}
+        />
+      </label>
+      {targets.isPending && <Loading />}
+      {targets.error && <ErrorNotice error={targets.error} />}
+      {targets.data?.count === 0 && (
+        <p>No matching outstanding bills for this supplier.</p>
+      )}
+      <div>
+        <label htmlFor={targetId}>Destination bill</label>
+        <select
+          id={targetId}
+          value={selected}
+          required
+          onChange={(event) => onSelect(event.target.value)}
+        >
+          <option value="">Select a bill</option>
+          {targets.data?.results.map((row) => (
+            <option value={row.id} key={row.id}>
+              {row.reference} · {amountText(row.outstanding!, row)} outstanding
+            </option>
+          ))}
+        </select>
+      </div>
+      {(targets.data?.previous || targets.data?.next) && (
+        <div className="pagination">
+          <button
+            type="button"
+            className="secondary"
+            disabled={!targets.data.previous}
+            onClick={() => move(page - 1)}
+          >
+            Previous bills
+          </button>
+          <span>Page {page}</span>
+          <button
+            type="button"
+            className="secondary"
+            disabled={!targets.data.next}
+            onClick={() => move(page + 1)}
+          >
+            Next bills
+          </button>
+        </div>
+      )}
+    </>
   );
 }

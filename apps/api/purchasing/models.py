@@ -176,6 +176,7 @@ class DocumentCounter(TenantOwned):
             ("CU", "Customer stock return"),
             ("CN", "Customer credit note"),
             ("CA", "Customer credit application"),
+            ("SA", "Supplier credit application"),
             ("OB", "Opening stock"),
             ("SC", "Stock count adjustment"),
         ],
@@ -200,6 +201,7 @@ class DocumentCounter(TenantOwned):
                         "CU",
                         "CN",
                         "CA",
+                        "SA",
                         "OB",
                         "SC",
                     ]

@@ -193,7 +193,7 @@ test("valuation activation, source journals and reconciled costs use the real ba
       await api(requester, prefix + "/requisitions/", {
         client_token: crypto.randomUUID(),
         title: `Valued stock ${nonce}`,
-        lines: [{ item_id: item.id, quantity: "2" }],
+        lines: [{ item_id: item.id, quantity: "3" }],
       })
     ).data;
     expect(
@@ -427,6 +427,119 @@ test("valuation activation, source journals and reconciled costs use the real ba
     await expect(
       page.getByRole("heading", { name: `Payment BANK-${nonce}`, exact: true }),
     ).toBeVisible();
+    const paymentUrl = page.url();
+    const outstandingOrder = (
+      await api(page, prefix + `/purchase-orders/${order.id}/`)
+    ).data;
+    const secondary = await api(
+      page,
+      prefix + `/purchase-orders/${order.id}/receipts/`,
+      {
+        version: outstandingOrder.version,
+        client_token: crypto.randomUUID(),
+        warehouse_id: warehouse.id,
+        lines: [{ line_id: order.lines[0].id, quantity: "1" }],
+      },
+    );
+    expect(secondary.status).toBe(201);
+    const destination = await api(page, prefix + "/payables/", {
+      kind: "bill",
+      source_id: secondary.data.id,
+      client_token: crypto.randomUUID(),
+      reference: `DEST-${nonce}`,
+      amount: "12.35",
+      due_date: today,
+    });
+    expect(destination.status).toBe(201);
+    const returned = await api(page, prefix + "/stock-documents/", {
+      kind: "supplier_return",
+      client_token: crypto.randomUUID(),
+      receipt_id: receipt.data.id,
+      receipt_version: receipt.data.version,
+      lines: [{ receipt_line_id: receipt.data.lines[0].id, quantity: "1" }],
+      reason: "Return from the paid bill",
+    });
+    expect(returned.status).toBe(201);
+    const credit = await api(page, prefix + "/payables/", {
+      kind: "credit",
+      source_id: returned.data.id,
+      client_token: crypto.randomUUID(),
+      reference: `RETURN-${nonce}`,
+      amount: "12.35",
+    });
+    expect(credit.status).toBe(201);
+    await page.goto(billUrl);
+    await page
+      .getByRole("button", { name: "Apply credit to another bill" })
+      .click();
+    await page.getByLabel("Search destination bills").fill(`DEST-${nonce}`);
+    await page
+      .getByRole("combobox", { name: "Destination bill", exact: true })
+      .selectOption(destination.data.id);
+    await page.getByLabel("Credit to apply").fill("5");
+    await scan(page);
+    await page.getByRole("button", { name: "Post credit application" }).click();
+    await expect(
+      page.getByRole("heading", { name: /^Credit application SA-/ }),
+    ).toBeVisible();
+    const applicationId = new URL(page.url()).searchParams.get("entry");
+    await page.getByRole("button", { name: "Open destination bill" }).click();
+    await expect(
+      page.getByText("7.35 BDT", { exact: true }).first(),
+    ).toBeVisible();
+    await page.goto(billUrl);
+    await page.getByRole("button", { name: "Record supplier refund" }).click();
+    await page.getByLabel("Supplier refund reference").fill(`REFUND-${nonce}`);
+    await page.getByLabel("Amount", { exact: true }).fill("7.35");
+    await page.getByRole("button", { name: "Post supplier refund" }).click();
+    await expect(
+      page.getByRole("heading", { name: `Supplier refund REFUND-${nonce}` }),
+    ).toBeVisible();
+    const refundId = new URL(page.url()).searchParams.get("entry");
+    for (const id of [
+      refundId,
+      applicationId,
+      credit.data.id,
+      destination.data.id,
+    ]) {
+      expect(
+        (
+          await api(page, prefix + `/payables/${id}/reverse/`, {
+            client_token: crypto.randomUUID(),
+            note: "Correct the supplier settlement",
+          })
+        ).status,
+      ).toBe(201);
+    }
+    expect(
+      (
+        await api(
+          page,
+          prefix + `/stock-documents/${returned.data.id}/reverse/`,
+          {
+            version: returned.data.version,
+            note: "Correct the linked return",
+          },
+        )
+      ).status,
+    ).toBe(200);
+    const orderAfterSettlement = (
+      await api(page, prefix + `/purchase-orders/${order.id}/`)
+    ).data;
+    expect(
+      (
+        await api(
+          page,
+          prefix + `/purchase-receipts/${secondary.data.id}/reverse/`,
+          {
+            version: secondary.data.version,
+            order_version: orderAfterSettlement.version,
+            note: "Correct the destination receipt",
+          },
+        )
+      ).status,
+    ).toBe(200);
+    await page.goto(paymentUrl);
     await page
       .getByRole("button", { name: "Reverse transaction", exact: true })
       .click();
@@ -474,13 +587,19 @@ test("valuation activation, source journals and reconciled costs use the real ba
     const latestOrder = (
       await api(page, prefix + `/purchase-orders/${order.id}/`)
     ).data;
+    const latestReceipt = (
+      await api(
+        page,
+        prefix + `/purchase-receipts/${receipt.data.id}/return-source/`,
+      )
+    ).data;
     expect(
       (
         await api(
           page,
           prefix + `/purchase-receipts/${receipt.data.id}/reverse/`,
           {
-            version: receipt.data.version,
+            version: latestReceipt.version,
             order_version: latestOrder.version,
             note: "Reverse test receipt",
           },

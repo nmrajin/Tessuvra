@@ -1,9 +1,10 @@
 """Shared helpers for posted customer and supplier documents."""
 
 import uuid
-from decimal import Decimal, localcontext
+from decimal import Decimal
 
-from django.db.models import Case, DecimalField, F, Sum, When
+from django.db.models import Case, DecimalField, F, OuterRef, Subquery, Sum, Value, When
+from django.db.models.functions import Coalesce
 
 from .models import JournalEntry, JournalLine
 from .services import _post, money, period_for
@@ -21,11 +22,16 @@ def settlement_effect():
     )
 
 
-def remaining(document):
-    with localcontext() as context:
-        context.prec = 48
-        settled = document.settlements.aggregate(total=Sum(settlement_effect(), default=0))["total"]
-        return document.amount - settled
+def settlement_total(entries, field, effect):
+    total = DecimalField(max_digits=38, decimal_places=4)
+    amounts = (
+        entries.filter(**{field: OuterRef("pk")})
+        .order_by()
+        .values(field)
+        .annotate(total=Sum(effect, output_field=total))
+        .values("total")
+    )
+    return Coalesce(Subquery(amounts, output_field=total), Value(Decimal(0)), output_field=total)
 
 
 def write_journal(

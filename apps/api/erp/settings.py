@@ -180,6 +180,13 @@ SPECTACULAR_SETTINGS = {
             ("bill", "Supplier bill"),
             ("credit", "Supplier credit note"),
             ("payment", "Supplier payment"),
+            ("refund", "Supplier refund"),
+            ("apply_credit", "Supplier credit application"),
+        ],
+        "PayablePostKindEnum": [
+            ("bill", "Supplier bill"),
+            ("credit", "Supplier credit note"),
+            ("payment", "Supplier payment"),
         ],
         "ReceivableKindEnum": [
             ("invoice", "Customer invoice"),

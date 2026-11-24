@@ -343,6 +343,8 @@ class PayableEntry(TenantOwned):
         BILL = "bill", "Supplier bill"
         CREDIT = "credit", "Supplier credit note"
         PAYMENT = "payment", "Supplier payment"
+        REFUND = "refund", "Supplier refund"
+        APPLICATION = "apply_credit", "Supplier credit application"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
@@ -354,6 +356,9 @@ class PayableEntry(TenantOwned):
     bill = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="settlements"
     )
+    target_bill = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="credit_applications"
+    )
     stock_return = models.ForeignKey(
         "purchasing.StockDocument", null=True, blank=True, on_delete=models.PROTECT
     )
@@ -363,7 +368,7 @@ class PayableEntry(TenantOwned):
     journal = models.OneToOneField(
         JournalEntry, on_delete=models.PROTECT, related_name="payable_entry"
     )
-    kind = models.CharField(max_length=10, choices=Kind.choices)
+    kind = models.CharField(max_length=12, choices=Kind.choices)
     reference = models.CharField(max_length=100)
     note = models.CharField(max_length=1000, blank=True)
     amount = models.DecimalField(max_digits=24, decimal_places=4)
@@ -397,21 +402,32 @@ class PayableEntry(TenantOwned):
                 condition=Q(
                     kind="bill",
                     bill__isnull=True,
+                    target_bill__isnull=True,
                     stock_return__isnull=True,
                     due_date__isnull=False,
                 )
                 | Q(
                     kind="credit",
                     bill__isnull=False,
+                    target_bill__isnull=True,
                     stock_return__isnull=False,
                     due_date__isnull=True,
                 )
                 | Q(
-                    kind="payment",
+                    kind__in=["payment", "refund"],
                     bill__isnull=False,
+                    target_bill__isnull=True,
                     stock_return__isnull=True,
                     due_date__isnull=True,
-                ),
+                )
+                | Q(
+                    kind="apply_credit",
+                    bill__isnull=False,
+                    target_bill__isnull=False,
+                    stock_return__isnull=True,
+                    due_date__isnull=True,
+                )
+                & ~Q(bill=models.F("target_bill")),
                 name="payable_source_kind",
             ),
         ]
