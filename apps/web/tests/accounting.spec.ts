@@ -332,6 +332,42 @@ test("general ledger independently posts, closes periods and reverses with balan
     ).toBeVisible();
     await scan(page);
     await narrow(page);
+    await page.getByRole("link", { name: "Cash flow", exact: true }).click();
+    const runCashFlow = page.getByRole("button", {
+      name: "Run cash flow report",
+    });
+    await expect(runCashFlow).toBeDisabled();
+    await page.getByLabel("Cash flow start date").fill(today);
+    await choose(page, "Ledger accounts", `BA${nonce}`);
+    await runCashFlow.click();
+    const cashFlow = page.getByRole("region", { name: "Cash flow results" });
+    await expect(cashFlow.getByRole("status")).toHaveText(
+      "Cash change reconciles to the ledger · 1 unclassified journal",
+    );
+    const review = cashFlow.getByRole("table", {
+      name: "Unclassified cash movements",
+    });
+    await expect(review.getByRole("link")).toHaveAttribute(
+      "href",
+      new URL(journalUrl).pathname,
+    );
+    await expect(review.getByRole("cell", { name: "100.10" })).toBeVisible();
+    await scan(page);
+    await narrow(page);
+    await page.getByLabel("Account use").selectOption("financing");
+    await choose(page, "Ledger accounts", `CE${nonce}`);
+    await expect(cashFlow).not.toBeVisible();
+    await runCashFlow.click();
+    await expect(cashFlow.getByRole("status")).toHaveText(
+      "Cash change reconciles to the ledger",
+    );
+    await expect(
+      cashFlow
+        .getByRole("row")
+        .filter({ hasText: "Financing" })
+        .getByRole("cell"),
+    ).toHaveText(["100.10", "0.00", "100.10"]);
+    await expect(review).not.toBeVisible();
     await page.goto(root + "/bank-reconciliation");
     await page
       .getByRole("button", { name: "Import bank statement", exact: true })

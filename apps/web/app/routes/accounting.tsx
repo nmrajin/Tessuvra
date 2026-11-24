@@ -79,6 +79,10 @@ export default function Accounting() {
           Financial statements
         </Link>{" "}
         ·{" "}
+        <Link to="../cash-flow" relative="path">
+          Cash flow
+        </Link>{" "}
+        ·{" "}
         <Link to="../bank-reconciliation" relative="path">
           Bank reconciliation
         </Link>

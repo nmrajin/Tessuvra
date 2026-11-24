@@ -67,6 +67,10 @@ export default function FinancialStatements() {
         <div>
           <Link to="../accounting" relative="path">
             General ledger
+          </Link>{" "}
+          ·{" "}
+          <Link to="../cash-flow" relative="path">
+            Cash flow
           </Link>
           <h1>Financial statements</h1>
           <p>

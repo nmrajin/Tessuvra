@@ -196,6 +196,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/financial-statements/cash-flow/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Read-only report of posted cash movements for the selected ledger accounts. */
+        post: operations["cash_flow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/journals/": {
         parameters: {
             query?: never;
@@ -984,6 +1001,65 @@ export interface components {
             readonly name: string;
             readonly number: string;
         };
+        CashFlowClassificationRequest: {
+            /** Format: uuid */
+            account_id: string;
+            category: components["schemas"]["CategoryEnum"];
+        };
+        CashFlowGroupRead: {
+            journal_count: number;
+            /** Format: decimal */
+            net: string;
+            /** Format: decimal */
+            payments: string;
+            /** Format: decimal */
+            receipts: string;
+        };
+        CashFlowInputRequest: {
+            cash_account_ids: string[];
+            classifications?: components["schemas"]["CashFlowClassificationRequest"][];
+            /** Format: date */
+            ends_on: string;
+            /** Format: date */
+            starts_on: string;
+        };
+        CashFlowJournalRead: {
+            /** Format: decimal */
+            amount: string;
+            /** Format: date */
+            entry_date: string;
+            /** Format: uuid */
+            id: string;
+            number: string;
+        };
+        CashFlowRead: {
+            /** Format: decimal */
+            closing: string;
+            currency: string;
+            decimal_places: number;
+            /** Format: decimal */
+            difference: string;
+            /** Format: date */
+            ends_on: string;
+            financing: components["schemas"]["CashFlowGroupRead"];
+            investing: components["schemas"]["CashFlowGroupRead"];
+            /** Format: decimal */
+            net_change: string;
+            /** Format: decimal */
+            opening: string;
+            operating: components["schemas"]["CashFlowGroupRead"];
+            /** Format: date */
+            starts_on: string;
+            unclassified: components["schemas"]["CashFlowGroupRead"];
+            unclassified_journals: components["schemas"]["CashFlowJournalRead"][];
+        };
+        /**
+         * @description * `operating` - operating
+         *     * `investing` - investing
+         *     * `financing` - financing
+         * @enum {string}
+         */
+        CategoryEnum: "operating" | "investing" | "financing";
         CreditTargetPage: {
             count: number;
             /** Format: uri */
@@ -2946,6 +3022,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinancialStatementsRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    cash_flow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashFlowInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CashFlowInputRequest"];
+                "multipart/form-data": components["schemas"]["CashFlowInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashFlowRead"];
                 };
             };
             400: {

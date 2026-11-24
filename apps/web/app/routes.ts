@@ -29,6 +29,7 @@ export default [
     route("valuation", "routes/valuation.tsx"),
     route("trial-balance", "routes/trial-balance.tsx"),
     route("financial-statements", "routes/financial-statements.tsx"),
+    route("cash-flow", "routes/cash-flow.tsx"),
     route("bank-reconciliation", "routes/bank-reconciliation.tsx"),
     route("stock", "routes/stock.tsx"),
     route("requisitions", "routes/requisitions.tsx"),

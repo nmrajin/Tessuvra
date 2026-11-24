@@ -746,6 +746,194 @@
         ],
         "type": "object"
       },
+      "CashFlowClassificationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/components/schemas/CategoryEnum"
+          }
+        },
+        "required": [
+          "account_id",
+          "category"
+        ],
+        "type": "object"
+      },
+      "CashFlowGroupRead": {
+        "properties": {
+          "journal_count": {
+            "type": "integer"
+          },
+          "net": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "payments": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "receipts": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "journal_count",
+          "net",
+          "payments",
+          "receipts"
+        ],
+        "type": "object"
+      },
+      "CashFlowInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "cash_account_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          },
+          "classifications": {
+            "items": {
+              "$ref": "#/components/schemas/CashFlowClassificationRequest"
+            },
+            "type": "array"
+          },
+          "ends_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "starts_on": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cash_account_ids",
+          "ends_on",
+          "starts_on"
+        ],
+        "type": "object"
+      },
+      "CashFlowJournalRead": {
+        "properties": {
+          "amount": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "entry_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "entry_date",
+          "id",
+          "number"
+        ],
+        "type": "object"
+      },
+      "CashFlowRead": {
+        "properties": {
+          "closing": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "decimal_places": {
+            "type": "integer"
+          },
+          "difference": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "ends_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "financing": {
+            "$ref": "#/components/schemas/CashFlowGroupRead"
+          },
+          "investing": {
+            "$ref": "#/components/schemas/CashFlowGroupRead"
+          },
+          "net_change": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "opening": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "operating": {
+            "$ref": "#/components/schemas/CashFlowGroupRead"
+          },
+          "starts_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "unclassified": {
+            "$ref": "#/components/schemas/CashFlowGroupRead"
+          },
+          "unclassified_journals": {
+            "items": {
+              "$ref": "#/components/schemas/CashFlowJournalRead"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "closing",
+          "currency",
+          "decimal_places",
+          "difference",
+          "ends_on",
+          "financing",
+          "investing",
+          "net_change",
+          "opening",
+          "operating",
+          "starts_on",
+          "unclassified",
+          "unclassified_journals"
+        ],
+        "type": "object"
+      },
+      "CategoryEnum": {
+        "description": "* `operating` - operating\n* `investing` - investing\n* `financing` - financing",
+        "enum": [
+          "operating",
+          "investing",
+          "financing"
+        ],
+        "type": "string"
+      },
       "CreditTargetPage": {
         "properties": {
           "count": {
@@ -6208,6 +6396,112 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FinancialStatementsRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "financial-statements"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/financial-statements/cash-flow/": {
+      "post": {
+        "description": "Read-only report of posted cash movements for the selected ledger accounts.",
+        "operationId": "cash_flow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashFlowInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/CashFlowInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CashFlowInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashFlowRead"
                 }
               }
             },

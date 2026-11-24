@@ -22,6 +22,7 @@ from .bank_api import (
     BankStatementList,
     BankStatementResolve,
 )
+from .cash_flow_api import CashFlow
 from .payables_api import (
     BillableReceipts,
     MatchedBillView,
@@ -115,4 +116,5 @@ urlpatterns = [
     path(prefix + "journals/<uuid:record_id>/reverse/", JournalReverse.as_view()),
     path(prefix + "trial-balance/", TrialBalance.as_view()),
     path(prefix + "financial-statements/", FinancialStatements.as_view()),
+    path(prefix + "financial-statements/cash-flow/", CashFlow.as_view()),
 ]

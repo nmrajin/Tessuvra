@@ -20,6 +20,14 @@ Open **General ledger → Financial statements** and choose the inclusive start 
 
 Both reports use the ledger currency and precision and include posted reversals and archived accounts with reportable balances. Drafts and cancelled entries are excluded. The reports use current chart labels. Account activity includes manual earnings transfers dated within the selected income statement range. Closing an accounting period leaves its income and expense balances intact.
 
+## Cash flow
+
+Open **General ledger → Cash flow** and set the inclusive dates. Select the asset accounts you use for cash and bank balances. Assign the other accounts involved in cash transactions to operating, investing or financing activity. These selections apply to the report and are entered again on a new visit. You can include archived accounts for historical periods.
+
+The report calculates opening cash before the start date and closing cash through the end date. A posted journal contributes the net movement across the selected cash accounts. Transfers between those accounts cancel out, and journals with no net movement are omitted. Receipts and payments group the positive and negative journal movements. Reversals contribute on their own posting dates.
+
+A journal is assigned to an activity when all its nonzero counterpart account balances share that assignment. Journals with missing or mixed assignments contribute to **Unclassified**, with links to the latest 20 for review. Use a narrower date range to review earlier entries. The reconciliation difference compares all activity totals, including Unclassified, with the change in cash balances. A zero difference confirms arithmetic reconciliation. Compound journals may net opposing flows, and mixed journals require review before using the results for external reporting.
+
 ## Journal workflow
 
 1. Enable **General ledger** in published Company settings. Configure the ledger, chart and periods.
@@ -42,7 +50,7 @@ Accounts, periods and journal histories use server search/pagination. Journal li
 
 | Action | Required grants |
 | --- | --- |
-| Read ledger, chart, journals and trial balance | `finance.read` |
+| Read ledger, chart, journals and financial reports | `finance.read` |
 | Initialize ledger / change new-journal policy | `finance.read`, `finance.configure` |
 | Maintain accounts | `finance.read`, `finance.accounts` |
 | Maintain, close or reopen periods | `finance.read`, `finance.periods` |
