@@ -41,6 +41,7 @@ from .payables_api import (
 )
 from .receivables_api import (
     BillableFulfillments,
+    CustomerAging,
     CustomerCreditApplication,
     CustomerRefund,
     CustomerReturn,
@@ -71,6 +72,7 @@ urlpatterns = [
     path(prefix + "receivable-setup/", ReceivableSetupView.as_view()),
     path(prefix + "receivables/", ReceivableList.as_view()),
     path(prefix + "receivables/summary/", ReceivableSummary.as_view()),
+    path(prefix + "receivables/aging/", CustomerAging.as_view()),
     path(prefix + "receivables/fulfillments/", BillableFulfillments.as_view()),
     path(prefix + "receivables/fulfillments/<uuid:record_id>/", ReceivableInvoice.as_view()),
     path(prefix + "receivables/<uuid:record_id>/", ReceivableDetail.as_view()),

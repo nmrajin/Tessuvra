@@ -30,6 +30,7 @@ export default [
     route("payables", "routes/payables.tsx"),
     route("payables-aging", "routes/payables-aging.tsx"),
     route("receivables", "routes/receivables.tsx"),
+    route("receivables-aging", "routes/receivables-aging.tsx"),
     route("valuation", "routes/valuation.tsx"),
     route("trial-balance", "routes/trial-balance.tsx"),
     route("financial-statements", "routes/financial-statements.tsx"),

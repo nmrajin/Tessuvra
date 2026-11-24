@@ -12,6 +12,7 @@ from foundation.api import StrictInput, TenantAPIView
 from masters.api import ERRORS, page_schema
 from sales.models import SalesFulfillment
 
+from .aging import AgingBuckets, AgingQuery, aging_buckets
 from .api import MONEY, AccountRead, ListQuery, validate
 from .models import JournalLine, ReceivableEntry, ReceivableSetup
 from .receivables import (
@@ -223,6 +224,30 @@ class ReceivableSummaryRead(serializers.Serializer):
     total = serializers.DecimalField(max_digits=38, decimal_places=4)
     overdue = serializers.DecimalField(max_digits=38, decimal_places=4)
     customer_credits = serializers.DecimalField(max_digits=38, decimal_places=4)
+    ledger_total = serializers.DecimalField(max_digits=38, decimal_places=4)
+    difference = serializers.DecimalField(max_digits=38, decimal_places=4)
+
+
+class CustomerAgingAmounts(AgingBuckets):
+    customer_credits = serializers.DecimalField(max_digits=38, decimal_places=4)
+    net = serializers.DecimalField(max_digits=38, decimal_places=4)
+
+
+class CustomerAgingRow(CustomerAgingAmounts):
+    customer_id = serializers.UUIDField()
+    customer_code = serializers.CharField()
+    customer_name = serializers.CharField()
+
+
+class CustomerAgingRead(serializers.Serializer):
+    as_of = serializers.DateField()
+    currency = serializers.CharField()
+    decimal_places = serializers.IntegerField()
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = CustomerAgingRow(many=True)
+    totals = CustomerAgingAmounts()
     ledger_total = serializers.DecimalField(max_digits=38, decimal_places=4)
     difference = serializers.DecimalField(max_digits=38, decimal_places=4)
 
@@ -572,6 +597,66 @@ class ReceivableSummary(TenantAPIView):
                         **totals,
                         "ledger_total": ledger_total,
                         "difference": totals["total"] - ledger_total,
+                    }
+                ).data
+            )
+
+
+class CustomerAging(TenantAPIView):
+    @extend_schema(
+        operation_id="receivables_aging",
+        parameters=[AgingQuery],
+        responses={200: CustomerAgingRead, **ERRORS},
+    )
+    def get(self, request, company_id):
+        authorize(request.user, company_id)
+        as_of = validate(AgingQuery, request.query_params.dict())["as_of"]
+        with report_scope(request.user, company_id) as member, localcontext() as context:
+            context.prec = 48
+            setup = get_object_or_404(ReceivableSetup.objects, company_id=company_id)
+            ledger = ledger_for(member.company)
+            invoices = with_outstanding(
+                ReceivableEntry.objects.filter(
+                    company_id=company_id,
+                    kind=ReceivableEntry.Kind.INVOICE,
+                    journal__status="posted",
+                    journal__entry_date__lte=as_of,
+                ),
+                as_of=as_of,
+            ).filter(Q(outstanding__gt=0) | Q(outstanding__lt=0))
+            amounts = aging_buckets(as_of, balance="outstanding", credits="customer_credits")
+            totals = invoices.aggregate(**amounts)
+            grouped = (
+                invoices.order_by()
+                .values(
+                    customer_id=F("fulfillment__order__customer_id"),
+                    customer_code=F("fulfillment__order__customer__code"),
+                    customer_name=F("fulfillment__order__customer__name"),
+                )
+                .annotate(**amounts)
+                .order_by("customer_code", "customer_id")
+            )
+            control = JournalLine.objects.filter(
+                company_id=company_id,
+                journal__status="posted",
+                journal__entry_date__lte=as_of,
+                account_id=setup.receivable_account_id,
+            ).aggregate(total=Sum(F("debit") - F("credit"), default=0, output_field=MONEY))["total"]
+            pager = PageNumberPagination()
+            page = pager.paginate_queryset(grouped, request)
+            return Response(
+                CustomerAgingRead(
+                    {
+                        "as_of": as_of,
+                        "currency": ledger.currency,
+                        "decimal_places": ledger.decimal_places,
+                        "count": pager.page.paginator.count,
+                        "next": pager.get_next_link(),
+                        "previous": pager.get_previous_link(),
+                        "results": page,
+                        "totals": totals,
+                        "ledger_total": control,
+                        "difference": totals["net"] - control,
                     }
                 ).data
             )

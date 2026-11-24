@@ -253,6 +253,11 @@ export default function CustomerAccounting() {
       <section className="page-heading">
         <div>
           <h1>{invoice ? "Invoice activity" : "Customer accounting"}</h1>
+          {!invoice && (
+            <Link to="../receivables-aging" relative="path">
+              Customer aging report
+            </Link>
+          )}
           {invoice && (
             <Link to={`?entry=${encodeURIComponent(invoice)}`}>
               Back to invoice

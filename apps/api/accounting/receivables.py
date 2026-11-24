@@ -5,8 +5,7 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Case, DecimalField, F, OuterRef, Q, Subquery, Sum, Value, When
-from django.db.models.functions import Coalesce
+from django.db.models import Case, DecimalField, Exists, F, OuterRef, Q, When
 from django.shortcuts import get_object_or_404
 from django.utils.timezone import localdate
 
@@ -23,7 +22,7 @@ from sales.models import SalesFulfillment
 
 from .models import Account, PayableSetup, ReceivableEntry, ReceivableSetup, StockValuationSetup
 from .services import LedgerConflict, day, digest, enabled, ledger_for, lock, money, text
-from .settlements import active, settlement_effect, write_journal
+from .settlements import active, settlement_effect, settlement_total, write_journal
 from .valuation import company_day, cumulative_share, rounded
 
 ACCOUNT_KINDS = {
@@ -36,19 +35,13 @@ CREDIT_GRANTS = {"refund": "receivables.refund", "apply_credit": "receivables.ap
 MONEY = DecimalField(max_digits=38, decimal_places=4)
 
 
-def with_outstanding(rows):
-    def settled(field, effect):
-        return Coalesce(
-            Subquery(
-                ReceivableEntry.objects.filter(**{field: OuterRef("id")}, journal__status="posted")
-                .order_by()
-                .values(field)
-                .annotate(total=Sum(effect, output_field=MONEY))
-                .values("total")
-            ),
-            Value(Decimal(0)),
-            output_field=MONEY,
-        )
+def with_outstanding(rows, *, as_of=None):
+    transactions = ReceivableEntry.objects.filter(journal__status="posted")
+    if as_of is None:
+        not_reversed = Q(reversal__isnull=True)
+    else:
+        transactions = transactions.filter(journal__entry_date__lte=as_of)
+        not_reversed = ~Exists(transactions.filter(reverses_id=OuterRef("pk")))
 
     source_effect = Case(
         When(kind__in=CREDIT_GRANTS, then=-settlement_effect()),
@@ -58,12 +51,10 @@ def with_outstanding(rows):
     return rows.annotate(
         outstanding=Case(
             When(
-                kind="invoice",
-                reverses__isnull=True,
-                reversal__isnull=True,
+                Q(kind="invoice", reverses__isnull=True) & not_reversed,
                 then=F("amount")
-                - settled("invoice_id", source_effect)
-                - settled("target_invoice_id", settlement_effect()),
+                - settlement_total(transactions, "invoice_id", source_effect)
+                - settlement_total(transactions, "target_invoice_id", settlement_effect()),
             ),
             default=None,
             output_field=MONEY,

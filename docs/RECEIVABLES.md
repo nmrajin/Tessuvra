@@ -13,6 +13,10 @@ Posting uses the company's current business date and an open accounting period. 
 
 Customer accounting lists open and historical documents, links invoices to sales orders and journals, and shows outstanding and overdue balances. Its reconciliation compares invoice balances after all posted transactions against the receivables control account. Manual adjustments to that account appear as differences.
 
+## Customer aging
+
+Open **Customer accounting → Customer aging report** to review balances for an accounting date. Invoices appear under the customer code in current, 1–30, 31–60, 61–90 or 91+ days overdue by due date. Customer credits appear separately and reduce the net receivable. The report includes transactions and reversals posted through the selected date. All-customer totals span every page and reconcile against receivables control at the same cutoff.
+
 ## Return saleable goods
 
 Open the invoice and choose **Record customer return**. Enter quantities from the original stock dispatch and a reason. Each selected quantity must fit within the original dispatch after earlier returns. The command restocks the original warehouse and posts a numbered pre-tax credit note in one transaction.
@@ -35,4 +39,4 @@ Reads require finance and receivables access. Finance configurators can set acco
 
 Commands lock the company and bind retries to actor, source and content. PostgreSQL applies company and tenant relationships and forced row security to setup and documents. It validates source quantities and prices, locks collection balances, checks journal postings and blocks dispatch reversal while an invoice remains active.
 
-Returns of damaged goods, returns without a positive credit, service credits, tax, invoice document delivery, multi-invoice payment allocation, foreign currency and bank reconciliation remain open.
+Returns of damaged goods, returns without a positive credit, service credits, tax, invoice document delivery, multi-invoice payment allocation and foreign currency remain open. See [bank reconciliation](BANK_RECONCILIATION.md) for posted bank movements.

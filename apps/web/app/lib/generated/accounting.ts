@@ -565,6 +565,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/aging/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["receivables_aging"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/fulfillments/": {
         parameters: {
             query?: never;
@@ -1083,6 +1099,59 @@ export interface components {
             /** Format: uri */
             previous: string | null;
             results: components["schemas"]["ReceivableRead"][];
+        };
+        CustomerAgingAmounts: {
+            /** Format: decimal */
+            current: string;
+            /** Format: decimal */
+            customer_credits: string;
+            /** Format: decimal */
+            net: string;
+            /** Format: decimal */
+            overdue_1_30: string;
+            /** Format: decimal */
+            overdue_31_60: string;
+            /** Format: decimal */
+            overdue_61_90: string;
+            /** Format: decimal */
+            overdue_91_plus: string;
+        };
+        CustomerAgingRead: {
+            /** Format: date */
+            as_of: string;
+            count: number;
+            currency: string;
+            decimal_places: number;
+            /** Format: decimal */
+            difference: string;
+            /** Format: decimal */
+            ledger_total: string;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["CustomerAgingRow"][];
+            totals: components["schemas"]["CustomerAgingAmounts"];
+        };
+        CustomerAgingRow: {
+            /** Format: decimal */
+            current: string;
+            customer_code: string;
+            /** Format: decimal */
+            customer_credits: string;
+            /** Format: uuid */
+            customer_id: string;
+            customer_name: string;
+            /** Format: decimal */
+            net: string;
+            /** Format: decimal */
+            overdue_1_30: string;
+            /** Format: decimal */
+            overdue_31_60: string;
+            /** Format: decimal */
+            overdue_61_90: string;
+            /** Format: decimal */
+            overdue_91_plus: string;
         };
         CustomerCreditApplicationInputRequest: {
             /** Format: decimal */
@@ -5021,6 +5090,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReceivablePage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    receivables_aging: {
+        parameters: {
+            query: {
+                as_of: string;
+                page?: number;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerAgingRead"];
                 };
             };
             400: {

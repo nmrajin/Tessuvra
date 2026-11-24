@@ -207,6 +207,20 @@ test("sales staff deliver, invoice, collect and correct a customer order", async
     .getByRole("link", { name: "Open related invoice", exact: true })
     .click();
   await expect(page.getByText("7.35 BDT", { exact: true })).toBeVisible();
+  const invoiceUrl = page.url();
+  await page.goto(root + "/receivables");
+  await page.getByRole("link", { name: "Customer aging report" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Customer aging" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Customer balances reconcile" }),
+  ).toBeVisible();
+  const agingRow = page.getByRole("row").filter({ hasText: buyer.data.code });
+  await expect(agingRow.getByRole("cell").first()).toHaveText("7.35");
+  await expect(agingRow.getByRole("cell").last()).toHaveText("7.35");
+  await scan(page);
+  await page.goto(invoiceUrl);
   await page
     .getByRole("link", { name: "View invoice activity", exact: true })
     .click();

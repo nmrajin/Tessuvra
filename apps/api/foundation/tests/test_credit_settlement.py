@@ -92,6 +92,14 @@ def test_customer_credit_applies_refunds_reconciles_and_reverses(world):
     assert net(transfer.journal, mappings["receivable_account_id"]) == 0
     assert net(transfer.journal, mappings["bank_account_id"]) == 0
     assert outstanding(source) == "-5.1000" and outstanding(target) == "5.1000"
+    aging = client.get(root + "aging/", {"as_of": company_day(company)}).json()
+    assert aging["count"] == 2
+    buyer = next(row for row in aging["results"] if row["customer_code"] == "CUST")
+    assert buyer["current"] == buyer["customer_credits"] == "5.1000"
+    assert buyer["net"] == "0.0000"
+    assert aging["totals"]["current"] == "17.4500"
+    assert aging["totals"]["net"] == aging["ledger_total"] == "12.3500"
+    assert aging["difference"] == "0.0000"
     assert [row["id"] for row in client.get(root, {"credit_only": True}).json()["results"]] == [
         str(source.pk)
     ]

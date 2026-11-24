@@ -1,4 +1,3 @@
-from datetime import date
 from decimal import Decimal, localcontext
 
 from django.db.models import (
@@ -27,6 +26,7 @@ from foundation.csv_import import ImportIssue, csv_rows, csv_template
 from masters.api import ERRORS, page_schema
 from purchasing.models import GoodsReceipt, ReceiptLine, StockDocument
 
+from .aging import AgingBuckets, AgingQuery, aging_buckets
 from .api import AccountRead, ListQuery, validate
 from .models import (
     JournalLine,
@@ -764,17 +764,7 @@ class BillableReceipts(TenantAPIView):
         return pager.get_paginated_response(BillableReceiptRead(rows, many=True).data)
 
 
-class AgingQuery(StrictInput, serializers.Serializer):
-    as_of = serializers.DateField()
-    page = serializers.IntegerField(min_value=1, required=False)
-
-
-class AgingAmounts(serializers.Serializer):
-    current = serializers.DecimalField(max_digits=38, decimal_places=4)
-    overdue_1_30 = serializers.DecimalField(max_digits=38, decimal_places=4)
-    overdue_31_60 = serializers.DecimalField(max_digits=38, decimal_places=4)
-    overdue_61_90 = serializers.DecimalField(max_digits=38, decimal_places=4)
-    overdue_91_plus = serializers.DecimalField(max_digits=38, decimal_places=4)
+class AgingAmounts(AgingBuckets):
     supplier_credits = serializers.DecimalField(max_digits=38, decimal_places=4)
     net = serializers.DecimalField(max_digits=38, decimal_places=4)
 
@@ -809,31 +799,6 @@ def aging_bills(company_id, as_of):
     )
 
 
-def aging_buckets(as_of):
-    def before(days):
-        return date.fromordinal(max(1, as_of.toordinal() - days))
-
-    ranges = {
-        "current": Q(due_date__gte=as_of),
-        "overdue_1_30": Q(due_date__gte=before(30), due_date__lt=as_of),
-        "overdue_31_60": Q(due_date__gte=before(60), due_date__lt=before(30)),
-        "overdue_61_90": Q(due_date__gte=before(90), due_date__lt=before(60)),
-        "overdue_91_plus": Q(due_date__lt=before(90)),
-    }
-    return {
-        **{
-            label: Sum(
-                "open_amount", filter=window & Q(open_amount__gt=0), default=0, output_field=TOTAL
-            )
-            for label, window in ranges.items()
-        },
-        "supplier_credits": Sum(
-            -F("open_amount"), filter=Q(open_amount__lt=0), default=0, output_field=TOTAL
-        ),
-        "net": Sum("open_amount", default=0, output_field=TOTAL),
-    }
-
-
 class SupplierAging(TenantAPIView):
     @extend_schema(
         operation_id="payables_aging",
@@ -849,7 +814,7 @@ class SupplierAging(TenantAPIView):
             setup = get_object_or_404(PayableSetup.objects, company_id=company_id)
             ledger = ledger_for(member.company)
             bills = aging_bills(company_id, as_of)
-            amounts = aging_buckets(as_of)
+            amounts = aging_buckets(as_of, balance="open_amount", credits="supplier_credits")
             totals = bills.aggregate(**amounts)
             grouped = (
                 bills.order_by()

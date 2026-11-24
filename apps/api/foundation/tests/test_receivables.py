@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from decimal import Decimal
 from threading import Barrier
 from uuid import uuid4
@@ -7,7 +8,7 @@ import pytest
 from django.db import IntegrityError, connection, connections, transaction
 
 from accounting.models import ReceivableEntry, ReceivableSetup
-from accounting.receivables import ACCOUNT_KINDS, configure, post
+from accounting.receivables import ACCOUNT_KINDS, configure, post, reverse
 from accounting.services import LedgerConflict, ledger_for, save_account
 from accounting.settlements import write_journal
 from accounting.valuation import company_day
@@ -116,9 +117,68 @@ def test_receivables_reports_and_config_are_company_scoped(world):
     client.force_login(world[2])
     foreign = prefix(other_company) + f"receivables/fulfillments/{delivery.pk}/"
     assert client.get(foreign).status_code == 404
+    assert client.get(endpoint + "aging/", {"as_of": company_day(company)}).status_code == 404
     client.force_login(world[1])
     assert client.get(endpoint).status_code == 403
     assert client.get(endpoint + "summary/").status_code == 403
+    assert client.get(endpoint + "aging/", {"as_of": company_day(company)}).status_code == 403
+
+
+def test_customer_aging_uses_posting_dates_and_preserves_reversed_history(world, monkeypatch):
+    actor, company, delivery, _, client = prepared(world, stock=False)
+    today = company_day(company)
+    invoice, _ = post(actor, company.pk, "invoice", delivery.pk, uuid4(), due_date=today)
+    posting_date = today + timedelta(days=2)
+    monkeypatch.setattr("accounting.receivables.company_day", lambda company: posting_date)
+    collection, _ = post(
+        actor, company.pk, "collection", invoice.pk, uuid4(), reference="BANK-AGING", amount="5"
+    )
+    posting_date += timedelta(days=1)
+    reverse(actor, company.pk, collection.pk, uuid4(), "Duplicate collection")
+    posting_date += timedelta(days=1)
+    reverse(actor, company.pk, invoice.pk, uuid4(), "Duplicate invoice")
+    path = prefix(company) + "receivables/aging/"
+
+    assert client.get(path, {"as_of": "wrong"}).status_code == 400
+    for offset, expected, bucket in [
+        (-1, "0.0000", "current"),
+        (0, "20.0000", "current"),
+        (1, "20.0000", "overdue_1_30"),
+        (2, "15.0000", "overdue_1_30"),
+        (3, "20.0000", "overdue_1_30"),
+        (4, "0.0000", "overdue_1_30"),
+    ]:
+        response = client.get(path, {"as_of": today + timedelta(days=offset)})
+        assert response.status_code == 200, response.data
+        report = response.json()
+        assert report["totals"][bucket] == report["totals"]["net"] == expected
+        assert report["ledger_total"] == expected and report["difference"] == "0.0000"
+        if report["results"]:
+            (row,) = report["results"]
+            assert row["customer_id"] == str(delivery.order.customer_id)
+            assert row["customer_code"] == "CUST" and row["customer_name"] == "Customer"
+            assert row[bucket] == expected
+        assert report["count"] == int(expected != "0.0000")
+
+
+def test_customer_aging_uses_inclusive_overdue_boundaries(world):
+    actor, company, delivery, _, client = prepared(world, stock=False)
+    today = company_day(company)
+    post(actor, company.pk, "invoice", delivery.pk, uuid4(), due_date=today)
+    path = prefix(company) + "receivables/aging/"
+    for days, bucket in [
+        (30, "overdue_1_30"),
+        (31, "overdue_31_60"),
+        (60, "overdue_31_60"),
+        (61, "overdue_61_90"),
+        (90, "overdue_61_90"),
+        (91, "overdue_91_plus"),
+    ]:
+        response = client.get(path, {"as_of": today + timedelta(days=days)})
+        assert response.status_code == 200, response.data
+        totals = response.json()["totals"]
+        assert {key for key, value in totals.items() if value != "0.0000"} == {bucket, "net"}
+        assert totals[bucket] == totals["net"] == "20.0000"
 
 
 @pytest.mark.django_db(transaction=True)
