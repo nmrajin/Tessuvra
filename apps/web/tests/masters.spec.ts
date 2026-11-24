@@ -17,6 +17,52 @@ async function owner(page: Page) {
     .selectOption({ label: "Omilique Demo" });
 }
 
+test("master CSV preview identifies invalid rows and imports a corrected batch", async ({
+  page,
+}) => {
+  await owner(page);
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Units", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Import CSV", exact: true }).click();
+  const template = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download CSV template" }).click();
+  expect(await readFile(await (await template).path(), "utf8")).toBe(
+    "code,name,is_active,decimal_places\r\n",
+  );
+  const file = page.getByLabel("CSV file");
+  const code = `CSV-${Date.now()}`;
+  const select = (data: string) =>
+    file.setInputFiles({
+      name: "units.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(data),
+    });
+  await select(
+    `code,name,decimal_places\n${code},Imported unit,2\nINVALID,Invalid,7\n`,
+  );
+  await page.getByRole("button", { name: "Preview CSV" }).click();
+  await expect(page.getByRole("alert")).toContainText("Line 3");
+  await expect(
+    page.getByRole("button", { name: "Import 1 record" }),
+  ).toHaveCount(0);
+  await select(`code,name,decimal_places\n${code},Imported unit,2\n`);
+  await page.getByRole("button", { name: "Preview CSV" }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "1 row is ready to import.",
+  );
+  await page
+    .getByRole("textbox", { name: "Search units", exact: true })
+    .fill(code);
+  await expect(page.getByRole("cell", { name: "Imported unit" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "Import 1 record" }).click();
+  await expect(page.getByRole("status")).toContainText("Imported 1 record.");
+  await expect(page.getByRole("cell", { name: "Imported unit" })).toBeVisible();
+});
+
 test("unit and item catalog persists, resolves a stale edit and isolates companies", async ({
   page,
   context,

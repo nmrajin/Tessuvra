@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { Boxes, Plus, Search } from "lucide-react";
 import { ErrorNotice, Loading, useCompany } from "./components";
 import { ApiError, companyPath, request } from "./lib/api";
+import { MasterImportPanel } from "./master-import";
 import type {
   MasterKind,
   MasterPage,
@@ -47,6 +48,7 @@ function MasterList({ kind }: { kind: MasterKind }) {
     undefined,
   );
   const [saved, setSaved] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
   const query = new URLSearchParams({ search, page: String(page) });
   if (active) query.set("active", active);
   if (filter) query.set(kind === "partners" ? "role" : "kind", filter);
@@ -88,6 +90,11 @@ function MasterList({ kind }: { kind: MasterKind }) {
     kind === "partners"
       ? company.permissions.manage_partners
       : company.permissions.manage_catalog;
+  const mayImport =
+    manage &&
+    (kind === "partners"
+      ? company.permissions.import_partners
+      : company.permissions.import_catalog);
   const label =
     kind === "units"
       ? "Units"
@@ -133,6 +140,16 @@ function MasterList({ kind }: { kind: MasterKind }) {
               {exportCsv.isPending ? "Preparing CSV…" : "Download filtered CSV"}
             </button>
           )}
+          {mayImport && (
+            <button
+              className="secondary"
+              aria-expanded={importOpen}
+              aria-controls={importOpen ? "master-import" : undefined}
+              onClick={() => setImportOpen(!importOpen)}
+            >
+              {importOpen ? "Close CSV import" : "Import CSV"}
+            </button>
+          )}
           {manage && (
             <button
               className="primary"
@@ -148,6 +165,13 @@ function MasterList({ kind }: { kind: MasterKind }) {
         </div>
       </section>
       {exportCsv.error && <ErrorNotice error={exportCsv.error} />}
+      {mayImport && importOpen && (
+        <MasterImportPanel
+          kind={kind}
+          path={path(`master-data/import/${kind}/`)}
+          onImported={refresh}
+        />
+      )}
       {saved && (
         <p role="status" className="success">
           {saved} saved.

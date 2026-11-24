@@ -16,6 +16,10 @@ The frontend provides Units, Items and customer/supplier screens with search, ac
 
 Download filtered CSV uses the filters on the current screen and includes all matching rows up to 5,000. A larger result asks the user to narrow the filters. The UTF-8 attachment quotes all fields and prefixes common spreadsheet formula starters in text cells. Each export records its collection and row count in company activity.
 
+Use **Import CSV** on Units, Items or Partners to download a header template and preview up to 200 new records from a UTF-8 file up to 512 KiB. The preview reports errors by source line. A confirmed import validates the file again, takes the company lock, and saves the entire batch with per-record audit events and an import summary in company activity. Any row error rolls back the batch. Codes that already exist, including archived records, are reported as conflicts.
+
+All files require `code` and `name`. Item files also require `base_unit_code` for an active unit in the same company, so load units before items. Optional columns can be left empty or omitted. Use `true` or `false` for boolean fields. New records default to active. Units default to zero decimal places, items to stock, and partners to supplier.
+
 Every update supplies the version it read. Services lock the company, recheck access and compare versions before applying the update/audit event. Stale edits return HTTP 409 with master_conflict; the frontend retains the unsaved form and offers an explicit reload. Django admin carries the same version in its form and reports conflicts without overwriting another editor's changes. Codes/precision/base-unit/type changes are rejected server-side through the shared command service.
 
 ## Permissions and isolation
@@ -25,11 +29,13 @@ Every update supplies the version it read. Services lock the company, recheck ac
 | catalog.read | Item/unit API and frontend reads |
 | catalog.manage | Item/unit mutations and scoped Django administration |
 | catalog.export | Filtered item/unit CSV with catalog.read |
+| catalog.import | Preview and import item/unit CSV with catalog.read and catalog.manage |
 | partners.read | Partner API and frontend reads |
 | partners.manage | Partner mutations and scoped Django administration |
 | partners.export | Filtered partner CSV with partners.read |
+| partners.import | Preview and import partner CSV with partners.read and partners.manage |
 
-Company administrators receive these actions. Assign the relevant read grant and manage or export grant when configuring a custom role. Production export access also requires MFA. Customer membership never substitutes for company access. Core masters are available independently of transaction-module enablement.
+Company administrators receive these actions. Assign the relevant read, manage, import and export grants when configuring a custom role. Production import and export access also require MFA. Customer membership never substitutes for company access. Core masters are available independently of transaction-module enablement.
 
 All writes use masters.services.save_master from both the API and Django admin. It owns actor attribution, validation, versioning and transactional AuditEvent entries. Payloads cannot set company, tenant, actors, timestamps or version on creation. Update version is an expected counter, not a client-selected stored value. Tenant scope remains mandatory for background/CLI calls too.
 
@@ -46,8 +52,11 @@ The existing tenant/company prefix is /api/v1/tenants/{tenant_id}/companies/{com
 | units/, items/, partners/ | GET paginated list, POST create |
 | units/{id}/, items/{id}/, partners/{id}/ | GET record, PUT version-checked update |
 | master-data/export/{collection}/ | GET filtered CSV for units, items or partners |
+| master-data/import/{collection}/ | GET header template, POST multipart `file` and `mode` (`preview` or `import`) |
 
 List and export filters include search (code/name) and active (true/false, omitted means both). Items additionally accept kind=stock/service, and partners role=customer/supplier/both. Lists accept page. Unsupported filter or payload fields fail validation. Writes retain session authentication and CSRF checks. Error fields are consistently an object, with general validation errors under non_field_errors.
+
+CSV upload responses report the input row count, the committed row count, and row validation messages in `issues`. File-level errors use the standard validation envelope. Row issues always produce a committed count of zero.
 
 The checked-in contracts/master-data.openapi.json is generated from these runtime routes/serializers and validated as OpenAPI. The frontend imports its generated request/response types from app/lib/generated/master-data.ts; no customer data or live database is required for generation. CI checks both artifacts for drift:
 
@@ -60,8 +69,8 @@ npm run contract:generate
 npm run contract:check
 ```
 
-Generated TypeScript is excluded from manual Prettier formatting because the generator owns its output. Runtime response tests validate master responses against the checked-in schema. The contract covers lists, details, create/update and CSV export. Foundation, purchasing, accounting and sales each have a separate generated contract.
+Generated TypeScript is excluded from manual Prettier formatting because the generator owns its output. Runtime response tests validate master responses against the checked-in schema. The contract covers lists, details, create/update and CSV import/export. Foundation, purchasing, accounting and sales each have a separate generated contract.
 
 ## Next workflow
 
-Requisitions and approvals reference explicit items, units and suppliers. Requisition numbering, document snapshots, quantity precision and independent approval policies are implemented in PURCHASING.md. STOCK_CONTROL.md adds transfers, issues and physical returns. Unit conversion, tax rules, historical valuation migration, data imports and additional customer-specific fields and workflow policies remain open.
+Requisitions and approvals reference explicit items, units and suppliers. Requisition numbering, document snapshots, quantity precision and independent approval policies are implemented in PURCHASING.md. STOCK_CONTROL.md adds transfers, issues and physical returns. Unit conversion, tax rules, imports for other modules, and additional customer-specific fields and workflow policies remain open.

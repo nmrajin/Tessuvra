@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/master-data/import/{collection}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["master_data_import_template"];
+        put?: never;
+        post: operations["master_data_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/partners/": {
         parameters: {
             query?: never;
@@ -127,6 +143,20 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        ImportIssue: {
+            line: number;
+            message: string;
+        };
+        ImportResult: {
+            created: number;
+            issues: components["schemas"]["ImportIssue"][];
+            rows: number;
+        };
+        ImportUploadRequest: {
+            /** Format: binary */
+            file: string;
+            mode: components["schemas"]["ModeEnum"];
+        };
         ItemCreateRequest: {
             /** Format: uuid */
             base_unit_id: string;
@@ -182,6 +212,12 @@ export interface components {
          * @enum {string}
          */
         KindEnum: "stock" | "service";
+        /**
+         * @description * `preview` - preview
+         *     * `import` - import
+         * @enum {string}
+         */
+        ModeEnum: "preview" | "import";
         PartnerCreateRequest: {
             /** @default  */
             address: string;
@@ -579,6 +615,128 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    master_data_import_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection: "items" | "partners" | "units";
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    master_data_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection: "items" | "partners" | "units";
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ImportUploadRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

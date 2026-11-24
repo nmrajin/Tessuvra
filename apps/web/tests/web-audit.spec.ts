@@ -81,6 +81,11 @@ test("WCAG audit of login and working screens", async ({ page }, testInfo) => {
     page.getByRole("button", { name: "Download filtered CSV", exact: true }),
   ).toBeVisible();
   await scan("items/mobile");
+  await page.getByRole("button", { name: "Import CSV", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Import items from CSV", exact: true }),
+  ).toBeVisible();
+  await scan("items/csv-import/mobile");
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);

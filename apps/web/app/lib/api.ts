@@ -46,7 +46,8 @@ export async function request<T>(
     .slice(1)
     .join("=");
   const headers = new Headers(options.headers);
-  if (options.body) headers.set("Content-Type", "application/json");
+  if (options.body && !(options.body instanceof FormData))
+    headers.set("Content-Type", "application/json");
   if (csrf) headers.set("X-CSRFToken", decodeURIComponent(csrf));
   const response = await fetch(`/api/v1/${path}`, {
     ...options,

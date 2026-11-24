@@ -86,3 +86,64 @@ def save_master(model, actor, company_id, values, *, record_id=None, expected_ve
         is_active=record.is_active,
     )
     return record
+
+
+def require_master_import(actor, company_id, model):
+    manage, _ = COMMANDS[model]
+    group = manage.split(".")[0]
+    require_permission(actor, company_id, f"{group}.read")
+    require_permission(actor, company_id, manage)
+    require_permission(actor, company_id, f"{group}.import")
+
+
+@transaction.atomic
+def save_master_batch(model, actor, company_id, rows, *, preview):
+    require_master_import(actor, company_id, model)
+    company = get_object_or_404(Company.objects.select_for_update(), pk=company_id, is_active=True)
+    require_master_import(actor, company_id, model)
+    issues = []
+    # Run the normal create command so previews and imports enforce the same rules.
+    # Each row has a savepoint. The batch rolls back as a unit on preview or row errors.
+    for line, values in rows:
+        try:
+            if model.objects.filter(company=company, code__iexact=values["code"]).exists():
+                raise ValidationError({"code": "This code already exists in the company or file."})
+            if model is Item:
+                unit_id = (
+                    Unit.objects.filter(company=company, code__iexact=values["base_unit_code"])
+                    .values_list("pk", flat=True)
+                    .first()
+                )
+                if unit_id is None:
+                    raise ValidationError({"base_unit_code": "Choose a unit in this company."})
+                values = {**values, "base_unit_id": unit_id}
+                values.pop("base_unit_code")
+            save_master(model, actor, company_id, values)
+        except ValidationError as error:
+            messages = (
+                error.message_dict
+                if hasattr(error, "message_dict")
+                else {"__all__": error.messages}
+            )
+            for field, errors in messages.items():
+                if field == "base_unit_id":
+                    field = "base_unit_code"
+                for message in errors:
+                    issues.append(
+                        {
+                            "line": line,
+                            "message": f"{field}: {message}" if field != "__all__" else message,
+                        }
+                    )
+    if preview or issues:
+        transaction.set_rollback(True)
+    else:
+        audit(
+            company,
+            actor,
+            "masters.imported",
+            company,
+            kind=f"{model._meta.model_name}s",
+            rows=len(rows),
+        )
+    return issues
