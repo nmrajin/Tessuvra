@@ -166,9 +166,15 @@ export interface components {
             /** @default true */
             is_active: boolean;
             /** @default stock */
-            kind: components["schemas"]["KindEnum"];
+            kind: components["schemas"]["ItemKindEnum"];
             name: string;
         };
+        /**
+         * @description * `stock` - Stock item
+         *     * `service` - Service
+         * @enum {string}
+         */
+        ItemKindEnum: "stock" | "service";
         ItemPage: {
             count: number;
             /** Format: uri */
@@ -189,7 +195,7 @@ export interface components {
             /** Format: uuid */
             readonly id: string;
             readonly is_active: boolean;
-            readonly kind: components["schemas"]["KindEnum"];
+            readonly kind: components["schemas"]["ItemKindEnum"];
             readonly name: string;
             /** Format: date-time */
             readonly updated_at: string;
@@ -202,16 +208,10 @@ export interface components {
             /** @default  */
             description: string;
             is_active: boolean;
-            kind: components["schemas"]["KindEnum"];
+            kind: components["schemas"]["ItemKindEnum"];
             name: string;
             version: number;
         };
-        /**
-         * @description * `stock` - Stock item
-         *     * `service` - Service
-         * @enum {string}
-         */
-        KindEnum: "stock" | "service";
         /**
          * @description * `preview` - preview
          *     * `import` - import

@@ -1365,9 +1365,19 @@ export interface components {
             description: string;
             /** Format: date */
             entry_date: string;
-            lines: components["schemas"]["LineInputRequest"][];
+            lines: components["schemas"]["JournalLineInputRequest"][];
             /** @default  */
             reference: string;
+        };
+        JournalLineInputRequest: {
+            /** Format: uuid */
+            account_id: string;
+            /** Format: decimal */
+            credit: string;
+            /** Format: decimal */
+            debit: string;
+            /** @default  */
+            memo: string;
         };
         JournalLineRead: {
             readonly account_code: string;
@@ -1467,20 +1477,13 @@ export interface components {
             description: string;
             /** Format: date */
             entry_date: string;
-            lines: components["schemas"]["LineInputRequest"][];
+            lines: components["schemas"]["JournalLineInputRequest"][];
             /** @default  */
             reference: string;
             version: number;
         };
-        LineInputRequest: {
-            /** Format: uuid */
-            account_id: string;
-            /** Format: decimal */
-            credit: string;
-            /** Format: decimal */
-            debit: string;
-            /** @default  */
-            memo: string;
+        JournalVersionInputRequest: {
+            version: number;
         };
         MatchedBillInputRequest: {
             /** Format: decimal */
@@ -2250,9 +2253,6 @@ export interface components {
             results: components["schemas"]["ValueBalanceRead"][];
             /** Format: decimal */
             total_value: string;
-        };
-        VersionInputRequest: {
-            version: number;
         };
     };
     responses: never;
@@ -3777,9 +3777,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VersionInputRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["VersionInputRequest"];
-                "multipart/form-data": components["schemas"]["VersionInputRequest"];
+                "application/json": components["schemas"]["JournalVersionInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["JournalVersionInputRequest"];
+                "multipart/form-data": components["schemas"]["JournalVersionInputRequest"];
             };
         };
         responses: {

@@ -100,7 +100,7 @@
           "kind": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/KindEnum"
+                "$ref": "#/components/schemas/ItemKindEnum"
               }
             ],
             "default": "stock"
@@ -117,6 +117,14 @@
           "name"
         ],
         "type": "object"
+      },
+      "ItemKindEnum": {
+        "description": "* `stock` - Stock item\n* `service` - Service",
+        "enum": [
+          "stock",
+          "service"
+        ],
+        "type": "string"
       },
       "ItemPage": {
         "properties": {
@@ -188,7 +196,7 @@
           "kind": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/KindEnum"
+                "$ref": "#/components/schemas/ItemKindEnum"
               }
             ],
             "readOnly": true
@@ -245,7 +253,7 @@
             "type": "boolean"
           },
           "kind": {
-            "$ref": "#/components/schemas/KindEnum"
+            "$ref": "#/components/schemas/ItemKindEnum"
           },
           "name": {
             "maxLength": 160,
@@ -266,14 +274,6 @@
           "version"
         ],
         "type": "object"
-      },
-      "KindEnum": {
-        "description": "* `stock` - Stock item\n* `service` - Service",
-        "enum": [
-          "stock",
-          "service"
-        ],
-        "type": "string"
       },
       "ModeEnum": {
         "description": "* `preview` - preview\n* `import` - import",

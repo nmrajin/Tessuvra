@@ -120,11 +120,11 @@ class PeriodCloseReviewRead(serializers.Serializer):
     open_bank_statements = PeriodBankPreview(many=True)
 
 
-class VersionInput(StrictInput, serializers.Serializer):
+class JournalVersionInput(StrictInput, serializers.Serializer):
     version = serializers.IntegerField(min_value=1)
 
 
-class ReasonInput(VersionInput):
+class ReasonInput(JournalVersionInput):
     note = serializers.CharField(max_length=1000)
 
 
@@ -136,7 +136,7 @@ class ReversalInput(ReasonInput):
     entry_date = serializers.DateField()
 
 
-class LineInput(StrictInput, serializers.Serializer):
+class JournalLineInput(StrictInput, serializers.Serializer):
     account_id = serializers.UUIDField()
     debit = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(0))
     credit = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(0))
@@ -147,7 +147,7 @@ class JournalInput(StrictInput, serializers.Serializer):
     entry_date = serializers.DateField()
     description = serializers.CharField(max_length=1000)
     reference = serializers.CharField(max_length=160, allow_blank=True, default="")
-    lines = LineInput(many=True, min_length=2, max_length=100)
+    lines = JournalLineInput(many=True, min_length=2, max_length=100)
     client_token = serializers.UUIDField()
 
 
@@ -577,12 +577,17 @@ class JournalDetail(TenantAPIView):
 
 class JournalPost(TenantAPIView):
     @extend_schema(
-        operation_id="journals_post", request=VersionInput, responses={200: JournalRead, **ERRORS}
+        operation_id="journals_post",
+        request=JournalVersionInput,
+        responses={200: JournalRead, **ERRORS},
     )
     def post(self, request, company_id, record_id):
         require_permission(request.user, company_id, "finance.post")
         row, _ = post_journal(
-            request.user, company_id, record_id, validate(VersionInput, request.data)["version"]
+            request.user,
+            company_id,
+            record_id,
+            validate(JournalVersionInput, request.data)["version"],
         )
         return journal_response(request, company_id, row)
 

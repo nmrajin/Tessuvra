@@ -22,6 +22,8 @@ Scope: implemented Tessuvra foundation, authentication/access/configuration, mas
 
 ## Repeatable checks
 
+The local pre-push script validates the combined OpenAPI schema and checks the five generated API contracts.
+
 With hosted CI paused, run `bash scripts/check-local.sh` before pushing to check installed Python and npm dependencies, backend lint and migrations, generated contracts, PostgreSQL tests, frontend formatting and types, and the production bundle in Chromium. Browser results include axe findings and Lighthouse JSON. `scripts/check_edge.py` starts Nginx with the shipped rules and tests shell CSP and security headers, gzip, immutable assets and missing-asset behavior.
 
 The initial local SQLite run passed 79 tests and skipped 12 PostgreSQL cases. See [foundation status](FOUNDATION_STATUS.md) for the current local coverage and the draft PR/MR pipelines for production-build browser and PostgreSQL results. PostgreSQL CI exercises the restricted runtime role, row-level policies and concurrent transactions.

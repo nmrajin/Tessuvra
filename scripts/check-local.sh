@@ -17,6 +17,7 @@ fi
   uv run ruff format --check .
   uv run python manage.py check
   uv run python manage.py makemigrations --check --dry-run
+  uv run python manage.py spectacular --validate --fail-on-warn >/dev/null
   for contract in master purchasing accounting foundation sales; do
     uv run python manage.py "export_${contract}_contract" --check
   done

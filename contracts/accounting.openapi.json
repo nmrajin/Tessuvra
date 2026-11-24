@@ -1740,7 +1740,7 @@
           },
           "lines": {
             "items": {
-              "$ref": "#/components/schemas/LineInputRequest"
+              "$ref": "#/components/schemas/JournalLineInputRequest"
             },
             "type": "array"
           },
@@ -1755,6 +1755,36 @@
           "description",
           "entry_date",
           "lines"
+        ],
+        "type": "object"
+      },
+      "JournalLineInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "credit": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "debit": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "memo": {
+            "default": "",
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "credit",
+          "debit"
         ],
         "type": "object"
       },
@@ -2150,7 +2180,7 @@
           },
           "lines": {
             "items": {
-              "$ref": "#/components/schemas/LineInputRequest"
+              "$ref": "#/components/schemas/JournalLineInputRequest"
             },
             "type": "array"
           },
@@ -2172,33 +2202,16 @@
         ],
         "type": "object"
       },
-      "LineInputRequest": {
+      "JournalVersionInputRequest": {
         "additionalProperties": false,
         "properties": {
-          "account_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "credit": {
-            "format": "decimal",
-            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
-            "type": "string"
-          },
-          "debit": {
-            "format": "decimal",
-            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
-            "type": "string"
-          },
-          "memo": {
-            "default": "",
-            "maxLength": 500,
-            "type": "string"
+          "version": {
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
-          "account_id",
-          "credit",
-          "debit"
+          "version"
         ],
         "type": "object"
       },
@@ -5023,19 +5036,6 @@
           "total_value"
         ],
         "type": "object"
-      },
-      "VersionInputRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "version": {
-            "minimum": 1,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version"
-        ],
-        "type": "object"
       }
     },
     "securitySchemes": {
@@ -7767,17 +7767,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VersionInputRequest"
+                "$ref": "#/components/schemas/JournalVersionInputRequest"
               }
             },
             "application/x-www-form-urlencoded": {
               "schema": {
-                "$ref": "#/components/schemas/VersionInputRequest"
+                "$ref": "#/components/schemas/JournalVersionInputRequest"
               }
             },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/VersionInputRequest"
+                "$ref": "#/components/schemas/JournalVersionInputRequest"
               }
             }
           },

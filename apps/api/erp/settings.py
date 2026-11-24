@@ -211,6 +211,7 @@ SPECTACULAR_SETTINGS = {
             ("income", "Income"),
             ("expense", "Expense"),
         ],
+        "ItemKindEnum": [("stock", "Stock item"), ("service", "Service")],
         "CompanyAccessRoleEnum": ["admin", "member"],
         "ConfigurationRevisionStatusEnum": ["draft", "published"],
         "CompanyPermissionEnum": "foundation.schema.PERMISSION_CHOICES",
