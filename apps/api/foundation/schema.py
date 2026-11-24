@@ -52,6 +52,7 @@ BOOTSTRAP_GRANTS = {
     "reverse_sales_fulfillment": "sales.reverse",
     "read_payables": "payables.read",
     "post_payables": "payables.post",
+    "import_supplier_opening": "payables.opening",
     "pay_suppliers": "payables.pay",
     "refund_from_suppliers": "payables.refund",
     "apply_supplier_credit": "payables.apply_credit",

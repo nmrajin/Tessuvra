@@ -25,7 +25,14 @@ from masters.api import ERRORS, page_schema
 from purchasing.models import GoodsReceipt, ReceiptLine, StockDocument
 
 from .api import AccountRead, ListQuery, validate
-from .models import JournalLine, PayableEntry, PayableMatch, PayableSetup, StockPosting
+from .models import (
+    JournalLine,
+    PayableEntry,
+    PayableMatch,
+    PayableOpening,
+    PayableSetup,
+    StockPosting,
+)
 from .payables import (
     CREDIT_GRANTS,
     active_bills,
@@ -44,7 +51,9 @@ from .payables import (
 from .payables import (
     posted_entries as payable_rows,
 )
+from .payables_opening import MAX_OPENING_INVOICES, import_opening, opening_block_reason
 from .services import ledger_for, report_scope
+from .valuation import company_day
 
 TOTAL = DecimalField(max_digits=38, decimal_places=4)
 
@@ -117,9 +126,52 @@ class MatchedBillInput(StrictInput, serializers.Serializer):
     lines = MatchedLineInput(many=True, min_length=1, max_length=50)
 
 
+class OpeningInvoiceInput(StrictInput, serializers.Serializer):
+    supplier_code = serializers.CharField(max_length=32)
+    reference = serializers.CharField(max_length=100)
+    due_date = serializers.DateField()
+    amount = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(".0001"))
+
+
+class PayableOpeningInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    reference = serializers.CharField(max_length=100)
+    entry_date = serializers.DateField()
+    offset_account_id = serializers.UUIDField()
+    control_total = serializers.DecimalField(
+        max_digits=24, decimal_places=4, min_value=Decimal(".0001")
+    )
+    invoices = OpeningInvoiceInput(many=True, min_length=1, max_length=MAX_OPENING_INVOICES)
+
+
+class PayableOpeningRead(serializers.ModelSerializer):
+    offset_account = AccountRead(read_only=True)
+
+    class Meta:
+        model = PayableOpening
+        fields = [
+            "id",
+            "entry_date",
+            "reference",
+            "offset_account",
+            "control_total",
+            "invoice_count",
+        ]
+        read_only_fields = fields
+
+
+class PayableOpeningStatus(serializers.Serializer):
+    batch = PayableOpeningRead(allow_null=True)
+    blocked_reason = serializers.CharField(allow_blank=True)
+    posting_date = serializers.DateField()
+    currency = serializers.CharField()
+    decimal_places = serializers.IntegerField()
+
+
 class PayableQuery(ListQuery):
     kind = serializers.ChoiceField(choices=PayableEntry.Kind.choices, required=False)
     bill_id = serializers.UUIDField(required=False)
+    opening_id = serializers.UUIDField(required=False)
 
 
 class PayableRead(serializers.ModelSerializer):
@@ -129,9 +181,10 @@ class PayableRead(serializers.ModelSerializer):
         source="journal.ledger.decimal_places", read_only=True
     )
     number = serializers.CharField(source="journal.number", read_only=True)
-    receipt_number = serializers.CharField(source="receipt.number", read_only=True)
+    receipt_number = serializers.CharField(source="receipt.number", read_only=True, allow_null=True)
     journal_id = serializers.UUIDField(read_only=True)
-    receipt_id = serializers.UUIDField(read_only=True)
+    receipt_id = serializers.UUIDField(read_only=True, allow_null=True)
+    opening_id = serializers.UUIDField(read_only=True, allow_null=True)
     bill_id = serializers.UUIDField(read_only=True, allow_null=True)
     target_bill_id = serializers.UUIDField(read_only=True, allow_null=True)
     reverses_id = serializers.UUIDField(read_only=True, allow_null=True)
@@ -153,6 +206,7 @@ class PayableRead(serializers.ModelSerializer):
             "reference",
             "receipt_id",
             "receipt_number",
+            "opening_id",
             "has_matches",
             "bill_id",
             "target_bill_id",
@@ -316,6 +370,8 @@ class PayableList(TenantAPIView):
             rows = rows.filter(kind=kind)
         if bill_id := query.get("bill_id"):
             rows = rows.filter(Q(bill_id=bill_id) | Q(target_bill_id=bill_id) | Q(pk=bill_id))
+        if opening_id := query.get("opening_id"):
+            rows = rows.filter(opening_id=opening_id)
         pager = PageNumberPagination()
         ids = pager.paginate_queryset(rows.values_list("pk", flat=True), request)
         return pager.get_paginated_response(
@@ -345,6 +401,42 @@ class MatchedBillView(TenantAPIView):
             request.user, company_id, **validate(MatchedBillInput, request.data)
         )
         return posting_response(company_id, row, created)
+
+
+class PayableOpeningView(TenantAPIView):
+    @extend_schema(
+        operation_id="payables_opening_status", responses={200: PayableOpeningStatus, **ERRORS}
+    )
+    def get(self, request, company_id):
+        authorize(request.user, company_id)
+        with report_scope(request.user, company_id) as member:
+            setup = get_object_or_404(PayableSetup.objects, company_id=company_id)
+            ledger = ledger_for(member.company)
+            batch = (
+                PayableOpening.objects.filter(company_id=company_id)
+                .select_related("offset_account")
+                .first()
+            )
+            status = {
+                "batch": batch,
+                "blocked_reason": opening_block_reason(setup) if not batch else "",
+                "posting_date": company_day(member.company),
+                "currency": ledger.currency,
+                "decimal_places": ledger.decimal_places,
+            }
+            return Response(PayableOpeningStatus(status).data)
+
+    @extend_schema(
+        operation_id="payables_opening_import",
+        request=PayableOpeningInput,
+        responses={200: PayableOpeningRead, 201: PayableOpeningRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        authorize(request.user, company_id)
+        row, created = import_opening(
+            request.user, company_id, **validate(PayableOpeningInput, request.data)
+        )
+        return Response(PayableOpeningRead(row).data, status=201 if created else 200)
 
 
 class PayableDetail(TenantAPIView):

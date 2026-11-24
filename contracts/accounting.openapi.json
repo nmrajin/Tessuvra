@@ -1239,6 +1239,37 @@
         ],
         "type": "object"
       },
+      "OpeningInvoiceInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "due_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "supplier_code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "due_date",
+          "reference",
+          "supplier_code"
+        ],
+        "type": "object"
+      },
       "OriginEnum": {
         "description": "* `manual` - Manual\n* `stock` - Stock\n* `payable` - Payable\n* `receivable` - Receivable",
         "enum": [
@@ -1325,6 +1356,12 @@
             "readOnly": true,
             "type": "string"
           },
+          "opening_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "outstanding": {
             "format": "decimal",
             "nullable": true,
@@ -1334,10 +1371,12 @@
           },
           "receipt_id": {
             "format": "uuid",
+            "nullable": true,
             "readOnly": true,
             "type": "string"
           },
           "receipt_number": {
+            "nullable": true,
             "readOnly": true,
             "type": "string"
           },
@@ -1389,6 +1428,7 @@
           "matches",
           "note",
           "number",
+          "opening_id",
           "outstanding",
           "receipt_id",
           "receipt_number",
@@ -1510,6 +1550,126 @@
         ],
         "type": "object"
       },
+      "PayableOpeningInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "client_token": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "control_total": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "entry_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningInvoiceInputRequest"
+            },
+            "type": "array"
+          },
+          "offset_account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_token",
+          "control_total",
+          "entry_date",
+          "invoices",
+          "offset_account_id",
+          "reference"
+        ],
+        "type": "object"
+      },
+      "PayableOpeningRead": {
+        "properties": {
+          "control_total": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "entry_date": {
+            "format": "date",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "readOnly": true,
+            "type": "string"
+          },
+          "invoice_count": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "offset_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountRead"
+              }
+            ],
+            "readOnly": true
+          },
+          "reference": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "control_total",
+          "entry_date",
+          "id",
+          "invoice_count",
+          "offset_account",
+          "reference"
+        ],
+        "type": "object"
+      },
+      "PayableOpeningStatus": {
+        "properties": {
+          "batch": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayableOpeningRead"
+              }
+            ],
+            "nullable": true
+          },
+          "blocked_reason": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "decimal_places": {
+            "type": "integer"
+          },
+          "posting_date": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "batch",
+          "blocked_reason",
+          "currency",
+          "decimal_places",
+          "posting_date"
+        ],
+        "type": "object"
+      },
       "PayablePage": {
         "properties": {
           "count": {
@@ -1618,6 +1778,12 @@
             "readOnly": true,
             "type": "string"
           },
+          "opening_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "outstanding": {
             "format": "decimal",
             "nullable": true,
@@ -1627,10 +1793,12 @@
           },
           "receipt_id": {
             "format": "uuid",
+            "nullable": true,
             "readOnly": true,
             "type": "string"
           },
           "receipt_number": {
+            "nullable": true,
             "readOnly": true,
             "type": "string"
           },
@@ -1681,6 +1849,7 @@
           "kind",
           "note",
           "number",
+          "opening_id",
           "outstanding",
           "receipt_id",
           "receipt_number",
@@ -5641,6 +5810,14 @@
           },
           {
             "in": "query",
+            "name": "opening_id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "schema": {
               "minimum": 1,
@@ -6001,6 +6178,204 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PayableRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "payables"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/opening/": {
+      "get": {
+        "operationId": "payables_opening_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayableOpeningStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "payables"
+        ]
+      },
+      "post": {
+        "operationId": "payables_opening_import",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayableOpeningInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PayableOpeningInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PayableOpeningInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayableOpeningRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayableOpeningRead"
                 }
               }
             },

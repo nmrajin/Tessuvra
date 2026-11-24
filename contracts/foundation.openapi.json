@@ -202,7 +202,7 @@
         "type": "string"
       },
       "CompanyPermissionEnum": {
-        "description": "* `sales.read` - sales.read\n* `sales.order` - sales.order\n* `sales.cancel` - sales.cancel\n* `sales.fulfill` - sales.fulfill\n* `sales.reserve` - sales.reserve\n* `sales.reverse` - sales.reverse\n* `payables.read` - payables.read\n* `payables.post` - payables.post\n* `payables.pay` - payables.pay\n* `payables.refund` - payables.refund\n* `payables.apply_credit` - payables.apply_credit\n* `payables.reverse` - payables.reverse\n* `receivables.read` - receivables.read\n* `receivables.invoice` - receivables.invoice\n* `receivables.collect` - receivables.collect\n* `receivables.return` - receivables.return\n* `receivables.refund` - receivables.refund\n* `receivables.apply_credit` - receivables.apply_credit\n* `receivables.reverse` - receivables.reverse\n* `finance.read` - finance.read\n* `finance.configure` - finance.configure\n* `finance.accounts` - finance.accounts\n* `finance.periods` - finance.periods\n* `finance.draft` - finance.draft\n* `finance.post` - finance.post\n* `finance.reverse` - finance.reverse\n* `inventory.transfer` - inventory.transfer\n* `inventory.issue` - inventory.issue\n* `inventory.opening` - inventory.opening\n* `inventory.count` - inventory.count\n* `inventory.reverse` - inventory.reverse\n* `purchasing.return` - purchasing.return\n* `purchasing.order` - purchasing.order\n* `purchasing.receive` - purchasing.receive\n* `purchasing.reverse` - purchasing.reverse\n* `inventory.read` - inventory.read\n* `inventory.manage` - inventory.manage\n* `purchasing.read` - purchasing.read\n* `purchasing.create` - purchasing.create\n* `purchasing.manage` - purchasing.manage\n* `purchasing.approve` - purchasing.approve\n* `purchasing.configure` - purchasing.configure\n* `catalog.read` - catalog.read\n* `catalog.export` - catalog.export\n* `catalog.manage` - catalog.manage\n* `partners.read` - partners.read\n* `partners.export` - partners.export\n* `partners.manage` - partners.manage\n* `configuration.read` - configuration.read\n* `configuration.draft` - configuration.draft\n* `configuration.publish` - configuration.publish\n* `work.read` - work.read\n* `work.create` - work.create\n* `audit.read` - audit.read",
+        "description": "* `sales.read` - sales.read\n* `sales.order` - sales.order\n* `sales.cancel` - sales.cancel\n* `sales.fulfill` - sales.fulfill\n* `sales.reserve` - sales.reserve\n* `sales.reverse` - sales.reverse\n* `payables.read` - payables.read\n* `payables.post` - payables.post\n* `payables.opening` - payables.opening\n* `payables.pay` - payables.pay\n* `payables.refund` - payables.refund\n* `payables.apply_credit` - payables.apply_credit\n* `payables.reverse` - payables.reverse\n* `receivables.read` - receivables.read\n* `receivables.invoice` - receivables.invoice\n* `receivables.collect` - receivables.collect\n* `receivables.return` - receivables.return\n* `receivables.refund` - receivables.refund\n* `receivables.apply_credit` - receivables.apply_credit\n* `receivables.reverse` - receivables.reverse\n* `finance.read` - finance.read\n* `finance.configure` - finance.configure\n* `finance.accounts` - finance.accounts\n* `finance.periods` - finance.periods\n* `finance.draft` - finance.draft\n* `finance.post` - finance.post\n* `finance.reverse` - finance.reverse\n* `inventory.transfer` - inventory.transfer\n* `inventory.issue` - inventory.issue\n* `inventory.opening` - inventory.opening\n* `inventory.count` - inventory.count\n* `inventory.reverse` - inventory.reverse\n* `purchasing.return` - purchasing.return\n* `purchasing.order` - purchasing.order\n* `purchasing.receive` - purchasing.receive\n* `purchasing.reverse` - purchasing.reverse\n* `inventory.read` - inventory.read\n* `inventory.manage` - inventory.manage\n* `purchasing.read` - purchasing.read\n* `purchasing.create` - purchasing.create\n* `purchasing.manage` - purchasing.manage\n* `purchasing.approve` - purchasing.approve\n* `purchasing.configure` - purchasing.configure\n* `catalog.read` - catalog.read\n* `catalog.export` - catalog.export\n* `catalog.manage` - catalog.manage\n* `partners.read` - partners.read\n* `partners.export` - partners.export\n* `partners.manage` - partners.manage\n* `configuration.read` - configuration.read\n* `configuration.draft` - configuration.draft\n* `configuration.publish` - configuration.publish\n* `work.read` - work.read\n* `work.create` - work.create\n* `audit.read` - audit.read",
         "enum": [
           "sales.read",
           "sales.order",
@@ -212,6 +212,7 @@
           "sales.reverse",
           "payables.read",
           "payables.post",
+          "payables.opening",
           "payables.pay",
           "payables.refund",
           "payables.apply_credit",
@@ -947,7 +948,7 @@
             "items": {
               "$ref": "#/components/schemas/CompanyPermissionEnum"
             },
-            "maxItems": 54,
+            "maxItems": 55,
             "type": "array"
           }
         },
@@ -1225,6 +1226,9 @@
           "fulfill_sales_orders": {
             "type": "boolean"
           },
+          "import_supplier_opening": {
+            "type": "boolean"
+          },
           "invoice_customers": {
             "type": "boolean"
           },
@@ -1358,6 +1362,7 @@
           "export_catalog",
           "export_partners",
           "fulfill_sales_orders",
+          "import_supplier_opening",
           "invoice_customers",
           "issue_orders",
           "issue_stock",

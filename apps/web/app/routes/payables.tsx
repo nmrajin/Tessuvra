@@ -5,6 +5,7 @@ import { CompanyLookup, type Choice } from "../company-lookup";
 import { ErrorNotice, Loading, useCompany } from "../components";
 import { moneyText, type FinanceSchemas as S } from "../lib/accounting";
 import { companyPath, request } from "../lib/api";
+import { SupplierOpeningForm } from "../supplier-opening";
 
 const mappings = [
   ["payable_account", "Accounts payable control", "liability"],
@@ -37,6 +38,8 @@ export default function Payables() {
   const selected = params.get("entry");
   const receiptId = params.get("receipt");
   const matching = params.get("match") === "1";
+  const importing = params.get("import") === "opening";
+  const openingId = params.get("opening");
   const setup = useQuery({
     queryKey: ["payables", ...scope, "setup"],
     enabled: allowed,
@@ -48,6 +51,12 @@ export default function Payables() {
     enabled: allowed && !!setup.data?.setup,
     queryFn: ({ signal }) =>
       request<S["PayableSummaryRead"]>(path("payables/summary/"), { signal }),
+  });
+  const opening = useQuery({
+    queryKey: ["payables", ...scope, "opening"],
+    enabled: allowed && !!setup.data?.setup,
+    queryFn: ({ signal }) =>
+      request<S["PayableOpeningStatus"]>(path("payables/opening/"), { signal }),
   });
   const receipt = useQuery({
     queryKey: ["payables", ...scope, "receipt", receiptId],
@@ -71,6 +80,7 @@ export default function Payables() {
   });
   const query = new URLSearchParams({ page: String(page), search });
   if (kind) query.set("kind", kind);
+  if (openingId) query.set("opening_id", openingId);
   const history = useQuery({
     queryKey: ["payables", ...scope, "list", query.toString()],
     enabled: allowed && !!setup.data?.setup,
@@ -99,6 +109,10 @@ export default function Payables() {
   const mayPost =
     c.permissions.post_payables &&
     c.configuration.payload.modules.includes("finance");
+  const mayOpen =
+    c.permissions.import_supplier_opening &&
+    c.configuration.payload.modules.includes("finance");
+  const openingBatch = opening.data?.batch;
   return (
     <>
       <section className="page-heading">
@@ -169,6 +183,42 @@ export default function Payables() {
                 ))}
               </dl>
             </details>
+            {opening.error && mayOpen && <ErrorNotice error={opening.error} />}
+            {openingBatch && opening.data && (
+              <div className="form-actions">
+                <span>
+                  Opening balances {openingBatch.reference} ·{" "}
+                  {openingBatch.entry_date} ·{" "}
+                  {amountText(openingBatch.control_total, opening.data)}
+                </span>
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    setPage(1);
+                    setSearch("");
+                    setKind("");
+                    setParams({ opening: openingBatch.id });
+                  }}
+                >
+                  Review opening invoices
+                </button>
+              </div>
+            )}
+            {mayOpen &&
+              opening.data &&
+              !openingBatch &&
+              !opening.data.blocked_reason && (
+                <button
+                  className="secondary"
+                  aria-expanded={importing}
+                  onClick={() => {
+                    setSelectingReceipt(false);
+                    setParams(importing ? {} : { import: "opening" });
+                  }}
+                >
+                  Import opening balances
+                </button>
+              )}
             {mayPost && (
               <div className="form-actions">
                 <button
@@ -204,6 +254,25 @@ export default function Payables() {
               />
             )}
           </section>
+          {importing &&
+            mayOpen &&
+            opening.data &&
+            !openingBatch &&
+            (opening.data.blocked_reason ? (
+              <p role="status">{opening.data.blocked_reason}</p>
+            ) : (
+              <SupplierOpeningForm
+                status={opening.data}
+                onCancel={() => setParams({})}
+                onSaved={async (batch) => {
+                  await saved();
+                  setPage(1);
+                  setSearch("");
+                  setKind("");
+                  setParams({ opening: batch.id });
+                }}
+              />
+            ))}
           {receiptId && receipt.error && <ErrorNotice error={receipt.error} />}
           {receiptId && receipt.isPending && <Loading />}
           {matching && mayPost && (!receiptId || receipt.data) && (
@@ -280,6 +349,17 @@ export default function Payables() {
           )}
           <section className="panel document-details">
             <h2>Supplier transactions</h2>
+            {openingId && (
+              <button
+                className="secondary"
+                onClick={() => {
+                  setPage(1);
+                  setParams({});
+                }}
+              >
+                Show all supplier transactions
+              </button>
+            )}
             <label>
               Search supplier transactions
               <input
@@ -637,7 +717,13 @@ function EntryPanel({
       </h2>
       <p>
         {row.supplier_name} ·{" "}
-        {row.has_matches ? "Matched invoice" : row.receipt_number} ·{" "}
+        {row.has_matches
+          ? "Matched invoice · "
+          : row.receipt_number
+            ? `${row.receipt_number} · `
+            : row.opening_id
+              ? "Opening invoice · "
+              : ""}
         {row.entry_date}
         {date}
       </p>
@@ -739,7 +825,7 @@ function EntryPanel({
                   Record payment
                 </button>
               )}
-            {c.permissions.post_payables && (
+            {row.receipt_id && c.permissions.post_payables && (
               <button className="secondary" onClick={() => setAction("credit")}>
                 Record return credit
               </button>

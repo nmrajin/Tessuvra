@@ -244,6 +244,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/opening/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["payables_opening_status"];
+        put?: never;
+        post: operations["payables_opening_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/receipts/": {
         parameters: {
             query?: never;
@@ -988,6 +1004,14 @@ export interface components {
             /** Format: uuid */
             receipt_line_id: string;
         };
+        OpeningInvoiceInputRequest: {
+            /** Format: decimal */
+            amount: string;
+            /** Format: date */
+            due_date: string;
+            reference: string;
+            supplier_code: string;
+        };
         /**
          * @description * `manual` - Manual
          *     * `stock` - Stock
@@ -1018,11 +1042,13 @@ export interface components {
             readonly matches: components["schemas"]["PayableMatchRead"][];
             readonly note: string;
             readonly number: string;
+            /** Format: uuid */
+            readonly opening_id: string | null;
             /** Format: decimal */
             readonly outstanding: string | null;
             /** Format: uuid */
-            readonly receipt_id: string;
-            readonly receipt_number: string;
+            readonly receipt_id: string | null;
+            readonly receipt_number: string | null;
             readonly reference: string;
             /** Format: uuid */
             readonly reversal_id: string | null;
@@ -1072,6 +1098,37 @@ export interface components {
             readonly service_cost: string;
             readonly unit: string;
         };
+        PayableOpeningInputRequest: {
+            /** Format: uuid */
+            client_token: string;
+            /** Format: decimal */
+            control_total: string;
+            /** Format: date */
+            entry_date: string;
+            invoices: components["schemas"]["OpeningInvoiceInputRequest"][];
+            /** Format: uuid */
+            offset_account_id: string;
+            reference: string;
+        };
+        PayableOpeningRead: {
+            /** Format: decimal */
+            readonly control_total: string;
+            /** Format: date */
+            readonly entry_date: string;
+            /** Format: uuid */
+            readonly id: string;
+            readonly invoice_count: number;
+            readonly offset_account: components["schemas"]["AccountRead"];
+            readonly reference: string;
+        };
+        PayableOpeningStatus: {
+            batch: components["schemas"]["PayableOpeningRead"] | null;
+            blocked_reason: string;
+            currency: string;
+            decimal_places: number;
+            /** Format: date */
+            posting_date: string;
+        };
         PayablePage: {
             count: number;
             /** Format: uri */
@@ -1108,11 +1165,13 @@ export interface components {
             readonly kind: components["schemas"]["PayableKindEnum"];
             readonly note: string;
             readonly number: string;
+            /** Format: uuid */
+            readonly opening_id: string | null;
             /** Format: decimal */
             readonly outstanding: string | null;
             /** Format: uuid */
-            readonly receipt_id: string;
-            readonly receipt_number: string;
+            readonly receipt_id: string | null;
+            readonly receipt_number: string | null;
             readonly reference: string;
             /** Format: uuid */
             readonly reversal_id: string | null;
@@ -2765,6 +2824,7 @@ export interface operations {
                  *     * `apply_credit` - Supplier credit application
                  */
                 kind?: "bill" | "credit" | "payment" | "refund" | "apply_credit";
+                opening_id?: string;
                 page?: number;
                 search?: string;
             };
@@ -2976,6 +3036,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayableRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payables_opening_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayableOpeningStatus"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payables_opening_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayableOpeningInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PayableOpeningInputRequest"];
+                "multipart/form-data": components["schemas"]["PayableOpeningInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayableOpeningRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayableOpeningRead"];
                 };
             };
             400: {

@@ -62,7 +62,7 @@ def runtime_role_is_safe():
                 SELECT 1 FROM pg_roles privileged
                 WHERE (privileged.rolsuper OR privileged.rolbypassrls)
                   AND pg_has_role(current_user, privileged.oid, 'MEMBER')
-            )) AND (SELECT count(*) = 43 FROM pg_class c
+            )) AND (SELECT count(*) = 44 FROM pg_class c
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public' AND c.relname IN (
                     'foundation_company', 'foundation_membership',
@@ -83,11 +83,12 @@ def runtime_role_is_safe():
                     'accounting_stockvaluationsetup', 'accounting_stockposting',
                     'accounting_stockvalue', 'accounting_payablesetup',
                     'accounting_payableentry', 'accounting_payablematch',
+                    'accounting_payableopening',
                     'accounting_receivablesetup', 'accounting_receivableentry',
                     'sales_salesorder', 'sales_salesorderline',
                     'sales_salesfulfillment', 'sales_salesfulfillmentline', 'sales_salesreservation'
                 ) AND c.relrowsecurity AND c.relforcerowsecurity)
-            AND (SELECT count(*) = 43 FROM pg_trigger t
+            AND (SELECT count(*) = 45 FROM pg_trigger t
                 JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='public' AND (c.relname LIKE 'accounting_%%'
                     OR c.relname LIKE 'sales_%%'
@@ -99,6 +100,7 @@ def runtime_role_is_safe():
                     'acct_stock_entry_guard','acct_payable_setup','acct_payable_entry',
                     'acct_payable_journal','acct_payable_receipt','acct_payable_return',
                     'acct_payable_account','acct_payable_stock_setup','acct_payable_match','acct_payable_return_match',
+                    'acct_payable_opening','acct_payable_opening_commit',
                     'sales_order_guard','sales_line_guard','sales_fulfillment_guard',
                     'sales_fulfillment_line_guard','sales_fulfilled_cancel_guard',
                     'acct_receivable_setup','acct_receivable_entry','acct_receivable_journal',

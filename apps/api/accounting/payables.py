@@ -182,7 +182,7 @@ def receipt_bills(company_id, receipt_id):
 def bill_receipt_ids(bill):
     if bill.has_matches:
         return set(bill.matches.values_list("receipt_line__receipt_id", flat=True))
-    return {bill.receipt_id}
+    return {bill.receipt_id} if bill.receipt_id else set()
 
 
 def matched_quantities(company_id, line_ids):
@@ -230,6 +230,18 @@ def receipt_dates(rows, receipt_ids, posting_date):
     )
 
 
+def check_bill_dates(rows, bill_ids, posting_date):
+    if rows.filter(
+        Q(pk__in=bill_ids)
+        | Q(bill_id__in=bill_ids)
+        | Q(target_bill_id__in=bill_ids)
+        | Q(reverses_id__in=bill_ids),
+        journal__entry_date__gt=posting_date,
+        journal__status="posted",
+    ).exists():
+        raise LedgerConflict("Supplier posting dates cannot move backwards for these bills.")
+
+
 def payable_reference(reference):
     reference = text(reference, 100, "Supplier document or payment reference").upper()
     if len(reference) > 100:
@@ -268,6 +280,11 @@ def pending_returns(bill):
 
 def journal_lines(row, clearing):
     if row.kind == "bill":
+        if row.opening_id:
+            return [
+                (row.opening.offset_account_id, row.amount),
+                (row.setup.payable_account_id, -row.amount),
+            ]
         return [
             (row.setup.payable_account_id, -row.amount),
             (clearing, row.accrual),
@@ -410,7 +427,9 @@ def post(
                         "Record the credit notes for active supplier returns before paying."
                     )
             receipt = stock_return.receipt if stock_return else source_bill.receipt
-        if ledger.currency != receipt.order.currency or company.currency != ledger.currency:
+        if company.currency != ledger.currency or (
+            receipt and ledger.currency != receipt.order.currency
+        ):
             raise ValidationError(
                 "Supplier accounting requires a matching order and ledger currency."
             )
@@ -419,16 +438,21 @@ def post(
                 "Use separate accounts for supplier payables and receipt accrual."
             )
         touched = bill_receipt_ids(source_bill) if source_bill else {receipt.pk}
+        if source_bill:
+            check_bill_dates(rows, [source_bill.pk], posting_date)
         if receipt_dates(rows, touched, posting_date).exists():
             raise LedgerConflict("Supplier posting dates cannot move backwards for this receipt.")
-        supplier_id = receipt.order.supplier_id
+        supplier_id = receipt.order.supplier_id if receipt else source_bill.supplier_id
+        supplier_name = (
+            receipt.order.supplier_snapshot["name"] if receipt else source_bill.supplier_name
+        )
         if active(rows).filter(supplier_id=supplier_id, kind=kind, reference=reference).exists():
             raise LedgerConflict("This supplier reference has already been recorded.")
         row = PayableEntry(
             company=company,
             setup=setup,
             supplier_id=supplier_id,
-            supplier_name=receipt.order.supplier_snapshot["name"],
+            supplier_name=supplier_name,
             receipt=receipt,
             bill=source_bill,
             stock_return=stock_return,
@@ -648,7 +672,9 @@ def settle_credit(
         setup=setup,
         journal__ledger=ledger,
     )
-    if ledger.currency != company.currency or ledger.currency != bill.receipt.order.currency:
+    if ledger.currency != company.currency or (
+        bill.receipt_id and ledger.currency != bill.receipt.order.currency
+    ):
         raise ValidationError("Supplier accounting requires a matching order and ledger currency.")
     if amount > -bill.outstanding:
         raise LedgerConflict("The amount exceeds the available supplier credit.")
@@ -665,6 +691,7 @@ def settle_credit(
     elif active(rows).filter(kind=kind, supplier_id=bill.supplier_id, reference=reference).exists():
         raise LedgerConflict("This supplier refund reference has already been recorded.")
     posting_date = company_day(company)
+    check_bill_dates(rows, [bill.pk, target_id] if target_id else [bill.pk], posting_date)
     if receipt_dates(rows, receipts, posting_date).exists():
         raise LedgerConflict("Supplier posting dates cannot move backwards for these bills.")
     row = PayableEntry(
@@ -728,6 +755,9 @@ def reverse(actor, company_id, record_id, client_token, note):
     if source.has_matches and later_match_exists(source):
         raise LedgerConflict("Reverse later matched bills for these receipt lines first.")
     check_credit_funding_reversal(company_id, source)
+    check_bill_dates(
+        rows, [bill.pk, source.target_bill_id] if source.target_bill_id else [bill.pk], posting_date
+    )
     receipts = bill_receipt_ids(bill)
     if source.target_bill_id:
         receipts |= bill_receipt_ids(source.target_bill)
@@ -739,6 +769,7 @@ def reverse(actor, company_id, record_id, client_token, note):
         supplier_id=source.supplier_id,
         supplier_name=source.supplier_name,
         receipt_id=source.receipt_id,
+        opening_id=source.opening_id,
         has_matches=source.has_matches,
         bill_id=source.bill_id,
         target_bill_id=source.target_bill_id,

@@ -11,10 +11,20 @@ Supplier accounting uses the same company-scoped services and ledger in SaaS and
 - **Supplier refund.** Record money already received from a supplier against the bill carrying an available credit. Enter the bank or cash reference and the amount received, up to the available credit. The journal debits the configured bank or cash account and credits payables.
 - **Correction.** Reverse a supplier document with a reason. The new entry carries the opposite journal and links to its source. Reverse payments and credits before reversing a bill. Where invoices share a receipt line, reverse the later matches first. Reverse the financial match before reversing its original receipt or return. History remains available after disabling posting.
 
+## Opening unpaid invoices
+
+Use **Supplier accounting → Import opening balances** before the company starts supplier posting. The payable control account must have no posted activity. Set an opening date in an open period, choose an active equity offset account, and enter the reconciled payable control total from the previous system. The company role needs the **Import supplier opening balances** grant.
+
+Paste up to 500 unpaid invoices from a spreadsheet with four tab-separated columns in this order. Enter the active supplier code, the original supplier invoice reference, the original due date in YYYY-MM-DD format and the positive unpaid amount in ledger currency. Start with the first invoice row. The invoice amounts must equal the declared total. The batch posts atomically and the company can post it once.
+
+Each opening invoice debits the selected equity account and credits payable control on the opening date. The invoice keeps its due date for aging and can be paid or receive an eligible credit application. Reverse an incorrect invoice after correcting its linked settlements. Opening invoices carry financial balances only. The import accepts unpaid invoice balances and preserves the reviewable batch in both the workspace and Django admin.
+
+## Posting and reconciliation
+
 All supplier journals post on an open company-local date and use the fixed ledger currency and precision. Company locks serialize matching, payments, refunds and credit applications. Submission tokens bind retries to a user and the entered values. Active supplier references cannot be posted twice for the same document type. Credit applications and refunds have separate company grants. Reverse downstream settlements before removing their funding, and clear linked settlements on both bills before reversing either bill.
 
-The workspace shows transaction history, per-bill balances, and a reconciliation of the supplier subledger with the payable control account. PostgreSQL enforces tenant policies, scoped references, immutable accounting rows, source and balance checks, and journal verification. The runtime role must pass the check for 43 protected tables and 43 guards. Journal history and corrections use the same ledger controls as the rest of Accounting.
+The workspace shows transaction history, per-bill balances, and a reconciliation of the supplier subledger with the payable control account. PostgreSQL enforces tenant policies, scoped references, immutable accounting rows, source and balance checks, and journal verification. The runtime role must pass the check for 44 protected tables and 45 guards. Journal history and corrections use the same ledger controls as the rest of Accounting.
 
 The dated supplier aging report groups open bills into current, 1–30, 31–60, 61–90 and 91+ days overdue according to the invoice due date. Credits after settlement are shown separately. It includes only postings made through the selected date and reconciles its all-page total with the payable control account at that date.
 
-Unmatched bills, tax and withholding, multiple cash or bank mappings, historical supplier opening balances and bank reconciliation remain open.
+Unmatched bills, tax and withholding, multiple cash or bank mappings, import of pre-existing supplier credits, and bank reconciliation remain open.

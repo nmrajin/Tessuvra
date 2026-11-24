@@ -1170,4 +1170,88 @@ test("historical stock cutover keeps quantities and reconciles verified costs", 
       .filter({ hasText: item.data.code })
       .getByText("3.000000", { exact: true }),
   ).toBeVisible();
+  await verifySupplierOpening(page, root, prefix, nonce, today);
 });
+
+async function verifySupplierOpening(
+  page: Page,
+  root: string,
+  prefix: string,
+  nonce: number,
+  today: string,
+) {
+  const supplier = await api(page, prefix + "/partners/", {
+    code: `CTSUP${nonce}`,
+    name: "Opening balance supplier",
+    is_supplier: true,
+  });
+  expect(supplier.status).toBe(201);
+  const mappings = [
+    ["payable_account_id", "CTA", "liability"],
+    ["service_account_id", "CTS", "expense"],
+    ["variance_account_id", "CTP", "expense"],
+    ["bank_account_id", "CTB", "asset"],
+  ];
+  const values: Record<string, string> = {};
+  for (const [field, code, kind] of mappings) {
+    const account = await api(page, prefix + "/accounts/", {
+      code: `${code}${nonce}`,
+      name: field,
+      kind,
+    });
+    expect(account.status).toBe(201);
+    values[field] = account.data.id;
+  }
+  expect((await api(page, prefix + "/payable-setup/", values)).status).toBe(
+    201,
+  );
+  await page.goto(root + "/payables");
+  await page
+    .getByRole("button", { name: "Import opening balances", exact: true })
+    .click();
+  await page
+    .getByLabel("Opening batch reference")
+    .fill(`Legacy balances ${nonce}`);
+  await page.getByLabel("Ledger opening date").fill(today);
+  const chooser = page.getByRole("group", { name: "Opening equity accounts" });
+  await chooser.getByRole("searchbox").fill(`CTQ${nonce}`);
+  await chooser.getByRole("button", { name: `Select CTQ${nonce}` }).click();
+  const control = page.getByLabel("Payable control total (BDT)");
+  await control.fill("30");
+  const billRef = `AP-${nonce}`;
+  await page
+    .getByLabel("Opening invoice rows")
+    .fill([supplier.data.code, billRef, today, "25.50"].join("\t"));
+  const submit = page.getByRole("button", {
+    name: "Post opening supplier balances",
+  });
+  await expect(submit).toBeDisabled();
+  await control.fill("25.50");
+  await scan(page);
+  await narrow(page);
+  await submit.click();
+  await expect(
+    page.getByRole("button", { name: "Review opening invoices" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/opening=/);
+  await page.getByRole("link", { name: billRef, exact: true }).click();
+  await expect(page.getByText(/Opening invoice ·/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Record return credit" }),
+  ).toHaveCount(0);
+  const billUrl = page.url();
+  await page.getByRole("button", { name: "Record payment" }).click();
+  await page.getByLabel("Payment reference").fill(`OPEN-PAY-${nonce}`);
+  await page.getByLabel("Amount", { exact: true }).fill("10");
+  await page.getByRole("button", { name: "Post payment", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: `Payment OPEN-PAY-${nonce}` }),
+  ).toBeVisible();
+  await page.goto(billUrl);
+  await expect(
+    page.getByText("15.50 BDT", { exact: true }).last(),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Supplier balances reconcile", { exact: true }),
+  ).toBeVisible();
+}

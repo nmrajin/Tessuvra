@@ -338,6 +338,32 @@ class PayableSetup(TenantOwned):
         ]
 
 
+class PayableOpening(TenantOwned):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.OneToOneField(Company, on_delete=models.PROTECT)
+    setup = models.ForeignKey(PayableSetup, on_delete=models.PROTECT)
+    offset_account = models.ForeignKey(Account, on_delete=models.PROTECT)
+    entry_date = models.DateField()
+    reference = models.CharField(max_length=100)
+    control_total = models.DecimalField(max_digits=24, decimal_places=4)
+    invoice_count = models.PositiveSmallIntegerField()
+    client_token = models.UUIDField()
+    creation_hash = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["id", "company", "tenant"], name="payable_opening_scope"
+            ),
+            models.CheckConstraint(
+                condition=Q(control_total__gt=0, invoice_count__range=(1, 500)),
+                name="payable_opening_totals",
+            ),
+        ]
+
+
 class PayableEntry(TenantOwned):
     class Kind(models.TextChoices):
         BILL = "bill", "Supplier bill"
@@ -351,7 +377,12 @@ class PayableEntry(TenantOwned):
     setup = models.ForeignKey(PayableSetup, on_delete=models.PROTECT)
     supplier = models.ForeignKey("masters.Partner", on_delete=models.PROTECT)
     supplier_name = models.CharField(max_length=160)
-    receipt = models.ForeignKey("purchasing.GoodsReceipt", on_delete=models.PROTECT)
+    receipt = models.ForeignKey(
+        "purchasing.GoodsReceipt", on_delete=models.PROTECT, null=True, blank=True
+    )
+    opening = models.ForeignKey(
+        PayableOpening, on_delete=models.PROTECT, null=True, blank=True, related_name="bills"
+    )
     has_matches = models.BooleanField(default=False)
     bill = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="settlements"
@@ -393,6 +424,25 @@ class PayableEntry(TenantOwned):
             models.UniqueConstraint(fields=["company", "client_token"], name="payable_retry"),
             models.CheckConstraint(
                 condition=Q(has_matches=False) | Q(kind="bill"), name="payable_matches_bill_only"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(opening__isnull=True, receipt__isnull=False)
+                    | Q(
+                        kind="bill",
+                        opening__isnull=False,
+                        receipt__isnull=True,
+                        has_matches=False,
+                        accrual=0,
+                        service_cost=0,
+                    )
+                    | Q(
+                        kind__in=["payment", "refund", "apply_credit"],
+                        opening__isnull=True,
+                        receipt__isnull=True,
+                    )
+                ),
+                name="payable_receipt_or_opening",
             ),
             models.CheckConstraint(
                 condition=Q(amount__gt=0, accrual__gte=0, service_cost__gte=0),
