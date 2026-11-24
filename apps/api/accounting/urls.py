@@ -21,6 +21,7 @@ from .bank_api import (
     BankStatementCsv,
     BankStatementDetail,
     BankStatementList,
+    BankStatementMatchExact,
     BankStatementResolve,
 )
 from .cash_flow_api import CashFlow
@@ -69,6 +70,9 @@ urlpatterns = [
     path(prefix + "bank-statements/csv/", BankStatementCsv.as_view()),
     path(prefix + "bank-statements/<uuid:record_id>/", BankStatementDetail.as_view()),
     path(prefix + "bank-statements/<uuid:record_id>/resolve/", BankStatementResolve.as_view()),
+    path(
+        prefix + "bank-statements/<uuid:record_id>/match-exact/", BankStatementMatchExact.as_view()
+    ),
     path(prefix + "bank-statements/<uuid:record_id>/lines/", BankLines.as_view()),
     path(prefix + "bank-statements/<uuid:record_id>/lines/<uuid:line_id>/", BankMatch.as_view()),
     path(prefix + "receivable-setup/", ReceivableSetupView.as_view()),

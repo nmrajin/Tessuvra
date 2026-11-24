@@ -7,8 +7,10 @@ Open **General ledger → Bank reconciliation**. Finance readers can review stat
 3. Match each transaction to an unused posted line in the selected ledger account with the same amount and direction. Eligible ledger dates run from the first statement opening date through the current statement end. This includes previously outstanding ledger lines. Choose the correct journal and line when amounts repeat. A match can be cleared while the statement is open.
 4. Close when every line is matched and the ledger balance minus net outstanding movements equals the statement closing balance. Tessuvra saves the closing ledger and outstanding balances as reported at that point. Outstanding movements can be matched on a later statement.
 
+Use **Match exact transactions** to match currently unmatched transactions with the same date, journal reference and signed amount. Tessuvra records a match when exactly one bank transaction and one eligible ledger line share those details. Review remaining transactions using the individual match control.
+
 A mistaken open import can be voided with a reason. Tessuvra retains the statement and releases its matches. Closed reconciliations retain their original matches and closing figures. Later ledger postings and period closure remain separate accounting actions. Record fees, interest and other missing ledger activity through the normal journal workflow before matching those statement transactions.
 
 PostgreSQL protects both statement tables by tenant, enforces scoped relationships and verifies import totals and closing balances. Statement actions use the company lock and record audit events. Django admin provides a read-only statement view with a link to the reconciliation workspace.
 
-This workflow supports one ledger line per bank transaction. Bank feeds, automatic matching, grouped matches and foreign-currency statements are follow-up work.
+This workflow supports one ledger line per bank transaction. Bank feeds, grouped matches and foreign-currency statements are follow-up work.

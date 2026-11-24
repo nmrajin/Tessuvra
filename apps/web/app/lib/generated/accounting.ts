@@ -180,6 +180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/bank-statements/{record_id}/match-exact/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bank_statement_match_exact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/bank-statements/{record_id}/resolve/": {
         parameters: {
             query?: never;
@@ -942,6 +958,10 @@ export interface components {
             file: string;
             /** Format: date */
             starts_on: string;
+        };
+        BankExactMatchRead: {
+            matched: number;
+            remaining: number;
         };
         BankLinePage: {
             count: number;
@@ -3167,6 +3187,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankLineRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    bank_statement_match_exact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankExactMatchRead"];
                 };
             };
             400: {

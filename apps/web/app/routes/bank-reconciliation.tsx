@@ -480,6 +480,17 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
       ),
     onSuccess: async () => {
       setActiveLine(undefined);
+      exact.reset();
+      await refresh();
+    },
+  });
+  const exact = useMutation({
+    mutationFn: () =>
+      request<S["BankExactMatchRead"]>(path(`${base}match-exact/`), {
+        method: "POST",
+      }),
+    onSuccess: async () => {
+      setActiveLine(undefined);
       await refresh();
     },
   });
@@ -496,6 +507,8 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
   const { statement, currency, decimal_places: precision } = detail.data;
   const money = (value: string) => `${moneyText(value, precision)} ${currency}`;
   const editable = canEdit && statement.status === "open";
+  const busy = match.isPending || exact.isPending || resolve.isPending;
+  const hasUnmatched = statement.matched_count < statement.line_count;
   const selected = lines.data?.results.find((row) => row.id === activeLine);
   return (
     <section className="panel document-details">
@@ -535,6 +548,31 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
           </div>
         )}
       </dl>
+      {editable && hasUnmatched && (
+        <>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            aria-describedby="exact-bank-match-help"
+            onClick={() => exact.mutate()}
+          >
+            Match exact transactions
+          </button>
+          <p id="exact-bank-match-help">
+            Matches one bank transaction to one ledger line with the same date,
+            journal reference and signed amount.
+          </p>
+        </>
+      )}
+      {exact.error && <ErrorNotice error={exact.error} />}
+      {exact.data && (
+        <p role="status">
+          {exact.data.matched > 0
+            ? `Matched ${exact.data.matched} ${exact.data.matched === 1 ? "transaction" : "transactions"}. ${exact.data.remaining} still unmatched.`
+            : "No unique exact matches found."}
+        </p>
+      )}
       {lines.error && <ErrorNotice error={lines.error} />}
       {lines.isPending && <Loading />}
       {!!lines.data?.results.length && (
@@ -569,7 +607,7 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
                         <button
                           type="button"
                           className="text-button"
-                          disabled={match.isPending}
+                          disabled={busy}
                           onClick={() => match.mutate({ line, target: null })}
                           aria-label={`Clear match for ${line.reference} (line ${line.position})`}
                         >
@@ -579,6 +617,7 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
                         <button
                           type="button"
                           className="text-button"
+                          disabled={busy}
                           onClick={() => setActiveLine(line.id)}
                           aria-label={`Find match for ${line.reference} (line ${line.position})`}
                         >
@@ -607,7 +646,7 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
           key={selected.id}
           base={base}
           line={selected}
-          disabled={match.isPending}
+          disabled={busy}
           choose={(target) => match.mutate({ line: selected, target })}
         />
       )}
@@ -618,10 +657,7 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
           <button
             className="primary"
             disabled={
-              resolve.isPending ||
-              match.isPending ||
-              statement.matched_count !== statement.line_count ||
-              detail.data.difference !== "0.0000"
+              busy || hasUnmatched || detail.data.difference !== "0.0000"
             }
             onClick={() => resolve.mutate({ action: "close", reason: "" })}
           >
@@ -629,7 +665,7 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
           </button>
           <button
             className="secondary"
-            disabled={resolve.isPending || match.isPending}
+            disabled={busy}
             onClick={() => setVoiding(!voiding)}
           >
             Void open statement
@@ -641,7 +677,7 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
           className="settings-form"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!resolve.isPending)
+            if (!busy)
               resolve.mutate({
                 action: "void",
                 reason: String(new FormData(event.currentTarget).get("reason")),
@@ -652,7 +688,7 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
             Reason for voiding
             <textarea name="reason" required maxLength={1000} />
           </label>
-          <button className="secondary" disabled={resolve.isPending}>
+          <button className="secondary" disabled={busy}>
             Confirm void
           </button>
         </form>

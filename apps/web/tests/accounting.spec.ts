@@ -184,9 +184,10 @@ test("general ledger independently posts, closes periods and reverses with balan
     await preparer
       .getByLabel("Journal description", { exact: true })
       .fill(`Ledger browser regression ${nonce}`);
+    const depositReference = `REF-${nonce}-${"R".repeat(120)}`;
     await preparer
       .getByLabel("Journal reference", { exact: true })
-      .fill(`REF-${nonce}-${"R".repeat(120)}`);
+      .fill(depositReference);
     await choose(preparer, "Journal account 1", `BA${nonce}`);
     await choose(preparer, "Journal account 2", `CE${nonce}`);
     await preparer.getByLabel("Debit 1", { exact: true }).fill("100.10");
@@ -400,7 +401,7 @@ test("general ledger independently posts, closes periods and reverses with balan
     await upload.setInputFiles({
       name: "statement.csv",
       mimeType: "text/csv",
-      buffer: Buffer.from(`${header}${today},Initial deposit,100.10\n`),
+      buffer: Buffer.from(`${header}${today},${depositReference},100.10\n`),
     });
     await preview.click();
     await expect(
@@ -441,8 +442,20 @@ test("general ledger independently posts, closes periods and reverses with balan
     });
     await expect(close).toBeDisabled();
     await page
-      .getByRole("button", { name: "Find match for Initial deposit (line 1)" })
+      .getByRole("button", { name: "Match exact transactions" })
       .click();
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: "Matched 1 transaction. 0 still unmatched." }),
+    ).toBeVisible();
+    const statementRow = page
+      .getByRole("row")
+      .filter({ hasText: depositReference });
+    await statementRow
+      .getByRole("button", { name: /^Clear match for/ })
+      .click();
+    await page.getByRole("button", { name: /^Find match for/ }).click();
     await page
       .getByRole("button", { name: /^Match JV-\d{4}-\d{6}, line 1$/ })
       .click();

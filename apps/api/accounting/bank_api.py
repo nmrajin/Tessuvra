@@ -22,6 +22,7 @@ from .banking import (
     balances,
     candidates,
     import_statement,
+    match_exact,
     match_line,
     normalized_movement,
     resolve,
@@ -146,6 +147,11 @@ class BankCandidateRead(serializers.ModelSerializer):
 class BankMatchInput(StrictInput, serializers.Serializer):
     expected_version = serializers.IntegerField(min_value=1)
     journal_line_id = serializers.UUIDField(allow_null=True)
+
+
+class BankExactMatchRead(serializers.Serializer):
+    matched = serializers.IntegerField()
+    remaining = serializers.IntegerField()
 
 
 class BankResolveInput(StrictInput, serializers.Serializer):
@@ -275,6 +281,18 @@ class BankStatementDetail(TenantAPIView):
                 else None,
             }
             return Response(BankStatementDetailRead(data).data)
+
+
+class BankStatementMatchExact(TenantAPIView):
+    @extend_schema(
+        operation_id="bank_statement_match_exact",
+        request=None,
+        responses={200: BankExactMatchRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        require_permission(request.user, company_id, "finance.read")
+        result = match_exact(request.user, company_id, record_id)
+        return Response(BankExactMatchRead(result).data)
 
 
 class BankStatementResolve(TenantAPIView):

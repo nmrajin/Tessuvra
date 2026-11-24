@@ -1,5 +1,6 @@
 """Reconcile bank statements with posted general-ledger lines."""
 
+from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation, localcontext
 
@@ -168,14 +169,16 @@ def book_period(statement):
     )
 
 
+def unmatched_book_lines(statement):
+    return book_period(statement).filter(
+        journal__entry_date__gte=first_date(statement),
+        statement_match__isnull=True,
+    )
+
+
 def candidates(line):
-    statement = line.statement
     return (
-        book_period(statement)
-        .filter(
-            journal__entry_date__gte=first_date(statement),
-            statement_match__isnull=True,
-        )
+        unmatched_book_lines(line.statement)
         .annotate(signed=F("debit") - F("credit"))
         .filter(signed=line.amount)
         .select_related("journal")
@@ -187,11 +190,7 @@ def balances(statement):
     if statement.status != "open":
         return statement.book_balance, statement.outstanding
     rows = book_period(statement)
-    outstanding = rows.filter(
-        journal__entry_date__gte=first_date(statement),
-        statement_match__isnull=True,
-    )
-    return net(rows), net(outstanding)
+    return net(rows), net(unmatched_book_lines(statement))
 
 
 @transaction.atomic
@@ -209,6 +208,11 @@ def match_line(actor, company_id, statement_id, line_id, *, expected_version, jo
     if journal_line_id is not None:
         if not candidates(line).filter(pk=journal_line_id).exists():
             raise LedgerConflict("Choose an unmatched posted ledger line with the same amount.")
+    return _save_match(actor, company, line, journal_line_id)
+
+
+def _save_match(actor, company, line, journal_line_id):
+    before = line.journal_line_id
     line.journal_line_id = journal_line_id
     line.version += 1
     line.save(update_fields=["journal_line", "version"])
@@ -217,11 +221,46 @@ def match_line(actor, company_id, statement_id, line_id, *, expected_version, jo
         actor,
         "bank.line_matched" if journal_line_id else "bank.line_unmatched",
         line,
-        statement=str(statement_id),
+        statement=str(line.statement_id),
         previous=str(before or ""),
         journal_line=str(journal_line_id or ""),
     )
     return line
+
+
+@transaction.atomic
+def match_exact(actor, company_id, statement_id):
+    company = lock(actor, company_id, GRANT)
+    enabled(company)
+    statement = get_object_or_404(statements(company_id), pk=statement_id)
+    if statement.status != "open":
+        raise LedgerConflict("Only open statements can be matched.")
+
+    bank_groups = defaultdict(list)
+    for line in statement.lines.filter(journal_line__isnull=True):
+        bank_groups[line.entry_date, line.reference, line.amount].append(line)
+
+    unique_bank = {key: rows[0] for key, rows in bank_groups.items() if len(rows) == 1}
+    book_groups = defaultdict(list)
+    eligible = (
+        unmatched_book_lines(statement)
+        .filter(journal__entry_date__gte=statement.starts_on)
+        .annotate(signed=F("debit") - F("credit"))
+        .filter(journal__reference__in={key[1] for key in unique_bank})
+        .values_list("journal__entry_date", "journal__reference", "signed", "pk")
+    )
+    for entry_date, reference, amount, journal_line_id in eligible:
+        key = (entry_date, reference, amount)
+        if key in unique_bank:
+            book_groups[key].append(journal_line_id)
+
+    matched = 0
+    for key, journal_lines in book_groups.items():
+        if len(journal_lines) == 1:
+            _save_match(actor, company, unique_bank[key], journal_lines[0])
+            matched += 1
+    remaining = sum(map(len, bank_groups.values())) - matched
+    return {"matched": matched, "remaining": remaining}
 
 
 @transaction.atomic

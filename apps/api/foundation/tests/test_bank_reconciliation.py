@@ -13,7 +13,7 @@ from accounting.banking import import_statement, match_line
 from accounting.models import BankStatement, BankStatementLine
 from accounting.services import LedgerConflict, post_journal, save_journal
 from foundation.access import change_member, save_role
-from foundation.models import CompanyRole, Membership
+from foundation.models import AuditEvent, CompanyRole, Membership
 from foundation.tenancy import _database_scope, tenant_scope
 
 from .test_accounting import DAY, setup
@@ -21,7 +21,7 @@ from .test_accounting import DAY, setup
 pytestmark = pytest.mark.django_db
 
 
-def post_book(state, amount, entry_date=DAY):
+def post_book(state, amount, entry_date=DAY, *, reference="GL"):
     owner, _, company, _, _, accounts, _ = state
     value = str(abs(amount))
     debit, credit = (value, "0") if amount > 0 else ("0", value)
@@ -29,7 +29,7 @@ def post_book(state, amount, entry_date=DAY):
     body = {
         "entry_date": entry_date,
         "description": "Bank receipt or disbursement",
-        "reference": "GL",
+        "reference": reference,
         "lines": [
             {"account_id": str(bank.pk), "debit": debit, "credit": credit, "memo": ""},
             {"account_id": str(equity.pk), "debit": credit, "credit": debit, "memo": ""},
@@ -126,6 +126,55 @@ def test_statement_csv_checks_file_dates_amounts_and_permissions(world):
     assert preview["net_movement"] is None
     assert [issue["line"] for issue in preview["issues"]] == [4, 5, 6]
     assert not BankStatement.objects.exists()
+
+
+def test_exact_bank_matching_skips_ambiguous_dated_and_signed_mismatches(world):
+    state = setup(world, independent=False)
+    owner, reader, company, _, _, _, client = state
+    receipt = post_book(state, 25, reference="RECEIPT")
+    withdrawal = post_book(state, -5, reference="WITHDRAWAL")
+    for _ in range(2):
+        post_book(state, 10, reference="AMBIGUOUS-BOOK")
+    post_book(state, 10, reference="AMBIGUOUS-BANK")
+    post_book(state, 10, DAY + timedelta(days=1), reference="WRONG-DATE")
+    post_book(state, 10, reference="WRONG-SIGN")
+    rows = [
+        movement(25, "RECEIPT"),
+        movement(-5, "WITHDRAWAL"),
+        movement(10, "AMBIGUOUS-BOOK"),
+        movement(10, "AMBIGUOUS-BANK"),
+        movement(10, "AMBIGUOUS-BANK"),
+        movement(10, "WRONG-DATE"),
+        movement(-10, "WRONG-SIGN"),
+    ]
+    path = path_for(company)
+    data = {**body_for(state, "0", "50", rows), "ends_on": DAY + timedelta(days=1)}
+    posted = client.post(path, data, format="json")
+    assert posted.status_code == 201, posted.data
+    statement = BankStatement.objects.get(pk=posted.data["id"])
+    exact = path + f"{statement.pk}/match-exact/"
+    client.force_login(reader)
+    assert client.post(exact, {}, format="json").status_code == 403
+    client.force_login(owner)
+    matched = client.post(exact, {}, format="json")
+    assert matched.status_code == 200, matched.data
+    assert matched.json() == {"matched": 2, "remaining": 5}
+    assert list(statement.lines.values_list("journal_line_id", flat=True)) == [
+        receipt.pk,
+        withdrawal.pk,
+        None,
+        None,
+        None,
+        None,
+        None,
+    ]
+    assert list(statement.lines.values_list("version", flat=True)) == [2, 2, 1, 1, 1, 1, 1]
+    entries = AuditEvent.objects.filter(
+        company=company, action="bank.line_matched", metadata__statement=str(statement.pk)
+    )
+    assert entries.count() == 2
+    assert client.post(exact, {}, format="json").json() == {"matched": 0, "remaining": 5}
+    assert entries.count() == 2
 
 
 @pytest.mark.parametrize("mode", ["saas", "standalone"])
