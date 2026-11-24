@@ -258,6 +258,80 @@ test("general ledger independently posts, closes periods and reverses with balan
       await scan(page);
     }
     await trial(year, "100.10");
+    const statementAccounts: Record<string, string> = {};
+    for (const [code, name, kind] of [
+      ["STA", "Statement receivables", "asset"],
+      ["STR", "Statement revenue", "income"],
+      ["STE", "Statement expense", "expense"],
+    ]) {
+      const created = await api(page, prefix + "/accounts/", {
+        code: `${code}${nonce}`,
+        name,
+        kind,
+      });
+      expect(created.status).toBe(201);
+      statementAccounts[code] = created.data.id;
+    }
+    const accrual = await api(preparer, prefix + "/journals/", {
+      client_token: crypto.randomUUID(),
+      entry_date: today,
+      reference: `STATEMENTS-${nonce}`,
+      description: "Income and expense reported in the statements",
+      lines: [
+        { account_id: statementAccounts.STA, debit: "17.50", credit: "0" },
+        { account_id: statementAccounts.STE, debit: "7.50", credit: "0" },
+        { account_id: statementAccounts.STR, debit: "0", credit: "25" },
+      ],
+    });
+    expect(accrual.status).toBe(201);
+    expect(
+      (
+        await api(page, prefix + `/journals/${accrual.data.id}/post/`, {
+          version: 1,
+        })
+      ).status,
+    ).toBe(200);
+    await page.goto(root + "/accounting");
+    await page
+      .getByRole("link", { name: "Financial statements", exact: true })
+      .click();
+    await page.getByLabel("Statement start date").fill(today);
+    await page
+      .getByRole("button", { name: "Run financial statements" })
+      .click();
+    const incomeStatement = page.getByRole("region", {
+      name: "Income statement",
+    });
+    await expect(
+      incomeStatement.getByText(`${today} to ${today} · BDT`, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      incomeStatement
+        .getByRole("table", { name: "Income", exact: true })
+        .getByRole("row")
+        .filter({ hasText: `STR${nonce}` })
+        .getByRole("cell", { name: "25.00", exact: true }),
+    ).toBeVisible();
+    await expect(
+      incomeStatement
+        .getByRole("table", { name: "Expenses", exact: true })
+        .getByRole("row")
+        .filter({ hasText: `STE${nonce}` })
+        .getByRole("cell", { name: "7.50", exact: true }),
+    ).toBeVisible();
+    const balanceSheet = page.getByRole("region", { name: "Balance sheet" });
+    await expect(balanceSheet.getByRole("status")).toHaveText(
+      "Balance sheet is balanced",
+    );
+    await expect(
+      balanceSheet
+        .getByRole("table", { name: "Assets", exact: true })
+        .getByRole("row")
+        .filter({ hasText: `STA${nonce}` })
+        .getByRole("cell", { name: "17.50", exact: true }),
+    ).toBeVisible();
+    await scan(page);
+    await narrow(page);
     await page.goto(root + "/bank-reconciliation");
     await page
       .getByRole("button", { name: "Import bank statement", exact: true })

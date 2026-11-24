@@ -14,6 +14,12 @@ Periods have inclusive dates and cannot overlap in one company. Codes are fixed 
 
 Open **General ledger → Accounting periods** and select **Close** for the period to review. The checklist counts draft journals and open bank statements whose dates overlap the period, with links to the first five items of each kind. Post, move or cancel drafts and reconcile or void the listed statements before closing. The close command checks again under the company lock. A bank statement imported after close can still be reconciled, and its open status is checked if the period is reopened and closed again.
 
+## Financial statements
+
+Open **General ledger → Financial statements** and choose the inclusive start and end dates. The income statement shows income and expenses posted during the range and their net result. The balance sheet uses all postings through the end date. It includes accumulated income and expense balances that remain in those accounts as unclosed earnings within total equity. Earnings already transferred to equity appear in posted equity. The report checks that assets equal liabilities plus total equity.
+
+Both reports use the ledger currency and precision and include posted reversals and archived accounts with reportable balances. Drafts and cancelled entries are excluded. The reports use current chart labels. Account activity includes manual earnings transfers dated within the selected income statement range. Closing an accounting period leaves its income and expense balances intact.
+
 ## Journal workflow
 
 1. Enable **General ledger** in published Company settings. Configure the ledger, chart and periods.

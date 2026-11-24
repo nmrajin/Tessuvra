@@ -50,6 +50,7 @@ from .receivables_api import (
     ReceivableSetupView,
     ReceivableSummary,
 )
+from .statement_api import FinancialStatements
 from .valuation_api import (
     PostingDetail,
     PostingList,
@@ -113,4 +114,5 @@ urlpatterns = [
     path(prefix + "journals/<uuid:record_id>/cancel/", JournalCancel.as_view()),
     path(prefix + "journals/<uuid:record_id>/reverse/", JournalReverse.as_view()),
     path(prefix + "trial-balance/", TrialBalance.as_view()),
+    path(prefix + "financial-statements/", FinancialStatements.as_view()),
 ]

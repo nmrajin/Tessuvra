@@ -18,6 +18,7 @@
 - Supplier accounting covers a reconciled opening batch of unpaid invoices, whole-receipt bills, multi-receipt and partial-quantity invoice matching, physical return credit notes, partial payments, refunds received from suppliers, cross-bill credit applications, linked reversals, dated supplier aging and payable control-account reconciliation. See PAYABLES.md.
 - Bank reconciliation imports balanced statements, matches each transaction to an eligible posted ledger line, carries outstanding movements forward and freezes closing figures. See BANK_RECONCILIATION.md.
 - Period close shows linked draft journals and overlapping open bank statements and requires both to be resolved before closing. See ACCOUNTING.md.
+- Financial statements show income and expenses by reporting range and the balance sheet at the end date. The balance sheet includes unclosed earnings and checks the accounting equation. See ACCOUNTING.md.
 - Sales orders preserve prices, quantities and cancellation history. Stock reservations hold quantities by warehouse and order line, feed dispatch and release on cancellation or manual correction. Partial warehouse dispatch and service fulfillment track delivered quantities, apply stock costing when configured and support linked reversals. Posted fulfillment supports customer invoicing and collections. Customer stock returns restock the original warehouse and post linked credit notes. Customer credits can be refunded or applied to another invoice for the same customer. See [sales orders](SALES_ORDERS.md) and [customer accounting](RECEIVABLES.md).
 - Generated sales, accounting and purchasing OpenAPI/client contracts and drift checks alongside the master contract. A generated foundation contract covers sessions, authentication, MFA, access, configuration, work references and activity.
 - A dedicated Compose installer separates the migration and runtime database roles, serves HTTPS and can bootstrap the selected customer. GitHub includes an isolated install smoke test. See STANDALONE.md.
@@ -26,7 +27,7 @@
 
 ## Verification
 
-- Local backend passes 245 tests against PostgreSQL. Coverage includes tenant restrictions, fulfillment and reservation concurrency, exact receipt and return cost allocation, concurrent customer and supplier credit settlement, supplier invoice matching and opening batches, bank reconciliation, period-close checks, stock corrections and historical valuation cutover. Both SaaS and standalone workflows are exercised.
+- Local backend passes 249 tests against PostgreSQL. Coverage includes tenant restrictions, fulfillment and reservation concurrency, exact receipt and return cost allocation, concurrent customer and supplier credit settlement, supplier invoice matching and opening batches, bank reconciliation, period-close checks, financial statements, stock corrections and historical valuation cutover. Both SaaS and standalone workflows are exercised.
 - Browser suite: 24 Chromium scenarios against the real backend and production SPA. It covers access, MFA and password changes, admin/configuration/master flows, independent requester-to-approver requisitions, warehouse transfers/issues/supplier returns and dependent reversals, independent ledger posting/period closure/trial balance, supplier and customer accounting corrections, costed opening stock, count adjustments and historical valuation cutover, customer returns, refunds, cross-invoice credits, sales reservations, dispatch and reversal, filtered master CSV downloads, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
 - Production login Lighthouse after correction: 95 performance, 100 accessibility, 100 best practices in one local mobile lab run. This is not a field metric or certification of all ERP screens.
 - Ruff, Prettier, TypeScript/build, Django system/migration checks and all five generated-contract checks pass locally. Installed Python and npm scans find zero known advisories following dependency upgrades.
@@ -39,7 +40,7 @@
 
 ## Remaining full-product scope
 
-This increment covers procurement, stock control, ledger, valuation, supplier accounting, sales order fulfillment, customer receivables and bank reconciliation. Reservation expiry and automatic allocation, import of pre-existing supplier credits, advanced payables, tax localization, foreign currency, grouped bank matching and financial statements remain open. People, attendance, payroll, project costing, manufacturing, batches, serial tracking and quality control are also pending.
+This increment covers procurement, stock control, ledger, valuation, supplier accounting, sales order fulfillment, customer receivables, bank reconciliation, income statements and balance sheets. Reservation expiry and automatic allocation, import of pre-existing supplier credits, advanced payables, tax localization, foreign currency, grouped bank matching and cash-flow statements remain open. People, attendance, payroll, project costing, manufacturing, batches, serial tracking and quality control are also pending.
 
 Customer signup, email delivery, password/operator recovery, passkeys, and authentication-event reporting remain follow-ups. Invitation creation returns a link for deliberate private sharing and does not send email. File storage, bulk imports, exports of additional modules, external workers/search and tenant quotas need scoped implementations.
 
@@ -47,7 +48,7 @@ Hosted subscriptions/entitlements, standalone offline distribution and live upgr
 
 ## Next implementation sequence
 
-1. Add financial statements.
+1. Add cash-flow reporting.
 2. Implement identity recovery, invitation email delivery, bulk imports and additional operational controls alongside the business work.
 3. Add people, projects and payroll, manufacturing, and company configuration for supported rules, reports and industry presets.
 4. Complete entitlements, SaaS billing and live hosted and dedicated installation, monitoring, upgrade and recovery acceptance.

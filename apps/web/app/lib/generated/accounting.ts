@@ -180,6 +180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/financial-statements/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["financial_statements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/journals/": {
         parameters: {
             query?: never;
@@ -813,6 +829,19 @@ export interface components {
             /** Format: decimal */
             supplier_credits: string;
         };
+        BalanceSheetRead: {
+            assets: components["schemas"]["StatementGroupRead"];
+            /** Format: decimal */
+            difference: string;
+            equity: components["schemas"]["StatementGroupRead"];
+            liabilities: components["schemas"]["StatementGroupRead"];
+            /** Format: decimal */
+            total_equity: string;
+            /** Format: decimal */
+            total_liabilities_and_equity: string;
+            /** Format: decimal */
+            unclosed_earnings: string;
+        };
         BankCandidatePage: {
             count: number;
             /** Format: uri */
@@ -1056,6 +1085,22 @@ export interface components {
          * @enum {string}
          */
         FinanceAccountKindEnum: "asset" | "liability" | "equity" | "income" | "expense";
+        FinancialStatementsRead: {
+            balance_sheet: components["schemas"]["BalanceSheetRead"];
+            currency: string;
+            decimal_places: number;
+            /** Format: date */
+            ends_on: string;
+            income_statement: components["schemas"]["IncomeStatementRead"];
+            /** Format: date */
+            starts_on: string;
+        };
+        IncomeStatementRead: {
+            expenses: components["schemas"]["StatementGroupRead"];
+            income: components["schemas"]["StatementGroupRead"];
+            /** Format: decimal */
+            net_income: string;
+        };
         InvoiceFulfillmentLine: {
             /** Format: decimal */
             amount: string;
@@ -1773,6 +1818,20 @@ export interface components {
             readonly id: string;
             readonly independent_posting: boolean;
             readonly version: number;
+        };
+        StatementAccountRead: {
+            /** Format: uuid */
+            account_id: string;
+            /** Format: decimal */
+            amount: string;
+            code: string;
+            is_active: boolean;
+            name: string;
+        };
+        StatementGroupRead: {
+            accounts: components["schemas"]["StatementAccountRead"][];
+            /** Format: decimal */
+            total: string;
         };
         StockPostingPage: {
             count: number;
@@ -2830,6 +2889,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankStatementRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    financial_statements: {
+        parameters: {
+            query: {
+                ends_on: string;
+                starts_on: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinancialStatementsRead"];
                 };
             };
             400: {

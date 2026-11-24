@@ -191,6 +191,49 @@
         ],
         "type": "object"
       },
+      "BalanceSheetRead": {
+        "properties": {
+          "assets": {
+            "$ref": "#/components/schemas/StatementGroupRead"
+          },
+          "difference": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "equity": {
+            "$ref": "#/components/schemas/StatementGroupRead"
+          },
+          "liabilities": {
+            "$ref": "#/components/schemas/StatementGroupRead"
+          },
+          "total_equity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "total_liabilities_and_equity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "unclosed_earnings": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assets",
+          "difference",
+          "equity",
+          "liabilities",
+          "total_equity",
+          "total_liabilities_and_equity",
+          "unclosed_earnings"
+        ],
+        "type": "object"
+      },
       "BankCandidatePage": {
         "properties": {
           "count": {
@@ -1029,6 +1072,60 @@
           "expense"
         ],
         "type": "string"
+      },
+      "FinancialStatementsRead": {
+        "properties": {
+          "balance_sheet": {
+            "$ref": "#/components/schemas/BalanceSheetRead"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "decimal_places": {
+            "type": "integer"
+          },
+          "ends_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "income_statement": {
+            "$ref": "#/components/schemas/IncomeStatementRead"
+          },
+          "starts_on": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "balance_sheet",
+          "currency",
+          "decimal_places",
+          "ends_on",
+          "income_statement",
+          "starts_on"
+        ],
+        "type": "object"
+      },
+      "IncomeStatementRead": {
+        "properties": {
+          "expenses": {
+            "$ref": "#/components/schemas/StatementGroupRead"
+          },
+          "income": {
+            "$ref": "#/components/schemas/StatementGroupRead"
+          },
+          "net_income": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expenses",
+          "income",
+          "net_income"
+        ],
+        "type": "object"
       },
       "InvoiceFulfillmentLine": {
         "properties": {
@@ -3689,6 +3786,56 @@
         ],
         "type": "object"
       },
+      "StatementAccountRead": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "amount": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "amount",
+          "code",
+          "is_active",
+          "name"
+        ],
+        "type": "object"
+      },
+      "StatementGroupRead": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/StatementAccountRead"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accounts",
+          "total"
+        ],
+        "type": "object"
+      },
       "StockPostingPage": {
         "properties": {
           "count": {
@@ -6011,6 +6158,109 @@
         ],
         "tags": [
           "bank-statements"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/financial-statements/": {
+      "get": {
+        "operationId": "financial_statements",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ends_on",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "starts_on",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinancialStatementsRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "financial-statements"
         ]
       }
     },

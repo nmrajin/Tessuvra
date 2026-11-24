@@ -75,6 +75,10 @@ export default function Accounting() {
           Trial balance
         </Link>{" "}
         ·{" "}
+        <Link to="../financial-statements" relative="path">
+          Financial statements
+        </Link>{" "}
+        ·{" "}
         <Link to="../bank-reconciliation" relative="path">
           Bank reconciliation
         </Link>
