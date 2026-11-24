@@ -14,6 +14,13 @@ from .api import (
     SetupView,
     TrialBalance,
 )
+from .bank_api import (
+    BankLines,
+    BankMatch,
+    BankStatementDetail,
+    BankStatementList,
+    BankStatementResolve,
+)
 from .payables_api import (
     BillableReceipts,
     MatchedBillView,
@@ -52,6 +59,11 @@ from .valuation_api import (
 
 prefix = "tenants/<uuid:tenant_id>/companies/<uuid:company_id>/"
 urlpatterns = [
+    path(prefix + "bank-statements/", BankStatementList.as_view()),
+    path(prefix + "bank-statements/<uuid:record_id>/", BankStatementDetail.as_view()),
+    path(prefix + "bank-statements/<uuid:record_id>/resolve/", BankStatementResolve.as_view()),
+    path(prefix + "bank-statements/<uuid:record_id>/lines/", BankLines.as_view()),
+    path(prefix + "bank-statements/<uuid:record_id>/lines/<uuid:line_id>/", BankMatch.as_view()),
     path(prefix + "receivable-setup/", ReceivableSetupView.as_view()),
     path(prefix + "receivables/", ReceivableList.as_view()),
     path(prefix + "receivables/summary/", ReceivableSummary.as_view()),

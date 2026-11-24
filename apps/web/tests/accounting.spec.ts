@@ -180,9 +180,7 @@ test("general ledger independently posts, closes periods and reverses with balan
     ).toBe(200);
     await login(preparer, email, password);
     await preparer.goto(root + "/journals/new");
-    await preparer
-      .getByLabel("Journal date", { exact: true })
-      .fill(`${year}-06-01`);
+    await preparer.getByLabel("Journal date", { exact: true }).fill(today);
     await preparer
       .getByLabel("Journal description", { exact: true })
       .fill(`Ledger browser regression ${nonce}`);
@@ -260,6 +258,46 @@ test("general ledger independently posts, closes periods and reverses with balan
       await scan(page);
     }
     await trial(year, "100.10");
+    await page.goto(root + "/bank-reconciliation");
+    await page
+      .getByRole("button", { name: "Import bank statement", exact: true })
+      .click();
+    await choose(page, "Bank ledger accounts", `BA${nonce}`);
+    const statement = `Regression statement ${nonce}`;
+    await page.getByLabel("Statement reference").fill(statement);
+    await page.getByLabel("Statement start date").fill(today);
+    await page.getByLabel("Statement end date").fill(today);
+    await page.getByLabel("Opening bank balance (BDT)").fill("0");
+    await page.getByLabel("Closing bank balance (BDT)").fill("100.10");
+    await page
+      .getByLabel("Statement transactions")
+      .fill(`${today}\tInitial deposit\t100.10`);
+    await scan(page);
+    await narrow(page);
+    await page
+      .getByRole("button", { name: "Save bank statement", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: statement, exact: true }),
+    ).toBeVisible();
+    const close = page.getByRole("button", {
+      name: "Close reconciliation",
+      exact: true,
+    });
+    await expect(close).toBeDisabled();
+    await page
+      .getByRole("button", { name: "Find match for Initial deposit (line 1)" })
+      .click();
+    await page
+      .getByRole("button", { name: /^Match JV-\d{4}-\d{6}, line 1$/ })
+      .click();
+    await expect(close).toBeEnabled();
+    await close.click();
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: "Reconciled · 1 of 1 transactions matched" }),
+    ).toBeVisible();
     await page.goto(root + "/accounting");
     await page
       .getByRole("button", { name: "Accounting periods", exact: true })

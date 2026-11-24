@@ -1,0 +1,270 @@
+"""Reconcile bank statements with posted general-ledger lines."""
+
+from datetime import timedelta
+from decimal import Decimal, InvalidOperation, localcontext
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import F, Sum
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+
+from foundation.services import audit
+
+from .models import Account, BankStatement, BankStatementLine, JournalLine
+from .services import LedgerConflict, day, digest, enabled, ledger_for, lock, money, text, version
+from .valuation import company_day
+
+GRANT = "finance.reconcile"
+MAX_LINES = 500
+
+
+def statements(company_id):
+    return BankStatement.objects.filter(company_id=company_id)
+
+
+def active_statements(company_id, account_id):
+    return statements(company_id).filter(account_id=account_id).exclude(status="void")
+
+
+def book_lines(company_id, account_id):
+    return JournalLine.objects.filter(
+        company_id=company_id, account_id=account_id, journal__status="posted"
+    )
+
+
+def net(rows):
+    return rows.aggregate(total=Sum(F("debit") - F("credit"), default=0))["total"]
+
+
+def signed_money(value, precision):
+    try:
+        amount = Decimal(str(value))
+    except InvalidOperation:
+        raise ValidationError("Enter a decimal statement amount.") from None
+    money(amount.copy_abs(), precision)
+    return amount
+
+
+def normalized_lines(lines, precision, starts_on, ends_on):
+    if not isinstance(lines, (tuple, list)) or len(lines) > MAX_LINES:
+        raise ValidationError(f"Use up to {MAX_LINES} statement lines.")
+    result = []
+    for line in lines:
+        date = day(line["entry_date"])
+        amount = signed_money(line["amount"], precision)
+        if not starts_on <= date <= ends_on or not amount:
+            raise ValidationError("Use nonzero amounts and transaction dates within the statement.")
+        result.append(
+            {
+                "entry_date": date,
+                "amount": amount,
+                "reference": text(line["reference"], 160, "Bank transaction reference"),
+            }
+        )
+    return result
+
+
+@transaction.atomic
+def import_statement(
+    actor,
+    company_id,
+    *,
+    account_id,
+    client_token,
+    reference,
+    starts_on,
+    ends_on,
+    opening_balance,
+    closing_balance,
+    lines,
+):
+    company = lock(actor, company_id, GRANT)
+    ledger = ledger_for(company)
+    starts_on, ends_on = day(starts_on), day(ends_on)
+    if not starts_on <= ends_on <= company_day(company):
+        raise ValidationError("Use a valid statement period ending today or earlier.")
+    reference = text(reference, 100, "Bank statement reference")
+    opening = signed_money(opening_balance, ledger.decimal_places)
+    closing = signed_money(closing_balance, ledger.decimal_places)
+    lines = normalized_lines(lines, ledger.decimal_places, starts_on, ends_on)
+    with localcontext() as context:
+        context.prec = 48
+        if opening + sum(row["amount"] for row in lines) != closing:
+            raise ValidationError(
+                "The opening balance and transactions must equal the closing balance."
+            )
+    fingerprint = digest(
+        actor,
+        {
+            "account": str(account_id),
+            "reference": reference,
+            "start": starts_on,
+            "end": ends_on,
+            "opening": format(opening, ".4f"),
+            "closing": format(closing, ".4f"),
+            "lines": [
+                (row["entry_date"], row["reference"], format(row["amount"], ".4f")) for row in lines
+            ],
+        },
+    )
+    if existing := statements(company_id).filter(client_token=client_token).first():
+        if existing.creation_hash != fingerprint:
+            raise LedgerConflict("This import token was already used with different details.")
+        return existing, False
+    enabled(company)
+    account = get_object_or_404(
+        Account.objects, company=company, pk=account_id, is_active=True, kind="asset"
+    )
+    previous = active_statements(company_id, account.pk).first()
+    if previous:
+        if previous.status != "closed":
+            raise LedgerConflict("Reconcile or void the open statement first.")
+        if starts_on != previous.ends_on + timedelta(days=1) or opening != previous.closing_balance:
+            raise LedgerConflict("Continue from the prior statement's closing date and balance.")
+    elif opening != net(
+        book_lines(company_id, account.pk).filter(journal__entry_date__lt=starts_on)
+    ):
+        raise LedgerConflict("The first statement must open at the prior ledger balance.")
+    row = BankStatement.objects.create(
+        company=company,
+        account=account,
+        reference=reference,
+        starts_on=starts_on,
+        ends_on=ends_on,
+        opening_balance=opening,
+        closing_balance=closing,
+        line_count=len(lines),
+        client_token=client_token,
+        creation_hash=fingerprint,
+        created_by=actor,
+    )
+    BankStatementLine.objects.bulk_create(
+        [
+            BankStatementLine(company=company, statement=row, position=index, **line)
+            for index, line in enumerate(lines, 1)
+        ]
+    )
+    audit(company, actor, "bank.statement_imported", row, reference=reference, lines=len(lines))
+    return row, True
+
+
+def first_date(statement):
+    return (
+        active_statements(statement.company_id, statement.account_id)
+        .order_by("starts_on")
+        .values_list("starts_on", flat=True)
+        .first()
+    )
+
+
+def book_period(statement):
+    return book_lines(statement.company_id, statement.account_id).filter(
+        journal__entry_date__lte=statement.ends_on
+    )
+
+
+def candidates(line):
+    statement = line.statement
+    return (
+        book_period(statement)
+        .filter(
+            journal__entry_date__gte=first_date(statement),
+            statement_match__isnull=True,
+        )
+        .annotate(signed=F("debit") - F("credit"))
+        .filter(signed=line.amount)
+        .select_related("journal")
+        .order_by("-journal__entry_date", "journal__number", "position")
+    )
+
+
+def balances(statement):
+    if statement.status != "open":
+        return statement.book_balance, statement.outstanding
+    rows = book_period(statement)
+    outstanding = rows.filter(
+        journal__entry_date__gte=first_date(statement),
+        statement_match__isnull=True,
+    )
+    return net(rows), net(outstanding)
+
+
+@transaction.atomic
+def match_line(actor, company_id, statement_id, line_id, *, expected_version, journal_line_id):
+    company = lock(actor, company_id, GRANT)
+    enabled(company)
+    statement = get_object_or_404(statements(company_id), pk=statement_id)
+    if statement.status != "open":
+        raise LedgerConflict("Only open statements can be matched.")
+    line = get_object_or_404(statement.lines, pk=line_id)
+    version(line, expected_version)
+    before = line.journal_line_id
+    if journal_line_id == before:
+        return line
+    if journal_line_id is not None:
+        if not candidates(line).filter(pk=journal_line_id).exists():
+            raise LedgerConflict("Choose an unmatched posted ledger line with the same amount.")
+    line.journal_line_id = journal_line_id
+    line.version += 1
+    line.save(update_fields=["journal_line", "version"])
+    audit(
+        company,
+        actor,
+        "bank.line_matched" if journal_line_id else "bank.line_unmatched",
+        line,
+        statement=str(statement_id),
+        previous=str(before or ""),
+        journal_line=str(journal_line_id or ""),
+    )
+    return line
+
+
+@transaction.atomic
+def resolve(actor, company_id, record_id, *, void_reason=None):
+    company = lock(actor, company_id, GRANT)
+    enabled(company)
+    statement = get_object_or_404(statements(company_id), pk=record_id)
+    status = "closed" if void_reason is None else "void"
+    if statement.status == status:
+        if status == "void" and statement.void_reason != void_reason.strip():
+            raise LedgerConflict("This statement has already been voided.")
+        return statement
+    if statement.status != "open":
+        raise LedgerConflict("Only open statements can be reconciled or voided.")
+    if status == "closed":
+        if statement.lines.filter(journal_line__isnull=True).exists():
+            raise LedgerConflict("Match every statement transaction before closing.")
+        book, outstanding = balances(statement)
+        with localcontext() as context:
+            context.prec = 48
+            if book - outstanding != statement.closing_balance:
+                raise LedgerConflict(
+                    "The adjusted ledger balance must equal the statement closing balance."
+                )
+        statement.book_balance, statement.outstanding = book, outstanding
+    else:
+        statement.void_reason = text(void_reason, 1000, "Void reason")
+        statement.lines.exclude(journal_line__isnull=True).update(
+            journal_line=None, version=F("version") + 1
+        )
+    statement.status, statement.resolved_by, statement.resolved_at = status, actor, timezone.now()
+    statement.save(
+        update_fields=[
+            "status",
+            "resolved_by",
+            "resolved_at",
+            "book_balance",
+            "outstanding",
+            "void_reason",
+        ]
+    )
+    audit(
+        company,
+        actor,
+        f"bank.statement_{status}",
+        statement,
+        reference=statement.reference,
+        reason=statement.void_reason,
+    )
+    return statement

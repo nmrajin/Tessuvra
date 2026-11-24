@@ -23,8 +23,8 @@ Each opening invoice debits the selected equity account and credits payable cont
 
 All supplier journals post on an open company-local date and use the fixed ledger currency and precision. Company locks serialize matching, payments, refunds and credit applications. Submission tokens bind retries to a user and the entered values. Active supplier references cannot be posted twice for the same document type. Credit applications and refunds have separate company grants. Reverse downstream settlements before removing their funding, and clear linked settlements on both bills before reversing either bill.
 
-The workspace shows transaction history, per-bill balances, and a reconciliation of the supplier subledger with the payable control account. PostgreSQL enforces tenant policies, scoped references, immutable accounting rows, source and balance checks, and journal verification. The runtime role must pass the check for 44 protected tables and 45 guards. Journal history and corrections use the same ledger controls as the rest of Accounting.
+The workspace shows transaction history, per-bill balances, and a reconciliation of the supplier subledger with the payable control account. PostgreSQL enforces tenant policies, scoped references, immutable accounting rows, source and balance checks, and journal verification. The runtime role must pass the check for 46 protected tables and 48 guards. Journal history and corrections use the same ledger controls as the rest of Accounting.
 
 The dated supplier aging report groups open bills into current, 1–30, 31–60, 61–90 and 91+ days overdue according to the invoice due date. Credits after settlement are shown separately. It includes only postings made through the selected date and reconciles its all-page total with the payable control account at that date.
 
-Unmatched bills, tax and withholding, multiple cash or bank mappings, import of pre-existing supplier credits, and bank reconciliation remain open.
+Unmatched bills, tax and withholding, multiple cash or bank mappings and import of pre-existing supplier credits remain open. For posted payments and refunds, see [bank reconciliation](BANK_RECONCILIATION.md).

@@ -44,6 +44,7 @@ BOOTSTRAP_GRANTS = {
     "reverse_stock": "inventory.reverse",
     "return_stock": "purchasing.return",
     "read_finance": "finance.read",
+    "reconcile_bank": "finance.reconcile",
     "read_sales": "sales.read",
     "confirm_sales_orders": "sales.order",
     "cancel_sales_orders": "sales.cancel",

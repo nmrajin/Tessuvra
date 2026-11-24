@@ -7,6 +7,7 @@ from foundation.admin import CompanyScopedAdmin, tenant_redirect
 from .models import (
     Account,
     AccountingPeriod,
+    BankStatement,
     JournalEntry,
     LedgerSetup,
     PayableEntry,
@@ -163,6 +164,41 @@ class JournalAdmin(CompanyScopedAdmin):
     def workspace(self, obj):
         return format_html(
             '<a href="/tenants/{}/companies/{}/journals/{}">Open journal</a>',
+            obj.tenant_id,
+            obj.company_id,
+            obj.pk,
+        )
+
+
+@admin.register(BankStatement)
+class BankStatementAdmin(CompanyScopedAdmin):
+    action_permission = "finance.read"
+    list_display = ["reference", "company", "account", "ends_on", "status"]
+    search_fields = ["reference", "account__code"]
+    fields = [
+        "reference",
+        "company",
+        "account",
+        "starts_on",
+        "ends_on",
+        "opening_balance",
+        "closing_balance",
+        "line_count",
+        "status",
+        "resolved_by",
+        "resolved_at",
+        "void_reason",
+        "book_balance",
+        "outstanding",
+        "workspace",
+    ]
+    readonly_fields = fields
+
+    @admin.display(description="Reconciliation workspace")
+    def workspace(self, obj):
+        return format_html(
+            '<a href="/tenants/{}/companies/{}/bank-reconciliation?statement={}">'
+            "Open statement</a>",
             obj.tenant_id,
             obj.company_id,
             obj.pk,

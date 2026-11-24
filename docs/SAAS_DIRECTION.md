@@ -65,7 +65,7 @@ The studio portfolio can later advertise the product and link to sign-up or a se
 
 ## First change: make customer identity explicit
 
-Tenant, TenantMembership, mandatory company ownership and verified tenant/company context are now implemented in the foundation. PostgreSQL policies now protect forty-four business tables, including shared masters and transactional stock/accounting; company action grants, invitations and account MFA are implemented. See TENANCY.md for migration, runtime-role and deployment details before adding transaction modules.
+Tenant, TenantMembership, mandatory company ownership and verified tenant/company context are now implemented in the foundation. PostgreSQL policies now protect forty-six business tables, including shared masters and transactional stock/accounting; company action grants, invitations and account MFA are implemented. See TENANCY.md for migration, runtime-role and deployment details before adding transaction modules.
 
 The API must authorize the selected tenant and then the selected company, including active membership, tenant status and the requested action. URL, host or header values select context but never grant access.
 

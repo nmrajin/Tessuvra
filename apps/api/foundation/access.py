@@ -39,6 +39,7 @@ PERMISSIONS = {
     "receivables.apply_credit": "Apply customer credits to invoices",
     "receivables.reverse": "Reverse customer accounting documents",
     "finance.read": "Read ledger and reports",
+    "finance.reconcile": "Reconcile bank statements",
     "finance.configure": "Configure ledger policy",
     "finance.accounts": "Maintain chart of accounts",
     "finance.periods": "Maintain and close accounting periods",
@@ -96,6 +97,7 @@ def require_permission(actor, company_id, permission):
     if settings.ERP_REQUIRE_ADMIN_MFA and permission in {
         "access.manage",
         "finance.configure",
+        "finance.reconcile",
         "catalog.export",
         "partners.export",
         "sales.order",

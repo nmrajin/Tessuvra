@@ -73,6 +73,10 @@ export default function Accounting() {
         ·{" "}
         <Link to="../trial-balance" relative="path">
           Trial balance
+        </Link>{" "}
+        ·{" "}
+        <Link to="../bank-reconciliation" relative="path">
+          Bank reconciliation
         </Link>
       </p>
       {company.permissions.read_inventory && (

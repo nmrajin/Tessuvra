@@ -186,6 +186,7 @@ class JournalLine(TenantOwned):
         ordering = ["position"]
         constraints = [
             models.UniqueConstraint(fields=["journal", "position"], name="journal_line_position"),
+            models.UniqueConstraint(fields=["id", "company", "tenant"], name="journal_line_scope"),
             models.CheckConstraint(
                 condition=(Q(debit__gt=0, credit=0) | Q(credit__gt=0, debit=0)),
                 name="journal_line_one_side",
@@ -616,5 +617,106 @@ class ReceivableEntry(TenantOwned):
                 fields=["stock_return"],
                 condition=Q(kind="credit", reverses__isnull=True),
                 name="receivable_credit_stock_return_once",
+            ),
+        ]
+
+
+class BankStatement(TenantOwned):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.PROTECT)
+    account = models.ForeignKey(Account, on_delete=models.PROTECT)
+    reference = models.CharField(max_length=100)
+    starts_on = models.DateField()
+    ends_on = models.DateField()
+    opening_balance = models.DecimalField(max_digits=24, decimal_places=4)
+    closing_balance = models.DecimalField(max_digits=24, decimal_places=4)
+    line_count = models.PositiveSmallIntegerField()
+    status = models.CharField(
+        max_length=8,
+        choices=[("open", "Open"), ("closed", "Reconciled"), ("void", "Voided")],
+        default="open",
+    )
+    book_balance = models.DecimalField(max_digits=38, decimal_places=4, null=True)
+    outstanding = models.DecimalField(max_digits=38, decimal_places=4, null=True)
+    void_reason = models.CharField(max_length=1000, blank=True)
+    client_token = models.UUIDField()
+    creation_hash = models.CharField(max_length=64)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, related_name="+")
+    resolved_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ["-ends_on", "id"]
+        indexes = [
+            models.Index(fields=["company", "account", "ends_on"], name="bank_statement_dates")
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["id", "company", "tenant"], name="bank_statement_scope"
+            ),
+            models.UniqueConstraint(
+                fields=["company", "client_token"], name="bank_statement_retry"
+            ),
+            models.CheckConstraint(
+                condition=Q(ends_on__gte=models.F("starts_on"), line_count__lte=500),
+                name="bank_statement_period",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        status="open",
+                        resolved_at=None,
+                        resolved_by=None,
+                        book_balance=None,
+                        outstanding=None,
+                        void_reason="",
+                    )
+                    | Q(
+                        status="closed",
+                        resolved_at__isnull=False,
+                        resolved_by__isnull=False,
+                        book_balance__isnull=False,
+                        outstanding__isnull=False,
+                        void_reason="",
+                    )
+                    | (
+                        Q(
+                            status="void",
+                            resolved_at__isnull=False,
+                            resolved_by__isnull=False,
+                            book_balance=None,
+                            outstanding=None,
+                        )
+                        & ~Q(void_reason="")
+                    )
+                ),
+                name="bank_statement_resolution",
+            ),
+        ]
+
+
+class BankStatementLine(TenantOwned):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.PROTECT)
+    statement = models.ForeignKey(BankStatement, on_delete=models.PROTECT, related_name="lines")
+    position = models.PositiveSmallIntegerField()
+    entry_date = models.DateField()
+    reference = models.CharField(max_length=160)
+    amount = models.DecimalField(max_digits=24, decimal_places=4)
+    journal_line = models.OneToOneField(
+        JournalLine, on_delete=models.PROTECT, null=True, related_name="statement_match"
+    )
+    version = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["statement", "position"], name="bank_statement_position"
+            ),
+            models.CheckConstraint(
+                condition=Q(position__gt=0, version__gt=0) & ~Q(amount=0),
+                name="bank_statement_line_values",
             ),
         ]
