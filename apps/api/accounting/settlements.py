@@ -29,7 +29,18 @@ def remaining(document):
 
 
 def write_journal(
-    actor, company, ledger, posting_date, row, *, origin, description, signed, source, line_memos=()
+    actor,
+    company,
+    ledger,
+    posting_date,
+    row,
+    *,
+    origin,
+    description,
+    signed,
+    source,
+    line_memos=(),
+    attach_sources=None,
 ):
     journal = JournalEntry.objects.create(
         company=company,
@@ -49,6 +60,8 @@ def write_journal(
     )
     row.journal = journal
     row.save()
+    if attach_sources:
+        attach_sources()
     if source:
         for line in source.journal.lines.all():
             JournalLine.objects.create(

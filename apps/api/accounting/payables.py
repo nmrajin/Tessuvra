@@ -1,22 +1,26 @@
 """Supplier settlement commands. All posting shares the ledger company lock."""
 
 from decimal import Decimal, localcontext
+from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Q, Sum
 from django.shortcuts import get_object_or_404
 
 from foundation.access import require_permission
 from foundation.services import audit
-from purchasing.models import GoodsReceipt, StockDocument
+from purchasing.models import GoodsReceipt, ReceiptLine, StockDocument
 
 from .models import (
     Account,
     PayableEntry,
+    PayableMatch,
     PayableSetup,
     ReceivableSetup,
     StockPosting,
     StockValuationSetup,
+    StockValue,
 )
 from .services import (
     LedgerConflict,
@@ -29,7 +33,7 @@ from .services import (
     text,
 )
 from .settlements import active, remaining, write_journal
-from .valuation import company_day, rounded
+from .valuation import company_day, cumulative_share, rounded
 
 ACCOUNT_KINDS = {
     "payable_account": "liability",
@@ -113,6 +117,94 @@ def source_cost(ledger, receipt):
     return accrual, service, clearing, lines
 
 
+def active_bills(company_id):
+    return active(
+        PayableEntry.objects.filter(company_id=company_id, kind="bill", journal__status="posted")
+    )
+
+
+def receipt_bills(company_id, receipt_id):
+    return (
+        active_bills(company_id)
+        .filter(
+            Q(receipt_id=receipt_id, has_matches=False)
+            | Q(matches__receipt_line__receipt_id=receipt_id)
+        )
+        .distinct()
+    )
+
+
+def bill_receipt_ids(bill):
+    if bill.has_matches:
+        return set(bill.matches.values_list("receipt_line__receipt_id", flat=True))
+    return {bill.receipt_id}
+
+
+def matched_quantities(company_id, line_ids):
+    rows = PayableMatch.objects.filter(
+        company_id=company_id, receipt_line_id__in=line_ids, bill__in=active_bills(company_id)
+    )
+    return dict(
+        rows.order_by()
+        .values("receipt_line_id")
+        .annotate(total=Sum("quantity"))
+        .values_list("receipt_line_id", "total")
+    )
+
+
+def return_bill(company_id, receipt):
+    bills = list(receipt_bills(company_id, receipt.pk)[:2])
+    if not bills:
+        return None
+    if len(bills) == 1:
+        bill = bills[0]
+        if not bill.has_matches:
+            return bill
+        expected = dict(receipt.lines.order_by().values_list("pk", "quantity"))
+        matched = dict(
+            bill.matches.filter(receipt_line__receipt=receipt).values_list(
+                "receipt_line_id", "quantity"
+            )
+        )
+        if matched == expected:
+            return bill
+    raise LedgerConflict(
+        "Resolve split or partial bills for this receipt before recording a supplier return."
+    )
+
+
+def receipt_dates(rows, receipt_ids, posting_date):
+    return rows.filter(
+        Q(receipt_id__in=receipt_ids)
+        | Q(matches__receipt_line__receipt_id__in=receipt_ids)
+        | Q(bill__matches__receipt_line__receipt_id__in=receipt_ids)
+        | Q(reverses__matches__receipt_line__receipt_id__in=receipt_ids),
+        journal__entry_date__gt=posting_date,
+    )
+
+
+def payable_reference(reference):
+    reference = text(reference, 100, "Supplier document or payment reference").upper()
+    if len(reference) > 100:
+        raise ValidationError("Use a supplier reference up to 100 characters.")
+    return reference
+
+
+def repeated_entry(rows, client_token, creation_hash):
+    row = rows.filter(client_token=client_token).first()
+    if row and row.creation_hash != creation_hash:
+        raise LedgerConflict("This submission token was used with different details.")
+    return row
+
+
+def company_setup(company):
+    enabled(company)
+    setup = PayableSetup.objects.filter(company=company).first()
+    if not setup:
+        raise ValidationError("Configure supplier accounting accounts first.")
+    return setup
+
+
 def journal_lines(row, clearing):
     if row.kind == "bill":
         return [
@@ -130,7 +222,12 @@ def journal_lines(row, clearing):
     return [(row.setup.payable_account_id, row.amount), (row.setup.bank_account_id, -row.amount)]
 
 
-def write_entry(actor, company, ledger, posting_date, row, clearing=None, source=None):
+def write_entry(actor, company, ledger, posting_date, row, clearing=None, source=None, matches=()):
+    def attach_matches():
+        for match in matches:
+            match.bill = row
+        PayableMatch.objects.bulk_create(matches)
+
     journal = write_journal(
         actor,
         company,
@@ -141,6 +238,7 @@ def write_entry(actor, company, ledger, posting_date, row, clearing=None, source
         description=f"{row.get_kind_display()} · {row.supplier_name}",
         signed=journal_lines(row, clearing) if source is None else (),
         source=source,
+        attach_sources=attach_matches if matches else None,
     )
     audit(
         company,
@@ -164,10 +262,10 @@ def post(
     company = lock(actor, company_id, GRANTS[kind])
     require_permission(actor, company_id, "payables.read")
     ledger = ledger_for(company)
-    reference = text(reference, 100, "Supplier document or payment reference").upper()
+    reference = payable_reference(reference)
     note = text(note, 1000, "Note", False)
     amount = money(amount, ledger.decimal_places)
-    if not amount or len(reference) > 100:
+    if not amount:
         raise ValidationError("Enter a positive amount and a reference up to 100 characters.")
     due_date = day(due_date) if due_date else None
     creation_hash = digest(
@@ -182,15 +280,10 @@ def post(
         },
     )
     rows = PayableEntry.objects.filter(company=company)
-    repeated = rows.filter(client_token=client_token).first()
+    repeated = repeated_entry(rows, client_token, creation_hash)
     if repeated:
-        if repeated.creation_hash != creation_hash:
-            raise LedgerConflict("This submission token was used with different details.")
         return repeated, False
-    enabled(company)
-    setup = PayableSetup.objects.filter(company=company).first()
-    if not setup:
-        raise ValidationError("Configure supplier accounting accounts first.")
+    setup = company_setup(company)
     posting_date = company_day(company)
     with localcontext() as context:
         context.prec = 48
@@ -202,7 +295,7 @@ def post(
             receipt = get_object_or_404(
                 GoodsReceipt.objects.select_related("order"), company=company, pk=source_id
             )
-            if receipt.reversed_at or active(rows).filter(receipt=receipt, kind="bill").exists():
+            if receipt.reversed_at or receipt_bills(company_id, receipt.pk).exists():
                 raise LedgerConflict("Select an active receipt without a supplier bill.")
             accrual, service, clearing, _ = source_cost(ledger, receipt)
         else:
@@ -217,9 +310,7 @@ def post(
                     or active(rows).filter(stock_return=stock_return).exists()
                 ):
                     raise LedgerConflict("Select an active supplier return without a credit note.")
-                source_bill = (
-                    active(rows).filter(receipt_id=stock_return.receipt_id, kind="bill").first()
-                )
+                source_bill = return_bill(company_id, stock_return.receipt)
                 if not source_bill:
                     raise LedgerConflict("Post the supplier bill before recording its credit note.")
                 stock = get_object_or_404(
@@ -238,7 +329,7 @@ def post(
                 )
                 if (
                     StockDocument.objects.filter(
-                        receipt_id=source_bill.receipt_id,
+                        receipt_id__in=bill_receipt_ids(source_bill),
                         kind="supplier_return",
                         reversed_at__isnull=True,
                     )
@@ -248,7 +339,7 @@ def post(
                     raise LedgerConflict(
                         "Record the credit notes for active supplier returns before paying."
                     )
-            receipt = source_bill.receipt
+            receipt = stock_return.receipt if stock_return else source_bill.receipt
         if ledger.currency != receipt.order.currency or company.currency != ledger.currency:
             raise ValidationError(
                 "Supplier accounting requires a matching order and ledger currency."
@@ -257,7 +348,8 @@ def post(
             raise ValidationError(
                 "Use separate accounts for supplier payables and receipt accrual."
             )
-        if rows.filter(receipt=receipt, journal__entry_date__gt=posting_date).exists():
+        touched = bill_receipt_ids(source_bill) if source_bill else {receipt.pk}
+        if receipt_dates(rows, touched, posting_date).exists():
             raise LedgerConflict("Supplier posting dates cannot move backwards for this receipt.")
         supplier_id = receipt.order.supplier_id
         if active(rows).filter(supplier_id=supplier_id, kind=kind, reference=reference).exists():
@@ -284,6 +376,162 @@ def post(
         return write_entry(actor, company, ledger, posting_date, row, clearing), True
 
 
+def matched_lines(company, ledger, selected):
+    lines = list(
+        ReceiptLine.objects.filter(company=company, pk__in=selected)
+        .select_related("receipt__order", "item", "unit", "order_line")
+        .order_by("receipt_id", "order_line__position")
+    )
+    if len(lines) != len(selected):
+        raise ValidationError("Select receipt lines from this company.")
+    receipts = {line.receipt_id: line.receipt for line in lines}
+    anchor = lines[0].receipt
+    supplier = anchor.order.supplier_id
+    if (
+        any(
+            receipt.reversed_at
+            or receipt.order.supplier_id != supplier
+            or receipt.order.currency != ledger.currency
+            for receipt in receipts.values()
+        )
+        or company.currency != ledger.currency
+    ):
+        raise ValidationError(
+            "Use active receipts for one supplier in the company ledger currency."
+        )
+    if active_bills(company.pk).filter(receipt_id__in=receipts, has_matches=False).exists():
+        raise LedgerConflict("A selected receipt already has a full supplier bill.")
+    if StockDocument.objects.filter(
+        company=company, receipt_id__in=receipts, kind="supplier_return", reversed_at__isnull=True
+    ).exists():
+        raise LedgerConflict("Use the whole-receipt workflow for a receipt with an active return.")
+
+    already = matched_quantities(company.pk, [line.pk for line in lines])
+    costs = {
+        line_id: (cost, clearing)
+        for line_id, cost, clearing in StockValue.objects.filter(
+            company=company,
+            movement__receipt_line_id__in=selected,
+            movement__kind="receipt",
+            posting__finalized=True,
+        ).values_list(
+            "movement__receipt_line_id", "value_delta", "posting__setup__clearing_account_id"
+        )
+    }
+    matches = []
+    clearing_account = None
+    for line in lines:
+        quantity = selected[line.pk]
+        previous = already.get(line.pk, Decimal(0))
+        if quantity != quantity.quantize(Decimal(1).scaleb(-line.unit.decimal_places)):
+            raise ValidationError("A matched quantity exceeds the item's unit precision.")
+        if previous + quantity > line.quantity:
+            raise LedgerConflict("A matched quantity exceeds the unbilled receipt quantity.")
+        decimals = ledger.decimal_places
+        if line.item.kind == "stock":
+            if line.pk not in costs:
+                raise LedgerConflict("Stock lines require a finalized receipt valuation.")
+            total, clearing_account = costs[line.pk]
+        else:
+            total = rounded(line.quantity * line.order_line.unit_price, decimals)
+        allocated = cumulative_share(total, line.quantity, previous, quantity, decimals)
+        matches.append(
+            PayableMatch(
+                company=company,
+                receipt_line=line,
+                quantity=quantity,
+                accrual=allocated if line.item.kind == "stock" else Decimal(0),
+                service_cost=allocated if line.item.kind == "service" else Decimal(0),
+            )
+        )
+    return anchor, set(receipts), clearing_account, matches
+
+
+@transaction.atomic
+def post_matched_bill(actor, company_id, client_token, reference, amount, due_date, lines, note=""):
+    from purchasing.fulfillment import decimal_value
+
+    company = lock(actor, company_id, "payables.post")
+    require_permission(actor, company_id, "payables.read")
+    ledger = ledger_for(company)
+    reference, amount = payable_reference(reference), money(amount, ledger.decimal_places)
+    due_date, note = day(due_date), text(note, 1000, "Note", False)
+    if not amount or not isinstance(lines, (list, tuple)) or not 1 <= len(lines) <= 50:
+        raise ValidationError("Supply a positive invoice total and 1–50 receipt lines.")
+
+    selected = {}
+    for line in lines:
+        try:
+            line_id = UUID(str(line["receipt_line_id"]))
+            quantity = line["quantity"]
+        except (KeyError, TypeError, ValueError) as error:
+            raise ValidationError("Each match requires a receipt line and quantity.") from error
+        if line_id in selected:
+            raise ValidationError("Select each receipt line once.")
+        selected[line_id] = decimal_value(quantity, 6, Decimal("1e12"))
+    creation_hash = digest(
+        actor,
+        {
+            "kind": "matched_bill",
+            "reference": reference,
+            "amount": format(amount, ".4f"),
+            "due": due_date,
+            "note": note,
+            "lines": sorted((str(key), format(qty, ".6f")) for key, qty in selected.items()),
+        },
+    )
+    rows = PayableEntry.objects.filter(company=company)
+    if repeat := repeated_entry(rows, client_token, creation_hash):
+        return repeat, False
+    setup = company_setup(company)
+    posting_date = company_day(company)
+    with localcontext() as context:
+        context.prec = 48
+        anchor, receipts, clearing, matches = matched_lines(company, ledger, selected)
+        if (
+            active_bills(company_id)
+            .filter(supplier_id=anchor.order.supplier_id, reference=reference)
+            .exists()
+        ):
+            raise LedgerConflict("This supplier reference has already been recorded.")
+        if receipt_dates(rows, receipts, posting_date).exists():
+            raise LedgerConflict(
+                "Supplier posting dates cannot move backwards for a matched receipt."
+            )
+        bill = PayableEntry(
+            company=company,
+            setup=setup,
+            supplier_id=anchor.order.supplier_id,
+            supplier_name=anchor.order.supplier_snapshot["name"],
+            receipt=anchor,
+            has_matches=True,
+            kind="bill",
+            reference=reference,
+            note=note,
+            amount=amount,
+            due_date=due_date,
+            accrual=money(sum(line.accrual for line in matches), ledger.decimal_places),
+            service_cost=money(sum(line.service_cost for line in matches), ledger.decimal_places),
+            client_token=client_token,
+            creation_hash=creation_hash,
+            created_by=actor,
+        )
+        return write_entry(
+            actor, company, ledger, posting_date, bill, clearing, matches=matches
+        ), True
+
+
+def later_match_exists(bill):
+    original = bill.matches.filter(
+        receipt_line_id=OuterRef("receipt_line_id"), pk__lt=OuterRef("pk")
+    )
+    return (
+        PayableMatch.objects.filter(bill__in=active_bills(bill.company_id))
+        .filter(Exists(original))
+        .exists()
+    )
+
+
 @transaction.atomic
 def reverse(actor, company_id, record_id, client_token, note):
     company = lock(actor, company_id, "payables.reverse")
@@ -304,7 +552,10 @@ def reverse(actor, company_id, record_id, client_token, note):
             "Reverse the active credit notes and payments before reversing the bill."
         )
     posting_date = company_day(company)
-    if rows.filter(receipt=source.receipt, journal__entry_date__gt=posting_date).exists():
+    bill = source if source.kind == "bill" else source.bill
+    if source.has_matches and later_match_exists(source):
+        raise LedgerConflict("Reverse later matched bills for these receipt lines first.")
+    if receipt_dates(rows, bill_receipt_ids(bill), posting_date).exists():
         raise LedgerConflict("Supplier posting dates cannot move backwards for this receipt.")
     row = PayableEntry(
         company=company,
@@ -312,6 +563,7 @@ def reverse(actor, company_id, record_id, client_token, note):
         supplier_id=source.supplier_id,
         supplier_name=source.supplier_name,
         receipt_id=source.receipt_id,
+        has_matches=source.has_matches,
         bill_id=source.bill_id,
         stock_return_id=source.stock_return_id,
         kind=source.kind,
@@ -331,8 +583,13 @@ def reverse(actor, company_id, record_id, client_token, note):
     ), True
 
 
-def check_source_reversal(company, **source):
-    if active(PayableEntry.objects.filter(company=company, **source)).exists():
+def check_source_reversal(company, *, receipt=None, stock_return=None):
+    linked = (
+        receipt_bills(company.pk, receipt.pk)
+        if receipt
+        else active(PayableEntry.objects.filter(company=company, stock_return=stock_return))
+    )
+    if linked.exists():
         raise LedgerConflict(
             "Reverse the linked supplier accounting records before correcting this stock source."
         )

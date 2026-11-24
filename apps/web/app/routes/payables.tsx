@@ -18,6 +18,7 @@ const labels = {
   payment: "Payment",
 } as const;
 type Entry = S["PayableRead"];
+type Match = S["MatchedLineInputRequest"];
 
 export default function Payables() {
   const c = useCompany(),
@@ -33,6 +34,7 @@ export default function Payables() {
   const scope = [c.tenant.id, c.company.id];
   const selected = params.get("entry");
   const receiptId = params.get("receipt");
+  const matching = params.get("match") === "1";
   const setup = useQuery({
     queryKey: ["payables", ...scope, "setup"],
     enabled: allowed,
@@ -58,9 +60,12 @@ export default function Payables() {
     queryKey: ["payables", ...scope, "entry", selected],
     enabled: allowed && !!selected && !!setup.data?.setup,
     queryFn: ({ signal }) =>
-      request<Entry>(path(`payables/${encodeURIComponent(selected!)}/`), {
-        signal,
-      }),
+      request<S["PayableDetailRead"]>(
+        path(`payables/${encodeURIComponent(selected!)}/`),
+        {
+          signal,
+        },
+      ),
   });
   const query = new URLSearchParams({ page: String(page), search });
   if (kind) query.set("kind", kind);
@@ -163,15 +168,28 @@ export default function Payables() {
               </dl>
             </details>
             {mayPost && (
-              <button
-                className="primary"
-                onClick={() => {
-                  setParams({});
-                  setSelectingReceipt(!selectingReceipt);
-                }}
-              >
-                Match a receipt
-              </button>
+              <div className="form-actions">
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setSelectingReceipt(false);
+                    setParams(matching ? {} : { match: "1" });
+                  }}
+                  aria-expanded={matching}
+                >
+                  Match invoice lines
+                </button>
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    setParams({});
+                    setSelectingReceipt(!selectingReceipt);
+                  }}
+                  aria-expanded={selectingReceipt}
+                >
+                  Match a receipt
+                </button>
+              </div>
             )}
             {selectingReceipt && mayPost && !receiptId && (
               <CompanyLookup
@@ -186,14 +204,21 @@ export default function Payables() {
           </section>
           {receiptId && receipt.error && <ErrorNotice error={receipt.error} />}
           {receiptId && receipt.isPending && <Loading />}
-          {receiptId && receipt.data && (
+          {matching && mayPost && (!receiptId || receipt.data) && (
+            <MatchedBillForm
+              key={receiptId ?? "new"}
+              initial={receiptId ? receipt.data : undefined}
+              onSaved={saved}
+            />
+          )}
+          {!matching && receiptId && receipt.data && (
             <section className="panel document-details">
               <h2>
                 {receipt.data.number} · {receipt.data.supplier_name}
               </h2>
               <ul>
-                {receipt.data.lines.map((row, i) => (
-                  <li key={i}>
+                {receipt.data.lines.map((row) => (
+                  <li key={row.id}>
                     {row.item} · {row.quantity} {row.unit}
                   </li>
                 ))}
@@ -212,6 +237,23 @@ export default function Payables() {
                 >
                   Open matched bill
                 </button>
+              ) : receipt.data.has_matched_lines ? (
+                receipt.data.lines.some(
+                  (line) => Number(line.remaining_quantity) > 0,
+                ) ? (
+                  mayPost && (
+                    <button
+                      className="primary"
+                      onClick={() =>
+                        setParams({ match: "1", receipt: receiptId })
+                      }
+                    >
+                      Match remaining quantities
+                    </button>
+                  )
+                ) : (
+                  <p>All quantities on this receipt are billed.</p>
+                )
               ) : (
                 mayPost && (
                   <PostingForm
@@ -410,12 +452,148 @@ function SetupForm({ onSaved }: { onSaved: () => Promise<void> }) {
   );
 }
 
+function MatchedBillForm({
+  initial,
+  onSaved,
+}: {
+  initial?: S["ReceiptMatchRead"];
+  onSaved: (row: Entry) => Promise<void>;
+}) {
+  const c = useCompany(),
+    [receipts, setReceipts] = useState(() => (initial ? [initial] : [])),
+    [quantities, setQuantities] = useState<Record<string, string>>({});
+  const supplier = receipts[0]?.supplier_id;
+  const lookup = useMutation({
+    mutationFn: (id: string) =>
+      request<S["ReceiptMatchRead"]>(
+        companyPath(c.tenant.id, c.company.id, `payables/receipts/${id}/`),
+      ),
+    onSuccess: (receipt) =>
+      setReceipts((current) =>
+        current.some(({ id }) => id === receipt.id)
+          ? current
+          : [...current, receipt],
+      ),
+  });
+  const matches = receipts.flatMap((receipt) =>
+    receipt.lines.flatMap(({ id }) =>
+      quantities[id] ? [{ receipt_line_id: id, quantity: quantities[id] }] : [],
+    ),
+  );
+  const valid =
+    matches.length >= 1 &&
+    matches.length <= 50 &&
+    receipts.every((receipt) =>
+      receipt.lines.every(({ id, remaining_quantity }) => {
+        const quantity = quantities[id];
+        return (
+          !quantity ||
+          (/^[0-9]+([.][0-9]{1,6})?$/.test(quantity) &&
+            Number(quantity) > 0 &&
+            Number(quantity) <= Number(remaining_quantity))
+        );
+      }),
+    );
+  return (
+    <section className="panel document-details">
+      <h2>Match supplier invoice lines</h2>
+      <p>
+        Choose receipts from one supplier. Enter a quantity only for the lines
+        on this invoice.
+      </p>
+      <CompanyLookup
+        key={supplier ?? "all"}
+        endpoint={
+          supplier
+            ? `payables/receipts/?line_matching=true&supplier_id=${supplier}`
+            : "payables/receipts/?line_matching=true"
+        }
+        label="Unbilled receipts"
+        onSelect={(choice) => {
+          if (
+            !lookup.isPending &&
+            !receipts.some(({ id }) => id === choice.id)
+          ) {
+            lookup.mutate(choice.id);
+          }
+        }}
+      />
+      {lookup.isPending && <Loading />}
+      {lookup.error && <ErrorNotice error={lookup.error} />}
+      {receipts.map((receipt) => (
+        <fieldset key={receipt.id}>
+          <legend>
+            {receipt.number} · {receipt.supplier_name}
+          </legend>
+          <button
+            className="secondary"
+            type="button"
+            onClick={() => {
+              setReceipts((current) =>
+                current.filter(({ id }) => id !== receipt.id),
+              );
+              setQuantities((current) =>
+                Object.fromEntries(
+                  Object.entries(current).filter(
+                    ([id]) => !receipt.lines.some((line) => line.id === id),
+                  ),
+                ),
+              );
+            }}
+          >
+            Remove {receipt.number}
+          </button>
+          {receipt.lines
+            .filter((line) => Number(line.remaining_quantity) > 0)
+            .map((line) => (
+              <label key={line.id}>
+                <span>
+                  {line.item} · {line.remaining_quantity} {line.unit} unbilled
+                </span>
+                <input
+                  aria-label={`Quantity for ${line.item} on ${receipt.number}`}
+                  inputMode="decimal"
+                  maxLength={19}
+                  value={quantities[line.id] ?? ""}
+                  onChange={(event) =>
+                    setQuantities({
+                      ...quantities,
+                      [line.id]: event.target.value,
+                    })
+                  }
+                />
+              </label>
+            ))}
+          {receipt.lines.every(
+            (line) => Number(line.remaining_quantity) === 0,
+          ) && <p>All quantities on this receipt are billed.</p>}
+        </fieldset>
+      ))}
+      {matches.length > 0 && !valid && (
+        <p role="status">
+          Use up to 50 lines with positive quantities within the unbilled
+          amounts and up to six decimal places.
+        </p>
+      )}
+      {receipts.length > 0 && (
+        <PostingForm
+          kind="bill"
+          source=""
+          matches={matches}
+          ready={valid && !lookup.isPending}
+          onSaved={onSaved}
+        />
+      )}
+    </section>
+  );
+}
+
 function EntryPanel({
   row,
   onSelect,
   onSaved,
 }: {
-  row: Entry;
+  row: S["PayableDetailRead"];
   onSelect: (id: string) => void;
   onSaved: (row: Entry) => Promise<void>;
 }) {
@@ -453,7 +631,9 @@ function EntryPanel({
         {row.reverses_id ? " reversal" : ""}
       </h2>
       <p>
-        {row.supplier_name} · {row.receipt_number} · {row.entry_date}
+        {row.supplier_name} ·{" "}
+        {row.has_matches ? "Matched invoice" : row.receipt_number} ·{" "}
+        {row.entry_date}
         {date}
       </p>
       <p>
@@ -469,6 +649,40 @@ function EntryPanel({
         <p>Supplier credit remaining. This bill has no payment due.</p>
       )}
       <p className="preserve-text">{row.note}</p>
+      {row.matches.length > 0 && (
+        <div className="table-scroll">
+          <table>
+            <caption>Matched receipt lines</caption>
+            <thead>
+              <tr>
+                <th scope="col">Receipt</th>
+                <th scope="col">Item</th>
+                <th scope="col">Quantity</th>
+                <th scope="col">Matched cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {row.matches.map((line) => (
+                <tr key={line.receipt_line_id}>
+                  <td>{line.receipt_number}</td>
+                  <td>{line.item}</td>
+                  <td>
+                    {line.quantity} {line.unit}
+                  </td>
+                  <td>
+                    {amountText(
+                      line.accrual === "0.0000"
+                        ? line.service_cost
+                        : line.accrual,
+                      row,
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <div className="form-actions">
         <Link to={`../journals/${row.journal_id}`} relative="path">
           Open journal {row.number}
@@ -585,10 +799,14 @@ function EntryPanel({
 function PostingForm({
   kind,
   source,
+  matches,
+  ready = true,
   onSaved,
 }: {
   kind: Entry["kind"] | "reverse";
   source: string;
+  matches?: Match[];
+  ready?: boolean;
   onSaved: (row: Entry) => Promise<void>;
 }) {
   const c = useCompany(),
@@ -603,7 +821,11 @@ function PostingForm({
         companyPath(
           c.tenant.id,
           c.company.id,
-          kind === "reverse" ? `payables/${source}/reverse/` : "payables/",
+          kind === "reverse"
+            ? `payables/${source}/reverse/`
+            : matches
+              ? "payables/matched-bills/"
+              : "payables/",
         ),
         {
           method: "POST",
@@ -611,8 +833,9 @@ function PostingForm({
             kind === "reverse"
               ? { client_token: token, note }
               : {
-                  kind,
-                  source_id: source,
+                  ...(matches
+                    ? { lines: matches }
+                    : { kind, source_id: source }),
                   client_token: token,
                   reference,
                   amount,
@@ -626,16 +849,17 @@ function PostingForm({
   });
   function submit(event: FormEvent) {
     event.preventDefault();
-    mutation.mutate();
+    if (ready && !mutation.isPending) mutation.mutate();
   }
   return (
     <form className="settings-form" onSubmit={submit}>
-      {kind === "bill" && (
+      {kind === "bill" && !matches && (
         <p>
           The bill covers every quantity on this receipt. Enter the invoice
           total before tax.
         </p>
       )}
+      {matches && <p>Enter the invoice total before tax.</p>}
       {kind === "payment" && (
         <p>
           Record a payment already made from the configured bank or cash
@@ -689,10 +913,12 @@ function PostingForm({
         />
       </label>
       {mutation.error && <ErrorNotice error={mutation.error} />}
-      <button className="primary" disabled={mutation.isPending}>
+      <button className="primary" disabled={mutation.isPending || !ready}>
         {kind === "reverse"
           ? "Confirm reversal"
-          : `Post ${labels[kind].toLowerCase()}`}
+          : matches
+            ? "Post matched bill"
+            : `Post ${labels[kind].toLowerCase()}`}
       </button>
     </form>
   );

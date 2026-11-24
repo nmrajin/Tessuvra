@@ -10,7 +10,7 @@ from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from accounting.payables import check_source_reversal
+from accounting.payables import check_source_reversal, return_bill
 from accounting.valuation import post_stock, require_reversible_cost
 from foundation.access import require_permission
 from foundation.services import audit
@@ -233,6 +233,7 @@ def post_document(
         check_version(receipt, receipt_version)
         if receipt.reversed_at or not receipt.warehouse_id:
             raise RequisitionConflict("Return stock from a posted goods receipt.")
+        return_bill(company_id, receipt)
         source = receipt.warehouse
         selected = list(
             receipt.lines.filter(pk__in=quantities).select_related("item", "unit", "order_line")

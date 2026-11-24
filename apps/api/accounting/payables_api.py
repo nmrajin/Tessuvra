@@ -4,6 +4,7 @@ from decimal import Decimal, localcontext
 from django.db.models import (
     Case,
     DecimalField,
+    Exists,
     ExpressionWrapper,
     F,
     OuterRef,
@@ -26,8 +27,17 @@ from masters.api import ERRORS, page_schema
 from purchasing.models import GoodsReceipt, ReceiptLine, StockDocument
 
 from .api import AccountRead, ListQuery, validate
-from .models import JournalLine, PayableEntry, PayableSetup, StockPosting
-from .payables import configure, post, reverse, source_cost
+from .models import JournalLine, PayableEntry, PayableMatch, PayableSetup, StockPosting
+from .payables import (
+    active_bills,
+    bill_receipt_ids,
+    configure,
+    matched_quantities,
+    post,
+    post_matched_bill,
+    reverse,
+    source_cost,
+)
 from .services import ledger_for, report_scope
 from .settlements import active, settlement_effect
 
@@ -72,6 +82,22 @@ class PayableReverseInput(StrictInput, serializers.Serializer):
     note = serializers.CharField(max_length=1000)
 
 
+class MatchedLineInput(StrictInput, serializers.Serializer):
+    receipt_line_id = serializers.UUIDField()
+    quantity = serializers.DecimalField(
+        max_digits=18, decimal_places=6, min_value=Decimal(".000001")
+    )
+
+
+class MatchedBillInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    reference = serializers.CharField(max_length=100)
+    amount = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(".0001"))
+    due_date = serializers.DateField()
+    note = serializers.CharField(max_length=1000, default="", allow_blank=True)
+    lines = MatchedLineInput(many=True, min_length=1, max_length=50)
+
+
 class PayableQuery(ListQuery):
     kind = serializers.ChoiceField(choices=PayableEntry.Kind.choices, required=False)
     bill_id = serializers.UUIDField(required=False)
@@ -107,6 +133,7 @@ class PayableRead(serializers.ModelSerializer):
             "reference",
             "receipt_id",
             "receipt_number",
+            "has_matches",
             "bill_id",
             "amount",
             "accrual",
@@ -121,9 +148,42 @@ class PayableRead(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class PayableMatchRead(serializers.ModelSerializer):
+    receipt_line_id = serializers.UUIDField(read_only=True)
+    receipt_id = serializers.UUIDField(source="receipt_line.receipt_id", read_only=True)
+    receipt_number = serializers.CharField(source="receipt_line.receipt.number", read_only=True)
+    item = serializers.CharField(
+        source="receipt_line.order_line.snapshot.item_name", read_only=True
+    )
+    unit = serializers.CharField(source="receipt_line.unit.code", read_only=True)
+
+    class Meta:
+        model = PayableMatch
+        fields = [
+            "receipt_line_id",
+            "receipt_id",
+            "receipt_number",
+            "item",
+            "unit",
+            "quantity",
+            "accrual",
+            "service_cost",
+        ]
+        read_only_fields = fields
+
+
+class PayableDetailRead(PayableRead):
+    matches = PayableMatchRead(many=True, read_only=True)
+
+    class Meta(PayableRead.Meta):
+        fields = [*PayableRead.Meta.fields, "matches"]
+
+
 class ReceiptMatchLine(serializers.Serializer):
+    id = serializers.UUIDField()
     item = serializers.CharField()
     quantity = serializers.DecimalField(max_digits=18, decimal_places=6)
+    remaining_quantity = serializers.DecimalField(max_digits=18, decimal_places=6)
     unit = serializers.CharField()
 
 
@@ -131,12 +191,14 @@ class ReceiptMatchRead(serializers.Serializer):
     id = serializers.UUIDField()
     number = serializers.CharField()
     supplier_name = serializers.CharField()
+    supplier_id = serializers.UUIDField()
     accrual = serializers.DecimalField(max_digits=38, decimal_places=4)
     service_cost = serializers.DecimalField(max_digits=38, decimal_places=4)
     currency = serializers.CharField()
     decimal_places = serializers.IntegerField()
     lines = ReceiptMatchLine(many=True)
     active_bill_id = serializers.UUIDField(allow_null=True)
+    has_matched_lines = serializers.BooleanField()
 
 
 class PendingCreditRead(serializers.Serializer):
@@ -226,11 +288,17 @@ class PayableList(TenantAPIView):
         query = validate(PayableQuery, request.query_params.dict())
         rows = payable_rows(company_id)
         if search := query.get("search"):
+            matching_receipts = PayableMatch.objects.filter(
+                company_id=company_id,
+                bill_id=OuterRef("pk"),
+                receipt_line__receipt__number__icontains=search,
+            )
             rows = rows.filter(
                 Q(reference__icontains=search)
                 | Q(supplier_name__icontains=search)
                 | Q(journal__number__icontains=search)
                 | Q(receipt__number__icontains=search)
+                | Exists(matching_receipts)
             )
         if kind := query.get("kind"):
             rows = rows.filter(kind=kind)
@@ -256,13 +324,33 @@ class PayableList(TenantAPIView):
         )
 
 
+class MatchedBillView(TenantAPIView):
+    @extend_schema(
+        operation_id="payables_post_matched_bill",
+        request=MatchedBillInput,
+        responses={200: PayableRead, 201: PayableRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        authorize(request.user, company_id)
+        row, created = post_matched_bill(
+            request.user, company_id, **validate(MatchedBillInput, request.data)
+        )
+        return Response(
+            PayableRead(details(payable_rows(company_id)).get(pk=row.pk)).data,
+            status=201 if created else 200,
+        )
+
+
 class PayableDetail(TenantAPIView):
-    @extend_schema(operation_id="payables_retrieve", responses={200: PayableRead, **ERRORS})
+    @extend_schema(operation_id="payables_retrieve", responses={200: PayableDetailRead, **ERRORS})
     def get(self, request, company_id, record_id):
         authorize(request.user, company_id)
-        return Response(
-            PayableRead(get_object_or_404(details(payable_rows(company_id)), pk=record_id)).data
+        rows = details(payable_rows(company_id)).prefetch_related(
+            "matches__receipt_line__receipt",
+            "matches__receipt_line__order_line",
+            "matches__receipt_line__unit",
         )
+        return Response(PayableDetailRead(get_object_or_404(rows, pk=record_id)).data)
 
 
 class PayableReverse(TenantAPIView):
@@ -298,28 +386,38 @@ class PayableReceipt(TenantAPIView):
             )
             ledger = ledger_for(member.company)
             accrual, service, _, lines = source_cost(ledger, receipt)
+            billed = (
+                active_bills(company_id)
+                .filter(receipt=receipt, has_matches=False)
+                .values_list("id", flat=True)
+                .first()
+            )
+            allocated = matched_quantities(company_id, [line.pk for line in lines])
             return Response(
                 ReceiptMatchRead(
                     {
                         "id": receipt.pk,
                         "number": receipt.number,
                         "supplier_name": receipt.order.supplier_snapshot["name"],
+                        "supplier_id": receipt.order.supplier_id,
                         "accrual": accrual,
                         "service_cost": service,
                         "currency": ledger.currency,
                         "decimal_places": ledger.decimal_places,
                         "lines": [
                             {
+                                "id": line.pk,
                                 "item": line.order_line.snapshot["item_name"],
                                 "quantity": line.quantity,
+                                "remaining_quantity": Decimal(0)
+                                if billed
+                                else line.quantity - allocated.get(line.pk, Decimal(0)),
                                 "unit": line.unit.code,
                             }
                             for line in lines
                         ],
-                        "active_bill_id": active(payable_rows(company_id))
-                        .filter(receipt=receipt, kind="bill")
-                        .values_list("id", flat=True)
-                        .first(),
+                        "active_bill_id": billed,
+                        "has_matched_lines": bool(allocated),
                     }
                 ).data
             )
@@ -341,7 +439,7 @@ class PendingCredits(TenantAPIView):
         )
         returns = StockDocument.objects.filter(
             company_id=company_id,
-            receipt_id=bill.receipt_id,
+            receipt_id__in=bill_receipt_ids(bill),
             kind="supplier_return",
             reversed_at__isnull=True,
         ).exclude(pk__in=credited)
@@ -400,16 +498,32 @@ class BillableReceiptRead(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class BillableReceiptQuery(ListQuery):
+    supplier_id = serializers.UUIDField(required=False)
+    line_matching = serializers.BooleanField(required=False)
+
+
 class BillableReceipts(TenantAPIView):
     @extend_schema(
         operation_id="payables_billable_receipts",
-        parameters=[ListQuery],
+        parameters=[BillableReceiptQuery],
         responses={200: page_schema("BillableReceiptPage", BillableReceiptRead), **ERRORS},
     )
     def get(self, request, company_id):
         authorize(request.user, company_id)
-        query = validate(ListQuery, request.query_params.dict())
-        billed = active(payable_rows(company_id)).filter(kind="bill").values("receipt_id")
+        query = validate(BillableReceiptQuery, request.query_params.dict())
+        bills = active_bills(company_id)
+        billed = bills.filter(has_matches=False).values("receipt_id")
+        available = (
+            ReceiptLine.objects.filter(receipt_id=OuterRef("pk"))
+            .annotate(
+                matched=Coalesce(
+                    Sum("payable_matches__quantity", filter=Q(payable_matches__bill__in=bills)),
+                    Value(Decimal(0)),
+                )
+            )
+            .filter(quantity__gt=F("matched"))
+        )
         valued = StockPosting.objects.filter(
             company_id=company_id, is_reversal=False, finalized=True, receipt_id__isnull=False
         ).values("receipt_id")
@@ -420,8 +534,19 @@ class BillableReceipts(TenantAPIView):
             GoodsReceipt.objects.filter(company_id=company_id, reversed_at__isnull=True)
             .exclude(pk__in=billed)
             .filter(Q(pk__in=valued) | ~Q(pk__in=stock))
+            .filter(Exists(available))
             .select_related("order")
         )
+        if supplier_id := query.get("supplier_id"):
+            receipts = receipts.filter(order__supplier_id=supplier_id)
+        if query.get("line_matching"):
+            active_returns = StockDocument.objects.filter(
+                company_id=company_id,
+                receipt_id=OuterRef("pk"),
+                kind="supplier_return",
+                reversed_at__isnull=True,
+            )
+            receipts = receipts.filter(~Exists(active_returns))
         if search := query.get("search"):
             receipts = receipts.filter(
                 Q(number__icontains=search)

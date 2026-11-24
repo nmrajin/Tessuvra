@@ -16,6 +16,7 @@ from .api import (
 )
 from .payables_api import (
     BillableReceipts,
+    MatchedBillView,
     PayableDetail,
     PayableList,
     PayableReceipt,
@@ -64,6 +65,7 @@ urlpatterns = [
     path(prefix + "receivables/<uuid:record_id>/reverse/", ReceivableReverse.as_view()),
     path(prefix + "payable-setup/", PayableSetupView.as_view()),
     path(prefix + "payables/", PayableList.as_view()),
+    path(prefix + "payables/matched-bills/", MatchedBillView.as_view()),
     path(prefix + "payables/receipts/", BillableReceipts.as_view()),
     path(prefix + "payables/summary/", PayableSummary.as_view()),
     path(prefix + "payables/aging/", SupplierAging.as_view()),

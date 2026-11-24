@@ -350,6 +350,7 @@ class PayableEntry(TenantOwned):
     supplier = models.ForeignKey("masters.Partner", on_delete=models.PROTECT)
     supplier_name = models.CharField(max_length=160)
     receipt = models.ForeignKey("purchasing.GoodsReceipt", on_delete=models.PROTECT)
+    has_matches = models.BooleanField(default=False)
     bill = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="settlements"
     )
@@ -386,6 +387,9 @@ class PayableEntry(TenantOwned):
             models.UniqueConstraint(fields=["id", "company", "tenant"], name="payable_entry_scope"),
             models.UniqueConstraint(fields=["company", "client_token"], name="payable_retry"),
             models.CheckConstraint(
+                condition=Q(has_matches=False) | Q(kind="bill"), name="payable_matches_bill_only"
+            ),
+            models.CheckConstraint(
                 condition=Q(amount__gt=0, accrual__gte=0, service_cost__gte=0),
                 name="payable_amounts",
             ),
@@ -409,6 +413,29 @@ class PayableEntry(TenantOwned):
                     due_date__isnull=True,
                 ),
                 name="payable_source_kind",
+            ),
+        ]
+
+
+class PayableMatch(TenantOwned):
+    company = models.ForeignKey(Company, on_delete=models.PROTECT)
+    bill = models.ForeignKey(PayableEntry, on_delete=models.PROTECT, related_name="matches")
+    receipt_line = models.ForeignKey(
+        "purchasing.ReceiptLine", on_delete=models.PROTECT, related_name="payable_matches"
+    )
+    quantity = models.DecimalField(max_digits=18, decimal_places=6)
+    accrual = models.DecimalField(max_digits=24, decimal_places=4)
+    service_cost = models.DecimalField(max_digits=24, decimal_places=4)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["bill", "receipt_line"], name="supplier_match_line_once"
+            ),
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0, accrual__gte=0, service_cost__gte=0),
+                name="supplier_match_quantities",
             ),
         ]
 

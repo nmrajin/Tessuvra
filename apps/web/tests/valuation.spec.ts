@@ -341,6 +341,50 @@ test("valuation activation, source journals and reconciled costs use the real ba
         201,
       );
     }
+    await page.goto(root + "/payables");
+    await page.getByRole("button", { name: "Match invoice lines" }).click();
+    await page
+      .getByRole("button", {
+        name: `Select ${receipt.data.number}`,
+        exact: true,
+      })
+      .click();
+    const matchQuantity = page.getByRole("textbox", {
+      name: `Quantity for Valued item on ${receipt.data.number}`,
+    });
+    const postMatched = page.getByRole("button", { name: "Post matched bill" });
+    await expect(postMatched).toBeDisabled();
+    await matchQuantity.fill("3");
+    await expect(postMatched).toBeDisabled();
+    await matchQuantity.fill("1");
+    await page
+      .getByLabel("Supplier document reference", { exact: true })
+      .fill(`PART-${nonce}`);
+    await page.getByLabel("Amount", { exact: true }).fill("12.35");
+    await page.getByLabel("Invoice due date", { exact: true }).fill(today);
+    await scan(page);
+    await postMatched.click();
+    await expect(
+      page.getByRole("heading", { name: `Bill PART-${nonce}`, exact: true }),
+    ).toBeVisible();
+    const matched = page.getByRole("table", { name: "Matched receipt lines" });
+    await expect(
+      matched.getByRole("cell", { name: receipt.data.number, exact: true }),
+    ).toBeVisible();
+    await expect(
+      matched.getByRole("cell", { name: "12.35 BDT", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Reverse transaction" }).click();
+    await page
+      .getByLabel("Reversal reason")
+      .fill("Replace partial bill with full invoice");
+    await page.getByRole("button", { name: "Confirm reversal" }).click();
+    await expect(
+      page.getByRole("heading", {
+        name: `Bill PART-${nonce} reversal`,
+        exact: true,
+      }),
+    ).toBeVisible();
     await page.goto(root + `/payables?receipt=${receipt.data.id}`);
     await page
       .getByLabel("Supplier document reference", { exact: true })

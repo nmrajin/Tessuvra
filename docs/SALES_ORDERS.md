@@ -6,7 +6,7 @@ A confirmed order records an active company customer, one to fifty distinct stoc
 
 Confirmation allocates a company-local calendar-year number and commits with the lines and audit event. A submission token binds retries to the same actor and values. An authorized user can cancel a confirmed order with a reason using the opened version. Cancellation retains all lines, prices and history. Users can view or cancel existing orders after disabling the module. Django admin provides scoped inspection and a link to the operational workspace.
 
-PostgreSQL uses forced row policies, composite foreign keys and guards on both document tables. It rejects changes to confirmed lines and verifies line arithmetic and header totals at confirmation. The runtime check requires 42 protected tables and 41 guards. API and browser regressions exercise confirmation, retries, cancellation and history. PostgreSQL tests cover concurrent submissions and raw record guards.
+PostgreSQL uses forced row policies, composite foreign keys and guards on both document tables. It rejects changes to confirmed lines and verifies line arithmetic and header totals at confirmation. The runtime check requires 43 protected tables and 43 guards. API and browser regressions exercise confirmation, retries, cancellation and history. PostgreSQL tests cover concurrent submissions and raw record guards.
 
 ## Fulfillment
 

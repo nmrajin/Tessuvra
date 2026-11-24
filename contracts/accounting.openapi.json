@@ -1178,6 +1178,67 @@
         ],
         "type": "object"
       },
+      "MatchedBillInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "client_token": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "due_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/MatchedLineInputRequest"
+            },
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "client_token",
+          "due_date",
+          "lines",
+          "reference"
+        ],
+        "type": "object"
+      },
+      "MatchedLineInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "quantity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,12}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "receipt_line_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quantity",
+          "receipt_line_id"
+        ],
+        "type": "object"
+      },
       "OriginEnum": {
         "description": "* `manual` - Manual\n* `stock` - Stock\n* `payable` - Payable\n* `receivable` - Receivable",
         "enum": [
@@ -1187,6 +1248,151 @@
           "receivable"
         ],
         "type": "string"
+      },
+      "PayableDetailRead": {
+        "properties": {
+          "accrual": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "amount": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "bill_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "currency": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "decimal_places": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "due_date": {
+            "format": "date",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "entry_date": {
+            "format": "date",
+            "readOnly": true,
+            "type": "string"
+          },
+          "has_matches": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "readOnly": true,
+            "type": "string"
+          },
+          "journal_id": {
+            "format": "uuid",
+            "readOnly": true,
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayableKindEnum"
+              }
+            ],
+            "readOnly": true
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/PayableMatchRead"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "note": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "number": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "outstanding": {
+            "format": "decimal",
+            "nullable": true,
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "receipt_id": {
+            "format": "uuid",
+            "readOnly": true,
+            "type": "string"
+          },
+          "receipt_number": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "reference": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "reversal_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "reverses_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "service_cost": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "supplier_name": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "accrual",
+          "amount",
+          "bill_id",
+          "currency",
+          "decimal_places",
+          "due_date",
+          "entry_date",
+          "has_matches",
+          "id",
+          "journal_id",
+          "kind",
+          "matches",
+          "note",
+          "number",
+          "outstanding",
+          "receipt_id",
+          "receipt_number",
+          "reference",
+          "reversal_id",
+          "reverses_id",
+          "service_cost",
+          "supplier_name"
+        ],
+        "type": "object"
       },
       "PayableInputRequest": {
         "additionalProperties": false,
@@ -1239,6 +1445,61 @@
           "payment"
         ],
         "type": "string"
+      },
+      "PayableMatchRead": {
+        "properties": {
+          "accrual": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "item": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "quantity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,12}(?:\\.\\d{0,6})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "receipt_id": {
+            "format": "uuid",
+            "readOnly": true,
+            "type": "string"
+          },
+          "receipt_line_id": {
+            "format": "uuid",
+            "readOnly": true,
+            "type": "string"
+          },
+          "receipt_number": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "service_cost": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "unit": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "accrual",
+          "item",
+          "quantity",
+          "receipt_id",
+          "receipt_line_id",
+          "receipt_number",
+          "service_cost",
+          "unit"
+        ],
+        "type": "object"
       },
       "PayablePage": {
         "properties": {
@@ -1308,6 +1569,10 @@
             "format": "date",
             "readOnly": true,
             "type": "string"
+          },
+          "has_matches": {
+            "readOnly": true,
+            "type": "boolean"
           },
           "id": {
             "format": "uuid",
@@ -1386,6 +1651,7 @@
           "decimal_places",
           "due_date",
           "entry_date",
+          "has_matches",
           "id",
           "journal_id",
           "kind",
@@ -1955,10 +2221,19 @@
       },
       "ReceiptMatchLine": {
         "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "item": {
             "type": "string"
           },
           "quantity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,12}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "remaining_quantity": {
             "format": "decimal",
             "pattern": "^-?\\d{0,12}(?:\\.\\d{0,6})?$",
             "type": "string"
@@ -1968,8 +2243,10 @@
           }
         },
         "required": [
+          "id",
           "item",
           "quantity",
+          "remaining_quantity",
           "unit"
         ],
         "type": "object"
@@ -1992,6 +2269,9 @@
           "decimal_places": {
             "type": "integer"
           },
+          "has_matched_lines": {
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -2010,6 +2290,10 @@
             "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
             "type": "string"
           },
+          "supplier_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "supplier_name": {
             "type": "string"
           }
@@ -2019,10 +2303,12 @@
           "active_bill_id",
           "currency",
           "decimal_places",
+          "has_matched_lines",
           "id",
           "lines",
           "number",
           "service_cost",
+          "supplier_id",
           "supplier_name"
         ],
         "type": "object"
@@ -5540,6 +5826,121 @@
         ]
       }
     },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/matched-bills/": {
+      "post": {
+        "operationId": "payables_post_matched_bill",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchedBillInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchedBillInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchedBillInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayableRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayableRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "payables"
+        ]
+      }
+    },
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/receipts/": {
       "get": {
         "operationId": "payables_billable_receipts",
@@ -5555,6 +5956,13 @@
           },
           {
             "in": "query",
+            "name": "line_matching",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "schema": {
               "minimum": 1,
@@ -5566,6 +5974,14 @@
             "name": "search",
             "schema": {
               "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supplier_id",
+            "schema": {
+              "format": "uuid",
               "type": "string"
             }
           },
@@ -5857,7 +6273,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PayableRead"
+                  "$ref": "#/components/schemas/PayableDetailRead"
                 }
               }
             },

@@ -228,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/matched-bills/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["payables_post_matched_bill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/receipts/": {
         parameters: {
             query?: never;
@@ -922,6 +938,24 @@ export interface components {
             /** @default  */
             memo: string;
         };
+        MatchedBillInputRequest: {
+            /** Format: decimal */
+            amount: string;
+            /** Format: uuid */
+            client_token: string;
+            /** Format: date */
+            due_date: string;
+            lines: components["schemas"]["MatchedLineInputRequest"][];
+            /** @default  */
+            note: string;
+            reference: string;
+        };
+        MatchedLineInputRequest: {
+            /** Format: decimal */
+            quantity: string;
+            /** Format: uuid */
+            receipt_line_id: string;
+        };
         /**
          * @description * `manual` - Manual
          *     * `stock` - Stock
@@ -930,6 +964,42 @@ export interface components {
          * @enum {string}
          */
         OriginEnum: "manual" | "stock" | "payable" | "receivable";
+        PayableDetailRead: {
+            /** Format: decimal */
+            readonly accrual: string;
+            /** Format: decimal */
+            readonly amount: string;
+            /** Format: uuid */
+            readonly bill_id: string | null;
+            readonly currency: string;
+            readonly decimal_places: number;
+            /** Format: date */
+            readonly due_date: string | null;
+            /** Format: date */
+            readonly entry_date: string;
+            readonly has_matches: boolean;
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly journal_id: string;
+            readonly kind: components["schemas"]["PayableKindEnum"];
+            readonly matches: components["schemas"]["PayableMatchRead"][];
+            readonly note: string;
+            readonly number: string;
+            /** Format: decimal */
+            readonly outstanding: string | null;
+            /** Format: uuid */
+            readonly receipt_id: string;
+            readonly receipt_number: string;
+            readonly reference: string;
+            /** Format: uuid */
+            readonly reversal_id: string | null;
+            /** Format: uuid */
+            readonly reverses_id: string | null;
+            /** Format: decimal */
+            readonly service_cost: string;
+            readonly supplier_name: string;
+        };
         PayableInputRequest: {
             /** Format: decimal */
             amount: string;
@@ -951,6 +1021,21 @@ export interface components {
          * @enum {string}
          */
         PayableKindEnum: "bill" | "credit" | "payment";
+        PayableMatchRead: {
+            /** Format: decimal */
+            readonly accrual: string;
+            readonly item: string;
+            /** Format: decimal */
+            readonly quantity: string;
+            /** Format: uuid */
+            readonly receipt_id: string;
+            /** Format: uuid */
+            readonly receipt_line_id: string;
+            readonly receipt_number: string;
+            /** Format: decimal */
+            readonly service_cost: string;
+            readonly unit: string;
+        };
         PayablePage: {
             count: number;
             /** Format: uri */
@@ -972,6 +1057,7 @@ export interface components {
             readonly due_date: string | null;
             /** Format: date */
             readonly entry_date: string;
+            readonly has_matches: boolean;
             /** Format: uuid */
             readonly id: string;
             /** Format: uuid */
@@ -1135,9 +1221,13 @@ export interface components {
             version: number;
         };
         ReceiptMatchLine: {
+            /** Format: uuid */
+            id: string;
             item: string;
             /** Format: decimal */
             quantity: string;
+            /** Format: decimal */
+            remaining_quantity: string;
             unit: string;
         };
         ReceiptMatchRead: {
@@ -1147,12 +1237,15 @@ export interface components {
             active_bill_id: string | null;
             currency: string;
             decimal_places: number;
+            has_matched_lines: boolean;
             /** Format: uuid */
             id: string;
             lines: components["schemas"]["ReceiptMatchLine"][];
             number: string;
             /** Format: decimal */
             service_cost: string;
+            /** Format: uuid */
+            supplier_id: string;
             supplier_name: string;
         };
         ReceivableCollectionInputRequest: {
@@ -2777,11 +2870,81 @@ export interface operations {
             };
         };
     };
+    payables_post_matched_bill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchedBillInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MatchedBillInputRequest"];
+                "multipart/form-data": components["schemas"]["MatchedBillInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayableRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayableRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     payables_billable_receipts: {
         parameters: {
             query?: {
+                line_matching?: boolean;
                 page?: number;
                 search?: string;
+                supplier_id?: string;
             };
             header?: never;
             path: {
@@ -2961,7 +3124,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PayableRead"];
+                    "application/json": components["schemas"]["PayableDetailRead"];
                 };
             };
             400: {

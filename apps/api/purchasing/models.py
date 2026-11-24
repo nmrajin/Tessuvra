@@ -343,6 +343,9 @@ class ReceiptLine(TenantOwned):
         constraints = [
             models.UniqueConstraint(fields=["receipt", "order_line"], name="gr_line_once"),
             models.UniqueConstraint(
+                fields=["id", "company", "tenant"], name="gr_line_company_scope"
+            ),
+            models.UniqueConstraint(
                 fields=["id", "warehouse", "item", "unit", "company", "tenant"],
                 name="gr_line_movement_scope",
             ),

@@ -4,7 +4,7 @@
 
 - Independent Django/DRF and React Router/Vite product with locked dependencies, migrations and real-backend browser tests. The legacy ERP and studio portfolio have no runtime dependency.
 - Explicit customer accounts and company grants, scoped URLs/admin, current active memberships, customer/company switching and cache clearing, and standalone customer pinning through the same schema and permissions.
-- Forty-two business tables with forced PostgreSQL tenant policies and composite company/actor/reference relationships. Production rejects privileged/owner runtime connections or missing forced policies. Global identity and Tenant/TenantMembership/UserSecurity/LoginBucket are explicitly authorized control-plane data.
+- Forty-three business tables with forced PostgreSQL tenant policies and composite company/actor/reference relationships. Production rejects privileged/owner runtime connections or missing forced policies. Global identity and Tenant/TenantMembership/UserSecurity/LoginBucket are explicitly authorized control-plane data.
 - Company roles, revocable single-use invitations, last-administrator protection, encrypted TOTP, hashed single-use recovery codes, factor replay/lockouts and security-version session invalidation. Shared database password lockouts, absolute/idle session expiry and cross-tab logout/cache invalidation.
 - Signed-in password changes check the current password and, for enrolled accounts, a fresh authenticator code. The current session keeps its expiry while older sessions and sign-in challenges expire.
 - Versioned company configuration with draft/publication services, stale-base rejection and immutable publications. Terminology, validated branding and implemented modules are configurable. Production requires a different authorized reviewer to publish a draft. Delegated privileged grants also require production MFA enrollment.
@@ -13,9 +13,9 @@
 - Purchase-requisition drafts, retry-safe creation, active/scoped master validation, quantity precision, immutable submitted snapshots, per-company/year numbering, independent quorum/rejection, cancellation reasons and approval history. Company policy is configurable in the workspace and Django admin; submitted documents are read-only in admin and link to the operational workspace. New work is blocked when disabled; authorized history and pending decisions remain available.
 - Purchase orders from approved requests, frozen prices/currency/supplier snapshots, partial stock/service receipts, warehouse administration, receipt reversals and on-hand/movement history. See FULFILLMENT.md.
 - Stock transfers, company-use issues, supplier returns, opening balances and count adjustments with reasoned append-only reversals, nonnegative stock, retry tokens and receipt dependency checks. See STOCK_CONTROL.md.
-- Single-currency manual ledger with fixed precision, scoped accounts/periods, all-preparer posting separation, immutable posted journals, exact dated reversals and cumulative trial balance. PostgreSQL enforces 41 financial and source guards. See ACCOUNTING.md.
+- Single-currency manual ledger with fixed precision, scoped accounts/periods, all-preparer posting separation, immutable posted journals, exact dated reversals and cumulative trial balance. PostgreSQL enforces 43 financial and source guards. See ACCOUNTING.md.
 - Opt-in per-warehouse moving-average stock valuation with receipt/issue/return accounting, cost-preserving transfers, exact dependent source reversals and dated inventory/ledger reconciliation. Existing quantities can enter valuation through a verified warehouse snapshot and a dated cutover. See STOCK_VALUATION.md.
-- Supplier accounting covers whole-receipt bills, physical return credit notes, partial payment records, linked reversals, dated supplier aging and payable control-account reconciliation. See PAYABLES.md.
+- Supplier accounting covers whole-receipt bills, multi-receipt and partial-quantity invoice matching, physical return credit notes, partial payment records, linked reversals, dated supplier aging and payable control-account reconciliation. See PAYABLES.md.
 - Sales orders preserve prices, quantities and cancellation history. Stock reservations hold quantities by warehouse and order line, feed dispatch and release on cancellation or manual correction. Partial warehouse dispatch and service fulfillment track delivered quantities, apply stock costing when configured and support linked reversals. Posted fulfillment supports customer invoicing and collections. Customer stock returns restock the original warehouse and post linked credit notes. Customer credits can be refunded or applied to another invoice for the same customer. See [sales orders](SALES_ORDERS.md) and [customer accounting](RECEIVABLES.md).
 - Generated sales, accounting and purchasing OpenAPI/client contracts and drift checks alongside the master contract. A generated foundation contract covers sessions, authentication, MFA, access, configuration, work references and activity.
 - A dedicated Compose installer separates the migration and runtime database roles, serves HTTPS and can bootstrap the selected customer. GitHub includes an isolated install smoke test. See STANDALONE.md.
@@ -24,10 +24,11 @@
 
 ## Verification
 
-- Local backend: 220 tests pass against PostgreSQL, including fulfillment and reservation concurrency, restricted-role checks and linked reversal rollback and exact partial customer return allocation and concurrent credit settlement, and guarded opening balances and count adjustments, and historical valuation cutover. Both SaaS and standalone requisition lifecycles are exercised.
+- Local backend passes 225 tests against PostgreSQL. Coverage includes tenant restrictions, fulfillment and reservation concurrency, exact receipt and return cost allocation, concurrent customer credit settlement and supplier invoice matching, stock corrections and historical valuation cutover. Both SaaS and standalone requisition lifecycles are exercised.
 - Browser suite: 24 Chromium scenarios against the real backend and production SPA. It covers access, MFA and password changes, admin/configuration/master flows, independent requester-to-approver requisitions, warehouse transfers/issues/supplier returns and dependent reversals, independent ledger posting/period closure/trial balance, supplier and customer accounting corrections, costed opening stock, count adjustments and historical valuation cutover, customer returns, refunds, cross-invoice credits, sales reservations, dispatch and reversal, filtered master CSV downloads, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
 - Production login Lighthouse after correction: 95 performance, 100 accessibility, 100 best practices in one local mobile lab run. This is not a field metric or certification of all ERP screens.
 - Ruff, Prettier, TypeScript/build, Django system/migration checks and all five generated-contract checks pass locally. Installed Python and npm scans find zero known advisories following dependency upgrades.
+- An isolated upgrade preserved a supplier bill and its partial payment from the prior release. Linked reversals then allowed split billing at the original receipt cost, and the upgraded database was backed up and restored locally.
 - While hosted CI is paused, run `bash scripts/check-local.sh` on a disposable PostgreSQL database before pushing. The script checks PostgreSQL policies, the production SPA, Chromium and Nginx locally. Standalone Compose/TLS and PostgreSQL restore drills have separate commands. Live certificate and infrastructure acceptance remain environment-specific.
 
 ## Remaining full-product scope
@@ -40,7 +41,7 @@ Hosted subscriptions/entitlements, standalone offline distribution and live upgr
 
 ## Next implementation sequence
 
-1. Add broader supplier invoice matching and settlement, bank reconciliation and close.
+1. Add historical supplier balances, broader credit settlement, bank reconciliation and period close.
 2. Implement identity recovery, invitation email delivery, bulk imports and additional operational controls alongside the business work.
 3. Add people, projects and payroll, manufacturing, and company configuration for supported rules, reports and industry presets.
 4. Complete entitlements, SaaS billing and live hosted and dedicated installation, monitoring, upgrade and recovery acceptance.
