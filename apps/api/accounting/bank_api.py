@@ -1,28 +1,35 @@
 from decimal import localcontext
 
+from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from foundation.access import require_permission
 from foundation.api import StrictInput, TenantAPIView
+from foundation.csv_import import ImportIssue, csv_rows, csv_template
 from masters.api import ERRORS, page_schema
 
 from .api import AccountRead, ListQuery, validate
 from .banking import (
+    GRANT,
     MAX_LINES,
     balances,
     candidates,
     import_statement,
     match_line,
+    normalized_movement,
     resolve,
+    statement_dates,
     statements,
 )
 from .models import BankStatement, BankStatementLine, JournalLine
-from .services import ledger_for, report_scope
+from .services import enabled, ledger_for, report_scope
 from .valuation import company_day
 
 
@@ -41,6 +48,19 @@ class BankStatementInput(StrictInput, serializers.Serializer):
     opening_balance = serializers.DecimalField(max_digits=24, decimal_places=4)
     closing_balance = serializers.DecimalField(max_digits=24, decimal_places=4)
     lines = BankMovementInput(many=True, max_length=MAX_LINES)
+
+
+class BankCsvUpload(StrictInput, serializers.Serializer):
+    file = serializers.FileField(max_length=255)
+    starts_on = serializers.DateField()
+    ends_on = serializers.DateField()
+
+
+class BankCsvPreview(serializers.Serializer):
+    rows = serializers.IntegerField()
+    lines = BankMovementInput(many=True)
+    issues = ImportIssue(many=True)
+    net_movement = serializers.DecimalField(max_digits=38, decimal_places=4, allow_null=True)
 
 
 class BankStatementRead(serializers.ModelSerializer):
@@ -187,6 +207,50 @@ class BankStatementList(TenantAPIView):
             request.user, company_id, **validate(BankStatementInput, request.data)
         )
         return Response(statement_read(company_id, row.pk), status=201 if created else 200)
+
+
+class BankStatementCsv(TenantAPIView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        operation_id="bank_statement_csv_template",
+        responses={(200, "text/csv"): OpenApiTypes.BINARY, **ERRORS},
+    )
+    def get(self, request, company_id):
+        require_permission(request.user, company_id, "finance.read")
+        require_permission(request.user, company_id, GRANT)
+        return csv_template(BankMovementInput, "tessuvra-bank-statement-template.csv")
+
+    @extend_schema(
+        operation_id="bank_statement_csv_preview",
+        request=BankCsvUpload,
+        responses={200: BankCsvPreview, 415: ERRORS[400], **ERRORS},
+    )
+    def post(self, request, company_id):
+        require_permission(request.user, company_id, "finance.read")
+        require_permission(request.user, company_id, GRANT)
+        upload = validate(BankCsvUpload, request.data)
+        count, rows, issues = csv_rows(upload["file"], BankMovementInput, max_rows=MAX_LINES)
+        with report_scope(request.user, company_id) as member, localcontext() as context:
+            require_permission(request.user, company_id, GRANT)
+            company = member.company
+            enabled(company)
+            date_range = statement_dates(company, upload["starts_on"], upload["ends_on"])
+            precision = ledger_for(company).decimal_places
+            context.prec = 48
+            lines = []
+            for line, data in rows:
+                try:
+                    lines.append(normalized_movement(data, precision, *date_range))
+                except ValidationError as error:
+                    issues.extend({"line": line, "message": message} for message in error.messages)
+            result = {
+                "rows": count,
+                "lines": [] if issues else lines,
+                "issues": sorted(issues, key=lambda issue: issue["line"]),
+                "net_movement": None if issues else sum(row["amount"] for row in lines),
+            }
+            return Response(BankCsvPreview(result).data)
 
 
 class BankStatementDetail(TenantAPIView):

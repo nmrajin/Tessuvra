@@ -379,14 +379,42 @@ test("general ledger independently posts, closes periods and reverses with balan
     await page.getByLabel("Statement end date").fill(today);
     await page.getByLabel("Opening bank balance (BDT)").fill("0");
     await page.getByLabel("Closing bank balance (BDT)").fill("100.10");
-    await page
-      .getByLabel("Statement transactions")
-      .fill(`${today}\tInitial deposit\t100.10`);
+    await page.getByLabel("Transaction source").selectOption("csv");
+    const upload = page.getByLabel("Bank statement CSV file");
+    const preview = page.getByRole("button", { name: "Preview bank CSV" });
+    const saveStatement = page.getByRole("button", {
+      name: "Save bank statement",
+      exact: true,
+    });
+    const header = "entry_date,reference,amount\n";
+    await upload.setInputFiles({
+      name: "statement.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(`${header}${today},Initial deposit,0\n`),
+    });
+    await preview.click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Line 2 Use nonzero amounts",
+    );
+    await expect(saveStatement).toBeDisabled();
+    await upload.setInputFiles({
+      name: "statement.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(`${header}${today},Initial deposit,100.10\n`),
+    });
+    await preview.click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Net movement 100.10 BDT" }),
+    ).toBeVisible();
+    const endDate = page.getByLabel("Statement end date");
+    await endDate.fill("");
+    await endDate.fill(today);
+    await expect(saveStatement).toBeDisabled();
+    await preview.click();
+    await expect(saveStatement).toBeEnabled();
     await scan(page);
     await narrow(page);
-    await page
-      .getByRole("button", { name: "Save bank statement", exact: true })
-      .click();
+    await saveStatement.click();
     await expect(
       page.getByRole("heading", { name: statement, exact: true }),
     ).toBeVisible();

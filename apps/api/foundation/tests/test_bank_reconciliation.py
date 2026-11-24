@@ -5,11 +5,14 @@ from decimal import Decimal
 from threading import Barrier
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection, connections, transaction
+from django.test import override_settings
 
 from accounting.banking import import_statement, match_line
 from accounting.models import BankStatement, BankStatementLine
 from accounting.services import LedgerConflict, post_journal, save_journal
+from foundation.access import change_member, save_role
 from foundation.models import CompanyRole, Membership
 from foundation.tenancy import _database_scope, tenant_scope
 
@@ -56,6 +59,73 @@ def body_for(state, opening="0", closing="0", lines=()):
         "closing_balance": closing,
         "lines": list(lines),
     }
+
+
+def preview_csv(client, path, csv, *, start=DAY, end=DAY):
+    file = SimpleUploadedFile("statement.csv", csv.encode("utf-8-sig"), content_type="text/csv")
+    return client.post(path, {"file": file, "starts_on": start, "ends_on": end}, format="multipart")
+
+
+def test_statement_csv_previews_signed_transactions_before_validated_import(world):
+    state = setup(world, independent=False)
+    _, _, company, _, _, _, client = state
+    path = path_for(company)
+    csv_path = path + "csv/"
+    template = client.get(csv_path)
+    assert template.status_code == 200
+    assert template.content.decode().strip() == "entry_date,reference,amount"
+    csv = f'entry_date,reference,amount\n{DAY},"Deposit, branch A",25.50\n{DAY},Transfer,-10\n'
+    response = preview_csv(client, csv_path, csv)
+    assert response.status_code == 200, response.data
+    preview = response.json()
+    assert preview["rows"] == 2 and preview["issues"] == []
+    assert preview["net_movement"] == "15.5000"
+    assert preview["lines"] == [
+        movement("25.5000", "Deposit, branch A", str(DAY)),
+        movement("-10.0000", "Transfer", str(DAY)),
+    ]
+    assert not BankStatement.objects.exists()
+    bad = client.post(path, body_for(state, "0", "15", preview["lines"]), format="json")
+    assert bad.status_code == 400
+    assert not BankStatementLine.objects.exists()
+    posted = client.post(path, body_for(state, "0", "15.50", preview["lines"]), format="json")
+    assert posted.status_code == 201, posted.data
+    assert list(BankStatementLine.objects.values_list("amount", flat=True)) == [
+        Decimal("25.50"),
+        Decimal("-10"),
+    ]
+
+
+def test_statement_csv_checks_file_dates_amounts_and_permissions(world):
+    owner, reader, company, _, _, _, client = setup(world, independent=False)
+    csv_path = path_for(company) + "csv/"
+    csv = (
+        "entry_date,reference,amount\n"
+        f"{DAY},Deposit,25\n\n"
+        f"{DAY - timedelta(days=1)},Earlier deposit,10\n"
+        f"{DAY},Excess precision,10.001\n"
+        f"{DAY},Zero movement,0\n"
+    )
+    assert client.get(path_for(world[4]) + "csv/").status_code == 404
+    client.force_login(reader)
+    assert client.get(csv_path).status_code == 403
+    assert preview_csv(client, csv_path, csv).status_code == 403
+    role = save_role(owner, company.pk, "Bank importer", ["finance.read", "finance.reconcile"])
+    membership = Membership.objects.get(company=company, user=reader)
+    change_member(owner, company.pk, membership.pk, "member", role.pk, True)
+    with override_settings(ERP_REQUIRE_ADMIN_MFA=True):
+        blocked = preview_csv(client, csv_path, csv)
+        assert blocked.status_code == 403
+        assert blocked.json()["code"] == "mfa_enrollment_required"
+    invalid = preview_csv(client, csv_path, csv, start=DAY + timedelta(days=1))
+    assert invalid.status_code == 400
+    response = preview_csv(client, csv_path, csv)
+    assert response.status_code == 200, response.data
+    preview = response.json()
+    assert preview["rows"] == 4 and preview["lines"] == []
+    assert preview["net_movement"] is None
+    assert [issue["line"] for issue in preview["issues"]] == [4, 5, 6]
+    assert not BankStatement.objects.exists()
 
 
 @pytest.mark.parametrize("mode", ["saas", "standalone"])

@@ -46,23 +46,29 @@ def signed_money(value, precision):
     return amount
 
 
+def statement_dates(company, start, end):
+    starts_on, ends_on = day(start), day(end)
+    if not starts_on <= ends_on <= company_day(company):
+        raise ValidationError("Use a valid statement period ending today or earlier.")
+    return starts_on, ends_on
+
+
+def normalized_movement(line, precision, starts_on, ends_on):
+    date = day(line["entry_date"])
+    amount = signed_money(line["amount"], precision)
+    if not starts_on <= date <= ends_on or not amount:
+        raise ValidationError("Use nonzero amounts and transaction dates within the statement.")
+    return {
+        "entry_date": date,
+        "amount": amount,
+        "reference": text(line["reference"], 160, "Bank transaction reference"),
+    }
+
+
 def normalized_lines(lines, precision, starts_on, ends_on):
     if not isinstance(lines, (tuple, list)) or len(lines) > MAX_LINES:
         raise ValidationError(f"Use up to {MAX_LINES} statement lines.")
-    result = []
-    for line in lines:
-        date = day(line["entry_date"])
-        amount = signed_money(line["amount"], precision)
-        if not starts_on <= date <= ends_on or not amount:
-            raise ValidationError("Use nonzero amounts and transaction dates within the statement.")
-        result.append(
-            {
-                "entry_date": date,
-                "amount": amount,
-                "reference": text(line["reference"], 160, "Bank transaction reference"),
-            }
-        )
-    return result
+    return [normalized_movement(line, precision, starts_on, ends_on) for line in lines]
 
 
 @transaction.atomic
@@ -81,9 +87,7 @@ def import_statement(
 ):
     company = lock(actor, company_id, GRANT)
     ledger = ledger_for(company)
-    starts_on, ends_on = day(starts_on), day(ends_on)
-    if not starts_on <= ends_on <= company_day(company):
-        raise ValidationError("Use a valid statement period ending today or earlier.")
+    starts_on, ends_on = statement_dates(company, starts_on, ends_on)
     reference = text(reference, 100, "Bank statement reference")
     opening = signed_money(opening_balance, ledger.decimal_places)
     closing = signed_money(closing_balance, ledger.decimal_places)

@@ -89,6 +89,7 @@ export default function BankReconciliation() {
         <ImportForm
           date={ledger.data.company_date}
           currency={ledger.data.ledger.currency}
+          precision={ledger.data.ledger.decimal_places}
           onSaved={async (row) => {
             await cache.invalidateQueries({ queryKey: scope });
             setPage(1);
@@ -219,24 +220,43 @@ function statementLines(value: string): S["BankMovementInputRequest"][] {
 function ImportForm({
   date,
   currency,
+  precision,
   onSaved,
 }: {
   date: string;
   currency: string;
+  precision: number;
   onSaved: (row: S["BankStatementRead"]) => Promise<void>;
 }) {
   const { path } = useBankScope();
   const [account, setAccount] = useState<Choice>();
   const [token] = useState(() => crypto.randomUUID());
+  const [source, setSource] = useState<"paste" | "csv">("paste");
+  const [startsOn, setStartsOn] = useState("");
+  const [endsOn, setEndsOn] = useState(date);
+  const [pastedLines, setPastedLines] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const csvPath = path("bank-statements/csv/");
+  const preview = useMutation({
+    mutationFn: (file: File) => {
+      const body = new FormData();
+      body.set("file", file);
+      body.set("starts_on", startsOn);
+      body.set("ends_on", endsOn);
+      return request<S["BankCsvPreview"]>(csvPath, { method: "POST", body });
+    },
+  });
+  const reviewed = preview.data?.issues.length === 0 ? preview.data : undefined;
   const save = useMutation({
     mutationFn: (fields: FormData) => {
-      const lines = statementLines(String(fields.get("lines")));
+      const lines =
+        source === "csv" ? reviewed!.lines : statementLines(pastedLines);
       const body: S["BankStatementInputRequest"] = {
         account_id: account!.id,
         client_token: token,
         reference: String(fields.get("reference")),
-        starts_on: String(fields.get("starts_on")),
-        ends_on: String(fields.get("ends_on")),
+        starts_on: startsOn,
+        ends_on: endsOn,
         opening_balance: String(fields.get("opening_balance")),
         closing_balance: String(fields.get("closing_balance")),
         lines,
@@ -248,10 +268,11 @@ function ImportForm({
     },
     onSuccess: onSaved,
   });
+  const waiting = preview.isPending || save.isPending;
+  const canSave = !!account && !waiting && (source === "paste" || !!reviewed);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (account && !save.isPending)
-      save.mutate(new FormData(event.currentTarget));
+    if (canSave) save.mutate(new FormData(event.currentTarget));
   }
   return (
     <section className="panel document-details">
@@ -276,16 +297,31 @@ function ImportForm({
         </label>
         <label>
           Statement start date
-          <input name="starts_on" type="date" required max={date} />
+          <input
+            type="date"
+            required
+            max={date}
+            value={startsOn}
+            disabled={waiting}
+            onChange={(event) => {
+              setStartsOn(event.target.value);
+              preview.reset();
+            }}
+          />
         </label>
         <label>
           Statement end date
           <input
-            name="ends_on"
             type="date"
             required
+            min={startsOn || undefined}
             max={date}
-            defaultValue={date}
+            value={endsOn}
+            disabled={waiting}
+            onChange={(event) => {
+              setEndsOn(event.target.value);
+              preview.reset();
+            }}
           />
         </label>
         <label>
@@ -307,21 +343,98 @@ function ImportForm({
           />
         </label>
         <label>
-          Statement transactions
-          <textarea
-            name="lines"
-            rows={6}
-            maxLength={120000}
-            aria-describedby="bank-import-format"
-          />
+          Transaction source
+          <select
+            value={source}
+            disabled={waiting}
+            onChange={(event) => {
+              setSource(event.target.value === "csv" ? "csv" : "paste");
+              setFile(null);
+              preview.reset();
+            }}
+          >
+            <option value="paste">Paste spreadsheet rows</option>
+            <option value="csv">Upload CSV</option>
+          </select>
         </label>
-        <p id="bank-import-format">
-          Paste tab-separated rows in date (YYYY-MM-DD), reference and signed
-          amount order. Use positive amounts for deposits and negative amounts
-          for withdrawals. Start with the first transaction.
-        </p>
+        {source === "paste" ? (
+          <>
+            <label>
+              Statement transactions
+              <textarea
+                rows={6}
+                maxLength={120000}
+                aria-describedby="bank-import-format"
+                value={pastedLines}
+                onChange={(event) => setPastedLines(event.target.value)}
+              />
+            </label>
+            <p id="bank-import-format">
+              Paste tab-separated rows in date (YYYY-MM-DD), reference and
+              signed amount order. Use positive amounts for deposits and
+              negative amounts for withdrawals. Start with the first
+              transaction.
+            </p>
+          </>
+        ) : (
+          <>
+            <a
+              className="text-button"
+              href={`/api/v1/${csvPath}`}
+              download="tessuvra-bank-statement-template.csv"
+            >
+              Download bank CSV template
+            </a>
+            <label>
+              Bank statement CSV file
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                disabled={waiting}
+                aria-describedby="bank-csv-help"
+                onChange={(event) => {
+                  setFile(event.target.files?.[0] ?? null);
+                  preview.reset();
+                }}
+              />
+            </label>
+            <p id="bank-csv-help">
+              Enter the statement dates and choose a UTF-8 CSV file with up to
+              500 transactions. Use signed amounts for deposits and withdrawals.
+            </p>
+            <button
+              type="button"
+              className="secondary"
+              disabled={
+                !file || !startsOn || !endsOn || startsOn > endsOn || waiting
+              }
+              onClick={() => file && preview.mutate(file)}
+            >
+              Preview bank CSV
+            </button>
+            {preview.error && <ErrorNotice error={preview.error} />}
+            {!!preview.data?.issues.length && (
+              <div className="error-notice" role="alert">
+                <p>Correct the CSV and preview the updated file.</p>
+                <ul>
+                  {preview.data.issues.map(({ line, message }) => (
+                    <li key={`${line}-${message}`}>
+                      <strong>Line {line}</strong> {message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <p role="status">
+              {preview.isPending && "Checking bank CSV…"}
+              {reviewed &&
+                reviewed.net_movement !== null &&
+                `${reviewed.rows} ${reviewed.rows === 1 ? "transaction" : "transactions"} ready. Net movement ${moneyText(reviewed.net_movement, precision)} ${currency}.`}
+            </p>
+          </>
+        )}
         {save.error && <ErrorNotice error={save.error} />}
-        <button className="primary" disabled={!account || save.isPending}>
+        <button className="primary" disabled={!canSave}>
           Save bank statement
         </button>
       </form>

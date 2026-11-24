@@ -18,6 +18,7 @@ from .api import (
 from .bank_api import (
     BankLines,
     BankMatch,
+    BankStatementCsv,
     BankStatementDetail,
     BankStatementList,
     BankStatementResolve,
@@ -65,6 +66,7 @@ from .valuation_api import (
 prefix = "tenants/<uuid:tenant_id>/companies/<uuid:company_id>/"
 urlpatterns = [
     path(prefix + "bank-statements/", BankStatementList.as_view()),
+    path(prefix + "bank-statements/csv/", BankStatementCsv.as_view()),
     path(prefix + "bank-statements/<uuid:record_id>/", BankStatementDetail.as_view()),
     path(prefix + "bank-statements/<uuid:record_id>/resolve/", BankStatementResolve.as_view()),
     path(prefix + "bank-statements/<uuid:record_id>/lines/", BankLines.as_view()),
