@@ -43,7 +43,7 @@ The runtime guard now checks **42 forced-policy business tables**. Apply with th
 
 ## Opening stock and physical counts
 
-In **Stock documents**, select **Opening stock** to enter the initial on-hand quantity for a warehouse item. Opening entries require a warehouse item with no earlier activity. A fully reversed opening can be replaced if it was the item's only activity in that warehouse. When valuation is active, enter the total opening value and select an active opening equity account. Activate valuation before the first stock movement if this setup needs valued opening balances.
+In **Stock documents**, select **Opening stock** to enter the initial on-hand quantity for a warehouse item. Opening entries require a warehouse item with no earlier activity. A fully reversed opening can be replaced if it was the item's only activity in that warehouse. When valuation is active, enter the total opening value and select an active opening equity account. Activate valuation before recording costed opening stock in a new company. Companies with existing stock can use the valuation cutover.
 
 Select **Stock count adjustment** and enter the quantity physically counted, including zero. Tessuvra calculates the change against the balance last loaded in the form. A movement after that lookup invalidates the snapshot even if the on-hand quantity returns to its previous amount. A count that would consume reserved stock is rejected. Reload the snapshot and recount after a stock change. The workspace handles one warehouse item per document. The API accepts up to 50 distinct items in the same warehouse per document.
 
@@ -51,6 +51,6 @@ Each correction retains the prior and counted quantities, a reason, and an optio
 
 ## Still open
 
-Historical inventory migration, lots/serials, alternate units, in-transit transfers, alternative costing methods, landed costs, return inspection and approval/budget thresholds remain separate increments. Monitoring, rehearsed backups/recovery, identity recovery/email, hosted billing and supported standalone installation/upgrades remain release gates. This is a working procurement and quantity-stock foundation, not the completed universal ERP or a production-ready release.
+Historical cost reconstruction, lots/serials, alternate units, in-transit transfers, alternative costing methods, landed costs, return inspection and approval/budget thresholds remain separate increments. Monitoring, rehearsed backups/recovery, identity recovery/email, hosted billing and supported standalone installation/upgrades remain release gates. This is a working procurement and quantity-stock foundation, not the completed universal ERP or a production-ready release.
 
 Manual journals and trial balance are implemented in ACCOUNTING.md. These quantity workflows still do not automatically post financial entries.

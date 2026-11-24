@@ -15,7 +15,7 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
 from accounting.payables import check_source_reversal
-from accounting.valuation import post_stock
+from accounting.valuation import post_stock, require_reversible_cost
 from foundation.access import require_permission
 from foundation.services import audit, current_revision
 from masters.models import Partner
@@ -377,6 +377,8 @@ def reverse_receipt(actor, company_id, record_id, version, order_version, note):
         raise RequisitionConflict("Reverse active supplier returns before reversing this receipt.")
     if not note.strip() or len(note) > 1000:
         raise ValidationError("Give a reversal reason up to 1000 characters.")
+    if row.lines.filter(warehouse__isnull=False, item__kind="stock").exists():
+        require_reversible_cost(company, row, receipt=True)
     from .inventory import available_stock
 
     for movement in StockMovement.objects.filter(

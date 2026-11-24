@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from accounting.payables import check_source_reversal
-from accounting.valuation import post_stock
+from accounting.valuation import post_stock, require_reversible_cost
 from foundation.access import require_permission
 from foundation.services import audit
 from masters.models import Item
@@ -372,6 +372,7 @@ def reverse_document(actor, company_id, record_id, version, note):
         raise ValidationError("Give a reversal reason up to 1000 characters.")
     if row.kind in ("opening", "count"):
         check_correction_reversal(row)
+    require_reversible_cost(company, row)
     entries = list(row.entries.select_related("warehouse"))
     required = defaultdict(Decimal)
     for entry in entries:

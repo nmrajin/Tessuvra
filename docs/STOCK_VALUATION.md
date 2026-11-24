@@ -8,7 +8,15 @@ Enable General ledger, configure its precision/chart/open accounting periods, th
 
 Select four distinct active accounts: inventory asset (asset), goods received not invoiced / GRNI (liability), company-use consumption (expense) and supplier-return variance (expense). Mappings are permanent in this increment and mapped accounts cannot be archived. Activation is serialized against stock commands. Identical setup retries return the existing setup; different mappings conflict.
 
-Activation is available only when the company has **no stock-movement history**, including fully reversed history. Existing quantity balances have no reliable historical cost. Migrating existing stock history still requires explicit source quantities and costs. Companies with a clean movement history can activate valuation and then post valued opening balances. Companies that have not activated valuation retain quantity-only stock behavior.
+Standard activation takes place before the first stock movement. Companies with a clean movement history can then post valued opening balances.
+
+### Existing stock
+
+Choose **Migrate existing stock into valuation** in the Stock valuation workspace. Review the current warehouse quantities, download the value template, and enter each bucket's verified total cost in the company currency. Paste the completed CSV, choose an active equity offset account, and provide a cutover reference. The snapshot covers up to 5,000 warehouse items with nonzero balances. Correct quantities or negative balances before taking the snapshot. Any stock movement after the snapshot requires a reload and verification.
+
+The cutover runs on the current company date in an open period. It preserves quantities, reservations and old stock documents. It records a new per-warehouse cost baseline using the entered values. The journal adjusts inventory only by the difference from the inventory control balance through that date, with the corresponding equity offset. A matching balance needs no journal. Account mappings and the cutover are permanent.
+
+Valuation reports begin on the cutover date. Pre-cutover movements retain their original history. Returns and reversals that require a historical source cost are blocked for those documents. Reconcile a physical difference through a new count adjustment. Historical supplier accruals and old vendor balances require separate finance migration.
 
 ## Costs and posting rules
 
@@ -38,7 +46,7 @@ A correction rejects later **active** valued movements for each affected warehou
 
 The generated accounting contract now includes:
 
-- `stock-valuation/` GET and activation POST;
+- `stock-valuation/` GET and activation POST, and `stock-valuation/cutover/` snapshot GET and cutover POST;
 - `stock-postings/` paginated source history, optional `receipt_id` / `document_id`, and `stock-postings/{id}/` bounded movement detail;
 - `stock-values/?as_of=YYYY-MM-DD&page=...` warehouse/item values and all-page totals.
 
@@ -48,13 +56,13 @@ As-of valuation selects the last finalized cost record per warehouse/item throug
 
 ## Database safeguards and validation
 
-Three new tables have forced tenant RLS and composite setup/source/journal/movement/item/warehouse/actor scope constraints. Runtime deployment checks now require **42 protected tables and forty enabled guards**, including the five existing general-ledger guards. New guards enforce fixed setup, append-only ordered cost chains, source movement coverage, receipt/average/transfer cost formulas, cumulative return clearing, balanced source-matching journals, finite amounts, exact reversals and immutable valued movements. Functions use the invoking role and company locks, without SECURITY DEFINER. Valuation validates accounts and costs during posting. Correction documents also verify complete quantity and valuation records at transaction commit. Supported services never commit an unfinished posting; incomplete direct database writes are outside the application command interface.
+Three new tables have forced tenant RLS and composite setup/source/journal/movement/item/warehouse/actor scope constraints. Runtime deployment checks now require **42 protected tables and forty-one enabled guards**, including the five existing general-ledger guards. New guards enforce fixed setup, append-only ordered cost chains, source movement coverage, receipt/average/transfer cost formulas, cumulative return clearing, balanced source-matching journals, finite amounts, exact reversals and immutable valued movements. Functions use the invoking role and company locks, without SECURITY DEFINER. Valuation validates accounts and costs during posting. Correction documents also verify complete quantity and valuation records at transaction commit. Supported services never commit an unfinished posting; incomplete direct database writes are outside the application command interface.
 
 Backend tests exercise SaaS/standalone lifecycles, weighted averages/transfers/exhaustion, returns/variances/last-cent allocation, free stock, historical migration rejection, delegated receiving, currency/period/module controls, and manual-control-account differences. PostgreSQL-only cases cover exact large values, restricted-role RLS, immutable records, tampered cost/journal rejection and concurrent issues. Browser coverage uses the production build and real backend for activation, source journals, reconciliation, source corrections, denied reads, axe and mobile checks. See exact runner results in the draft PR/MR.
 
 ## Remaining scope
 
-Historical stock migration, inventory write-downs/NRV, landed costs/tax/freight/discount allocation, invoice adjustments that revalue stock, supplier refunds, FX, lots/serials, alternative costing methods, posting-account remapping and backdated stock reconstruction remain open. A supplier return records the physical movement and accrual adjustment. PAYABLES.md describes the separately recorded supplier credit note. Sales fulfilment/COGS and production costing await their business modules. Operational, identity-recovery, commercial and installer release gates still apply.
+Historical cost reconstruction, pre-cutover supplier balance migration, inventory write-downs/NRV, landed costs/tax/freight/discount allocation, invoice adjustments that revalue stock, supplier refunds, FX, lots/serials, alternative costing methods, posting-account remapping and backdated stock reconstruction remain open. A supplier return records the physical movement and accrual adjustment. PAYABLES.md describes the separately recorded supplier credit note. Sales fulfilment/COGS and production costing await their business modules. Operational, identity-recovery, commercial and installer release gates still apply.
 
 Design references: [IAS 2 inventory cost overview](https://www.ifrs.org/issued-standards/list-of-standards/ias-2-inventories/) and [PostgreSQL 18 exact numeric types](https://www.postgresql.org/docs/18/datatype-numeric.html). Weighted-average cost is one supported formula; full inventory accounting also needs the unimplemented adjustments described above.
 

@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 from django.db.models import DecimalField, OuterRef, Subquery, Sum
@@ -13,8 +14,9 @@ from purchasing.models import StockMovement
 
 from .api import AccountRead, ListQuery, validate
 from .models import JournalLine, StockPosting, StockValuationSetup, StockValue
-from .services import report_scope
+from .services import LedgerConflict, ledger_for, report_scope
 from .valuation import activate
+from .valuation_cutover import MAX_BUCKETS, cutover, snapshot
 
 
 class ValuationInput(StrictInput, serializers.Serializer):
@@ -25,6 +27,11 @@ class ValuationInput(StrictInput, serializers.Serializer):
 
 
 class ValuationSetupRead(serializers.ModelSerializer):
+    cutover_date = serializers.SerializerMethodField()
+
+    def get_cutover_date(self, obj) -> date | None:
+        return cutover_date(obj)
+
     inventory_account = AccountRead(read_only=True)
     clearing_account = AccountRead(read_only=True)
     issue_account = AccountRead(read_only=True)
@@ -43,8 +50,19 @@ class ValuationSetupRead(serializers.ModelSerializer):
             "issue_account",
             "variance_account",
             "created_at",
+            "cutover_date",
         ]
         read_only_fields = fields
+
+
+def cutover_date(setup):
+    if not setup.historical:
+        return None
+    return (
+        StockPosting.objects.filter(setup=setup, is_cutover=True, finalized=True)
+        .values_list("posting_date", flat=True)
+        .first()
+    )
 
 
 class ValuationEnvelope(serializers.Serializer):
@@ -94,6 +112,75 @@ class ValuationSetupView(TenantAPIView):
         )
 
 
+class CutoverBucketRead(serializers.Serializer):
+    warehouse_id = serializers.UUIDField()
+    item_id = serializers.UUIDField()
+    warehouse_code = serializers.CharField(source="warehouse__code")
+    item_code = serializers.CharField(source="item__code")
+    unit_code = serializers.CharField(source="item__base_unit__code")
+    quantity = serializers.DecimalField(max_digits=30, decimal_places=6)
+
+
+class CutoverPreviewRead(serializers.Serializer):
+    last_movement_id = serializers.UUIDField()
+    currency = serializers.CharField()
+    decimal_places = serializers.IntegerField()
+    buckets = CutoverBucketRead(many=True)
+
+
+class CutoverBucketInput(StrictInput, serializers.Serializer):
+    warehouse_id = serializers.UUIDField()
+    item_id = serializers.UUIDField()
+    total_value = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(0))
+
+
+class CutoverInput(StrictInput, serializers.Serializer):
+    accounts = ValuationInput()
+    last_movement_id = serializers.UUIDField()
+    reference = serializers.CharField(max_length=160)
+    offset_id = serializers.UUIDField()
+    buckets = CutoverBucketInput(many=True, max_length=MAX_BUCKETS)
+
+
+class ValuationCutoverView(TenantAPIView):
+    @extend_schema(
+        operation_id="stock_cutover_preview",
+        responses={200: CutoverPreviewRead, **ERRORS},
+    )
+    def get(self, request, company_id):
+        authorize(request.user, company_id)
+        with report_scope(request.user, company_id) as member:
+            if setups(company_id).exists():
+                raise LedgerConflict("Stock valuation is already active.")
+            ledger = ledger_for(member.company)
+            last, buckets = snapshot(company_id)
+            if last is None:
+                raise LedgerConflict("This company has no stock history. Use standard activation.")
+            return Response(
+                CutoverPreviewRead(
+                    {
+                        "last_movement_id": last,
+                        "currency": ledger.currency,
+                        "decimal_places": ledger.decimal_places,
+                        "buckets": buckets,
+                    }
+                ).data
+            )
+
+    @extend_schema(
+        operation_id="stock_cutover_post",
+        request=CutoverInput,
+        responses={201: ValuationSetupRead, 200: ValuationSetupRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        authorize(request.user, company_id)
+        row, created = cutover(request.user, company_id, **validate(CutoverInput, request.data))
+        return Response(
+            ValuationSetupRead(setups(company_id).get(pk=row.pk)).data,
+            status=201 if created else 200,
+        )
+
+
 class PostingQuery(ListQuery):
     search = None
     receipt_id = serializers.UUIDField(required=False)
@@ -110,9 +197,13 @@ class PostingSummary(serializers.ModelSerializer):
     inventory_delta = serializers.DecimalField(max_digits=38, decimal_places=4, read_only=True)
 
     def get_source_number(self, obj) -> str:
+        if obj.is_cutover:
+            return obj.cutover_reference
         return obj.receipt.number if obj.receipt_id else obj.document.number
 
     def get_kind(self, obj) -> str:
+        if obj.is_cutover:
+            return "valuation_cutover"
         return "receipt" if obj.receipt_id else obj.document.kind
 
     class Meta:
@@ -137,10 +228,14 @@ class PostingSummary(serializers.ModelSerializer):
 class ValueRead(serializers.ModelSerializer):
     warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
     item_code = serializers.CharField(source="item.code", read_only=True)
-    unit_code = serializers.CharField(source="movement.unit.code", read_only=True)
-    quantity = serializers.DecimalField(
-        source="movement.quantity", max_digits=18, decimal_places=6, read_only=True
-    )
+    unit_code = serializers.SerializerMethodField()
+    quantity = serializers.SerializerMethodField()
+
+    def get_unit_code(self, obj) -> str:
+        return obj.movement.unit.code if obj.movement_id else obj.item.base_unit.code
+
+    def get_quantity(self, obj) -> str | None:
+        return format(obj.movement.quantity, ".6f") if obj.movement_id else None
 
     class Meta:
         model = StockValue
@@ -169,7 +264,7 @@ def postings(company_id):
     return (
         StockPosting.objects.filter(company_id=company_id, finalized=True)
         .select_related("receipt", "document", "journal")
-        .annotate(inventory_delta=Sum("entries__value_delta"))
+        .annotate(inventory_delta=Sum("entries__value_delta", default=0))
     )
 
 
@@ -202,7 +297,7 @@ class PostingDetail(TenantAPIView):
         authorize(request.user, company_id)
         row = get_object_or_404(
             postings(company_id).prefetch_related(
-                "entries__warehouse", "entries__item", "entries__movement__unit"
+                "entries__warehouse", "entries__item__base_unit", "entries__movement__unit"
             ),
             pk=record_id,
         )
@@ -218,7 +313,10 @@ class ValueBalanceRead(serializers.ModelSerializer):
     warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
     item_code = serializers.CharField(source="item.code", read_only=True)
     item_name = serializers.CharField(source="item.name", read_only=True)
-    unit_code = serializers.CharField(source="movement.unit.code", read_only=True)
+    unit_code = serializers.SerializerMethodField()
+
+    def get_unit_code(self, obj) -> str:
+        return obj.movement.unit.code if obj.movement_id else obj.item.base_unit.code
 
     class Meta:
         model = StockValue
@@ -259,6 +357,11 @@ class ValueReport(TenantAPIView):
         with report_scope(request.user, company_id):
             authorize(request.user, company_id)
             setup = get_object_or_404(setups(company_id))
+            earliest = cutover_date(setup)
+            if earliest and query["as_of"] < earliest:
+                raise LedgerConflict(
+                    "Valuation reports start on the historical inventory cutover date."
+                )
             rows = StockValue.objects.filter(
                 company_id=company_id,
                 posting__finalized=True,
@@ -271,7 +374,7 @@ class ValueReport(TenantAPIView):
             )
             balances = (
                 rows.filter(id=Subquery(recent), quantity_after__gt=0)
-                .select_related("warehouse", "item", "movement__unit")
+                .select_related("warehouse", "item__base_unit", "movement__unit")
                 .order_by("warehouse__code", "item__code", "id")
             )
             total = balances.aggregate(

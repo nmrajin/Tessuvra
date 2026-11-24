@@ -24,9 +24,9 @@ This repository is an independent React Router/Vite + Django/DRF product. The le
 
 - Stock transfer/issue/supplier-return commands use purchasing.inventory. Keep the company lock, nonnegative aggregate availability, immutable source/unit semantics, actor/content-bound retries and append-only reversals. Preserve receipt return limits/dependencies and the 42-table forced-policy guard; see docs/STOCK_CONTROL.md.
 
-- Ledger commands use accounting.services. Keep company locks, fixed currency/precision, all-preparer separation, immutable posted/cancelled rows, exact linked reversals and period controls. Require the 42-table RLS and forty-trigger runtime guard and generated accounting contract. SQLite cannot prove numeric precision or PostgreSQL safeguards; see docs/ACCOUNTING.md.
+- Ledger commands use accounting.services. Keep company locks, fixed currency/precision, all-preparer separation, immutable posted/cancelled rows, exact linked reversals and period controls. Require the 42-table RLS and forty-one-trigger runtime guard and generated accounting contract. SQLite cannot prove numeric precision or PostgreSQL safeguards; see docs/ACCOUNTING.md.
 
-- Opt-in stock valuation uses accounting.valuation within the company-locked stock command. Preserve clean-history activation, fixed account mappings, per-warehouse average costs, cumulative return clearing, exact source reversals and atomic stock/value/journal rollback. Require 42 forced-policy tables and forty enabled guards. See docs/STOCK_VALUATION.md.
+- Opt-in stock valuation uses accounting.valuation within the company-locked stock command. Preserve standard activation for clean history, complete and immutable historical cutover, fixed account mappings, per-warehouse average costs, cumulative return clearing, exact source reversals and atomic stock/value/journal rollback. Require 42 forced-policy tables and forty-one enabled guards. See docs/STOCK_VALUATION.md.
 
 - Opening stock and count adjustments use purchasing.stock_corrections. Preserve the last-movement check, reserved quantities, explicit opening equity and cost, and linked quantity and value reversals. See docs/STOCK_CONTROL.md.
 

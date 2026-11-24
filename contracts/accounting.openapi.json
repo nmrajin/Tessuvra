@@ -417,6 +417,127 @@
         ],
         "type": "object"
       },
+      "CutoverBucketInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "item_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "total_value": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "warehouse_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "total_value",
+          "warehouse_id"
+        ],
+        "type": "object"
+      },
+      "CutoverBucketRead": {
+        "properties": {
+          "item_code": {
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,24}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "unit_code": {
+            "type": "string"
+          },
+          "warehouse_code": {
+            "type": "string"
+          },
+          "warehouse_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_code",
+          "item_id",
+          "quantity",
+          "unit_code",
+          "warehouse_code",
+          "warehouse_id"
+        ],
+        "type": "object"
+      },
+      "CutoverInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "$ref": "#/components/schemas/ValuationInputRequest"
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/CutoverBucketInputRequest"
+            },
+            "type": "array"
+          },
+          "last_movement_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "offset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 160,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "accounts",
+          "buckets",
+          "last_movement_id",
+          "offset_id",
+          "reference"
+        ],
+        "type": "object"
+      },
+      "CutoverPreviewRead": {
+        "properties": {
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/CutoverBucketRead"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "decimal_places": {
+            "type": "integer"
+          },
+          "last_movement_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "buckets",
+          "currency",
+          "decimal_places",
+          "last_movement_id"
+        ],
+        "type": "object"
+      },
       "ErrorEnvelope": {
         "properties": {
           "code": {
@@ -2894,6 +3015,12 @@
             "readOnly": true,
             "type": "string"
           },
+          "cutover_date": {
+            "format": "date",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "decimal_places": {
             "readOnly": true,
             "type": "integer"
@@ -2932,6 +3059,7 @@
           "clearing_account",
           "created_at",
           "currency",
+          "cutover_date",
           "decimal_places",
           "id",
           "inventory_account",
@@ -2997,8 +3125,7 @@
             "type": "string"
           },
           "quantity": {
-            "format": "decimal",
-            "pattern": "^-?\\d{0,12}(?:\\.\\d{0,6})?$",
+            "nullable": true,
             "readOnly": true,
             "type": "string"
           },
@@ -7972,6 +8099,204 @@
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/ValuationInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuationSetupRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuationSetupRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "stock-valuation"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-valuation/cutover/": {
+      "get": {
+        "operationId": "stock_cutover_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CutoverPreviewRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "stock-valuation"
+        ]
+      },
+      "post": {
+        "operationId": "stock_cutover_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CutoverInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/CutoverInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CutoverInputRequest"
               }
             }
           },

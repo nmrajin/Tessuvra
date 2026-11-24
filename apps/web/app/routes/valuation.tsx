@@ -97,6 +97,9 @@ export default function Valuation() {
               {config.currency} · {config.decimal_places} decimal places ·
               Active since {new Date(config.created_at).toLocaleDateString()}
             </p>
+            {config.cutover_date && (
+              <p>Historical cutover date · {config.cutover_date}</p>
+            )}
             <dl>
               {mappings.map(([key, label]) => (
                 <div key={key}>
@@ -117,16 +120,10 @@ export default function Valuation() {
         ) : (
           <>
             <p>
-              Activate before the first stock movement. Every subsequent stock
-              transaction and its valuation post together. Activation is
-              permanent and requires four distinct posting accounts.
+              Activation sets permanent account mappings. Every subsequent stock
+              transaction and its valuation post together.
             </p>
-            {setup.data.has_stock_history ? (
-              <p role="status">
-                This company already has stock history. An opening valuation
-                migration is required before costing can be activated.
-              </p>
-            ) : !ledger.data?.ledger ? (
+            {!ledger.data?.ledger ? (
               <p>
                 <Link to="../accounting" relative="path">
                   Set up the general ledger and posting accounts first.
@@ -135,6 +132,7 @@ export default function Valuation() {
             ) : c.permissions.configure_finance &&
               c.permissions.manage_inventory ? (
               <Activate
+                historical={setup.data.has_stock_history}
                 onSaved={async () => {
                   await cache.invalidateQueries({
                     queryKey: ["stock-valuation"],
@@ -165,6 +163,7 @@ export default function Valuation() {
               Valuation as of
               <input
                 type="date"
+                min={config.cutover_date ?? undefined}
                 required
                 value={draftDate ?? date}
                 onChange={(e) => setDraftDate(e.target.value)}
@@ -318,7 +317,7 @@ export default function Valuation() {
                                 {row.journal_number}
                               </Link>
                             ) : (
-                              "No journal: zero net value"
+                              "No journal adjustment"
                             )}
                           </td>
                         </tr>
@@ -373,13 +372,15 @@ export default function Valuation() {
                   >
                     All receipt postings
                   </Link>
-                ) : (
+                ) : detail.data.document_id ? (
                   <Link
                     to={`../stock-documents/${detail.data.document_id}`}
                     relative="path"
                   >
                     Open stock document
                   </Link>
+                ) : (
+                  "Verified balances carried into valuation on the cutover date."
                 )}
               </p>
               <div className="table-scroll">
@@ -409,7 +410,7 @@ export default function Valuation() {
                         <td>{row.warehouse_code}</td>
                         <td>{row.item_code}</td>
                         <td>
-                          {row.quantity} {row.unit_code}
+                          {row.quantity ?? "—"} {row.unit_code}
                         </td>
                         <td>
                           {moneyText(
@@ -436,34 +437,121 @@ export default function Valuation() {
     </>
   );
 }
-function Activate({ onSaved }: { onSaved: () => Promise<void> }) {
-  const c = useCompany(),
-    [choices, setChoices] = useState<Record<string, Choice>>({}),
-    [confirmed, setConfirmed] = useState(false);
+function parseCutover(text: string, buckets: S["CutoverBucketRead"][]) {
+  const expected = new Map(
+    buckets.map((row) => [`${row.warehouse_code},${row.item_code}`, row]),
+  );
+  const rows: S["CutoverBucketInputRequest"][] = [];
+  for (const [index, line] of text.trim().split(/\r?\n/).entries()) {
+    if (
+      !line.trim() ||
+      (index === 0 &&
+        line.trim().toLowerCase() === "warehouse,item,total_value")
+    )
+      continue;
+    const [warehouse, item, value, ...extra] = line
+      .split(",")
+      .map((field) => field.trim());
+    const key = `${warehouse},${item}`;
+    const row = expected.get(key);
+    if (extra.length || !row || !value || !/^\d+(?:\.\d{1,4})?$/.test(value)) {
+      return {
+        rows,
+        error: `Check the warehouse, item and decimal value on line ${index + 1}.`,
+      };
+    }
+    expected.delete(key);
+    rows.push({
+      warehouse_id: row.warehouse_id,
+      item_id: row.item_id,
+      total_value: value,
+    });
+  }
+  return {
+    rows,
+    error: expected.size
+      ? `Enter values for ${expected.size} more warehouse items.`
+      : "",
+  };
+}
+
+function Activate({
+  historical,
+  onSaved,
+}: {
+  historical: boolean;
+  onSaved: () => Promise<void>;
+}) {
+  const company = useCompany();
+  const [choices, setChoices] = useState<Record<string, Choice>>({});
+  const [confirmed, setConfirmed] = useState(false);
+  const [reference, setReference] = useState("");
+  const [offset, setOffset] = useState<Choice>();
+  const [costs, setCosts] = useState("");
+  const base = companyPath(
+    company.tenant.id,
+    company.company.id,
+    "stock-valuation/",
+  );
+  const preview = useQuery({
+    queryKey: ["stock-cutover", company.tenant.id, company.company.id],
+    enabled: historical,
+    queryFn: ({ signal }) =>
+      request<S["CutoverPreviewRead"]>(base + "cutover/", { signal }),
+    staleTime: Infinity,
+  });
+  const data = preview.data;
+  const template = data?.buckets
+    .map((row) => `${row.warehouse_code},${row.item_code},`)
+    .join("\n");
+  const amounts = parseCutover(costs, data?.buckets ?? []);
   const save = useMutation({
-    mutationFn: () =>
-      request<S["ValuationSetupRead"]>(
-        companyPath(c.tenant.id, c.company.id, "stock-valuation/"),
+    mutationFn: () => {
+      const accounts = Object.fromEntries(
+        mappings.map(([key]) => [`${key}_id`, choices[key]?.id]),
+      );
+      const body = historical
+        ? {
+            accounts,
+            last_movement_id: data!.last_movement_id,
+            reference,
+            offset_id: offset!.id,
+            buckets: amounts.rows,
+          }
+        : accounts;
+      return request<S["ValuationSetupRead"]>(
+        historical ? base + "cutover/" : base,
         {
           method: "POST",
-          body: JSON.stringify(
-            Object.fromEntries(
-              mappings.map(([key]) => [`${key}_id`, choices[key]?.id]),
-            ),
-          ),
+          body: JSON.stringify(body),
         },
-      ),
+      );
+    },
     onSuccess: onSaved,
   });
+  const ready =
+    !save.isPending &&
+    confirmed &&
+    mappings.every(([key]) => !!choices[key]) &&
+    (!historical ||
+      (!!offset &&
+        !!data &&
+        !preview.isFetching &&
+        !!reference.trim() &&
+        !amounts.error));
   return (
     <form
       className="settings-form"
       onSubmit={(e) => {
         e.preventDefault();
-        save.mutate();
+        if (ready) save.mutate();
       }}
     >
-      <h3>Activate stock valuation</h3>
+      <h3>
+        {historical
+          ? "Migrate existing stock into valuation"
+          : "Activate stock valuation"}
+      </h3>
       {mappings.map(([key, label, kind]) => (
         <div key={key}>
           <CompanyLookup
@@ -479,24 +567,128 @@ function Activate({ onSaved }: { onSaved: () => Promise<void> }) {
           </p>
         </div>
       ))}
+      {historical && (
+        <>
+          <p>
+            Use the verified total cost of the current quantity in each
+            warehouse item. The cutover keeps existing movements and quantities
+            and posts only the difference from the inventory control account in
+            the ledger.
+          </p>
+          <CompanyLookup
+            endpoint="accounts/?active=true&kind=equity"
+            label="Cutover equity account"
+            onSelect={setOffset}
+          />
+          <p role="status">
+            Selected equity account · {offset?.code ?? "None"}
+          </p>
+          <label>
+            Cutover reference
+            <input
+              required
+              maxLength={160}
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+            />
+          </label>
+          {preview.isPending && <Loading />}
+          {preview.error && <ErrorNotice error={preview.error} />}
+          {data && (
+            <>
+              <p>
+                {data.buckets.length} warehouse items with stock ·{" "}
+                {data.currency}
+              </p>
+              {data.buckets.length > 0 && (
+                <>
+                  <details>
+                    <summary>Review recorded quantities</summary>
+                    <div className="table-scroll">
+                      <table>
+                        <caption>Cutover quantity snapshot</caption>
+                        <thead>
+                          <tr>
+                            {["Warehouse", "Item", "On hand", "Unit"].map(
+                              (label) => (
+                                <th key={label} scope="col">
+                                  {label}
+                                </th>
+                              ),
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {data.buckets.map((row) => (
+                            <tr key={`${row.warehouse_id}:${row.item_id}`}>
+                              <td>{row.warehouse_code}</td>
+                              <td>{row.item_code}</td>
+                              <td>{row.quantity}</td>
+                              <td>{row.unit_code}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                  <a
+                    className="secondary"
+                    href={`data:text/csv;charset=utf-8,${encodeURIComponent("warehouse,item,total_value\n" + template)}`}
+                    download="valuation-cutover.csv"
+                  >
+                    Download value template
+                  </a>
+                  <label>
+                    Warehouse item values (CSV)
+                    <textarea
+                      required
+                      maxLength={1_000_000}
+                      rows={5}
+                      value={costs}
+                      onChange={(e) => setCosts(e.target.value)}
+                    />
+                  </label>
+                  {costs && amounts.error && (
+                    <p role="status">{amounts.error}</p>
+                  )}
+                </>
+              )}
+              <button
+                type="button"
+                className="secondary"
+                disabled={save.isPending || preview.isFetching}
+                onClick={async () => {
+                  const refreshed = await preview.refetch();
+                  if (refreshed.isSuccess) {
+                    setCosts("");
+                    setConfirmed(false);
+                    save.reset();
+                  }
+                }}
+              >
+                Reload stock snapshot and clear values
+              </button>
+            </>
+          )}
+        </>
+      )}
       <label className="checkbox-label">
         <input
           type="checkbox"
           checked={confirmed}
           onChange={(e) => setConfirmed(e.target.checked)}
         />
-        I have reviewed these permanent account mappings.
+        {historical
+          ? "I have verified the quantities, costs and permanent account mappings."
+          : "I have reviewed these permanent account mappings."}
       </label>
       {save.error && <ErrorNotice error={save.error} />}
-      <button
-        className="primary"
-        disabled={
-          save.isPending ||
-          !confirmed ||
-          mappings.some(([key]) => !choices[key])
-        }
-      >
-        {save.isPending ? "Activating…" : "Activate valuation"}
+      <button className="primary" disabled={!ready}>
+        {save.isPending
+          ? "Activating…"
+          : historical
+            ? "Post valuation cutover"
+            : "Activate valuation"}
       </button>
     </form>
   );

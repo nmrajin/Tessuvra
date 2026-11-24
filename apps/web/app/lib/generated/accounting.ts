@@ -548,6 +548,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-valuation/cutover/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stock_cutover_preview"];
+        put?: never;
+        post: operations["stock_cutover_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-values/": {
         parameters: {
             query?: never;
@@ -696,6 +712,41 @@ export interface components {
         CustomerReturnSource: {
             lines: components["schemas"]["CustomerReturnOption"][];
             warehouse: string;
+        };
+        CutoverBucketInputRequest: {
+            /** Format: uuid */
+            item_id: string;
+            /** Format: decimal */
+            total_value: string;
+            /** Format: uuid */
+            warehouse_id: string;
+        };
+        CutoverBucketRead: {
+            item_code: string;
+            /** Format: uuid */
+            item_id: string;
+            /** Format: decimal */
+            quantity: string;
+            unit_code: string;
+            warehouse_code: string;
+            /** Format: uuid */
+            warehouse_id: string;
+        };
+        CutoverInputRequest: {
+            accounts: components["schemas"]["ValuationInputRequest"];
+            buckets: components["schemas"]["CutoverBucketInputRequest"][];
+            /** Format: uuid */
+            last_movement_id: string;
+            /** Format: uuid */
+            offset_id: string;
+            reference: string;
+        };
+        CutoverPreviewRead: {
+            buckets: components["schemas"]["CutoverBucketRead"][];
+            currency: string;
+            decimal_places: number;
+            /** Format: uuid */
+            last_movement_id: string;
         };
         ErrorEnvelope: {
             code: string;
@@ -1374,6 +1425,8 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
             readonly currency: string;
+            /** Format: date */
+            readonly cutover_date: string | null;
             readonly decimal_places: number;
             /** Format: uuid */
             readonly id: string;
@@ -1395,8 +1448,7 @@ export interface components {
         ValueRead: {
             readonly id: number;
             readonly item_code: string;
-            /** Format: decimal */
-            readonly quantity: string;
+            readonly quantity: string | null;
             /** Format: decimal */
             readonly quantity_after: string;
             readonly unit_code: string;
@@ -4184,6 +4236,128 @@ export interface operations {
                 "application/json": components["schemas"]["ValuationInputRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["ValuationInputRequest"];
                 "multipart/form-data": components["schemas"]["ValuationInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationSetupRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationSetupRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_cutover_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CutoverPreviewRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_cutover_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CutoverInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CutoverInputRequest"];
+                "multipart/form-data": components["schemas"]["CutoverInputRequest"];
             };
         };
         responses: {

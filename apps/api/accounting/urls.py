@@ -38,7 +38,13 @@ from .receivables_api import (
     ReceivableSetupView,
     ReceivableSummary,
 )
-from .valuation_api import PostingDetail, PostingList, ValuationSetupView, ValueReport
+from .valuation_api import (
+    PostingDetail,
+    PostingList,
+    ValuationCutoverView,
+    ValuationSetupView,
+    ValueReport,
+)
 
 prefix = "tenants/<uuid:tenant_id>/companies/<uuid:company_id>/"
 urlpatterns = [
@@ -66,6 +72,7 @@ urlpatterns = [
     path(prefix + "payables/<uuid:record_id>/reverse/", PayableReverse.as_view()),
     path(prefix + "payables/<uuid:record_id>/pending-credits/", PendingCredits.as_view()),
     path(prefix + "stock-valuation/", ValuationSetupView.as_view()),
+    path(prefix + "stock-valuation/cutover/", ValuationCutoverView.as_view()),
     path(prefix + "stock-postings/", PostingList.as_view()),
     path(prefix + "stock-postings/<int:record_id>/", PostingDetail.as_view()),
     path(prefix + "stock-values/", ValueReport.as_view()),

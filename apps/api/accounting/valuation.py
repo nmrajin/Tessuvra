@@ -44,6 +44,10 @@ def company_day(company):
 
 @transaction.atomic
 def activate(actor, company_id, values):
+    return activate_setup(actor, company_id, values)
+
+
+def activate_setup(actor, company_id, values, *, historical=False):
     company = lock(actor, company_id, "finance.configure")
     require_permission(actor, company_id, "inventory.manage")
     require_permission(actor, company_id, "inventory.read")
@@ -55,10 +59,12 @@ def activate(actor, company_id, values):
         if any(str(getattr(existing, key)) != str(value) for key, value in values.items()):
             raise LedgerConflict("Stock valuation account mappings are fixed after activation.")
         return existing, False
-    if StockMovement.objects.filter(company=company).exists():
+    if StockMovement.objects.filter(company=company).exists() != historical:
         raise LedgerConflict(
             "This company has stock history. An opening valuation migration is required; "
             "historical costs cannot be inferred."
+            if not historical
+            else "This company has no stock history. Use standard activation."
         )
     ledger = ledger_for(company)
     if ledger.currency != company.currency:
@@ -91,7 +97,7 @@ def activate(actor, company_id, values):
             "Use separate accounts for inventory, receivables and settlement cash."
         )
     row = StockValuationSetup.objects.create(
-        company=company, ledger=ledger, created_by=actor, **accounts
+        company=company, ledger=ledger, created_by=actor, historical=historical, **accounts
     )
     audit(
         company,
@@ -161,7 +167,7 @@ def append(posting, movement, delta):
     )
 
 
-def journal_draft(actor, company, setup, source, posting_date, signed, original=None):
+def journal_draft(actor, company, setup, reference, source_id, posting_date, signed, original=None):
     nonzero = [(account, amount) for account, amount in signed.items() if amount]
     if not nonzero:
         return None
@@ -172,10 +178,10 @@ def journal_draft(actor, company, setup, source, posting_date, signed, original=
         ledger=setup.ledger,
         period=period_for(company, posting_date),
         entry_date=posting_date,
-        reference=source.number,
-        description=f"Stock {'reversal ' if original else ''}{source.number}",
+        reference=reference,
+        description=f"Stock {'reversal ' if original else ''}{reference}",
         client_token=uuid.uuid4(),
-        creation_hash=digest(actor, {"stock": str(source.pk), "reversal": bool(original)}),
+        creation_hash=digest(actor, {"stock": str(source_id), "reversal": bool(original)}),
         independent_posting=False,
         preparer_ids=[str(actor.pk)],
         created_by=actor,
@@ -204,7 +210,7 @@ def journal_draft(actor, company, setup, source, posting_date, signed, original=
                 account_id=account,
                 debit=max(amount, Decimal(0)),
                 credit=max(-amount, Decimal(0)),
-                memo=source.number,
+                memo=reference,
             )
     return row
 
@@ -224,6 +230,15 @@ def signed_accounts(setup, kind, inventory_delta, clearing_delta, offset_account
     if sum(result.values(), Decimal(0)):
         raise LedgerConflict("Stock posting accounts do not balance.")
     return result
+
+
+def require_reversible_cost(company, source, *, receipt=False):
+    key = {"receipt": source} if receipt else {"document": source}
+    if (
+        StockValuationSetup.objects.filter(company=company, historical=True).exists()
+        and not StockPosting.objects.filter(company=company, is_reversal=False, **key).exists()
+    ):
+        raise LedgerConflict("This movement predates stock valuation and has no cost to reverse.")
 
 
 def post_stock(actor, company, source, *, receipt=False, reversal=False):
@@ -287,12 +302,15 @@ def _post_stock(actor, company, setup, source, *, receipt, reversal):
     calculated = []
     clearing = Decimal(0)
     if reversal:
-        original = get_object_or_404(
-            StockPosting.objects.select_related("journal"),
-            company=company,
-            is_reversal=False,
-            **key,
+        original = (
+            StockPosting.objects.select_related("journal")
+            .filter(company=company, is_reversal=False, **key)
+            .first()
         )
+        if not original:
+            raise LedgerConflict(
+                "This movement predates stock valuation and has no cost to reverse."
+            )
         originals = list(original.entries.select_related("movement").order_by("id"))
         last_by_bucket = {(entry.warehouse_id, entry.item_id): entry for entry in originals}
         for (warehouse, item), entry in last_by_bucket.items():
@@ -343,9 +361,11 @@ def _post_stock(actor, company, setup, source, *, receipt, reversal):
                 transferred[movement.item_id] = -delta
                 if kind == "supplier_return":
                     receipt_line = movement.document_line.receipt_line
-                    received_value = StockValue.objects.get(
+                    received_value = StockValue.objects.filter(
                         movement__receipt_line=receipt_line, movement__kind="receipt"
-                    )
+                    ).first()
+                    if not received_value:
+                        raise LedgerConflict("The original receipt predates stock valuation.")
                     # Allocate the original receipt value cumulatively, preserving its last cent.
                     prior = StockMovement.objects.filter(
                         company=company,
@@ -365,9 +385,11 @@ def _post_stock(actor, company, setup, source, *, receipt, reversal):
                     )
             elif kind == "customer_return":
                 dispatch = movement.document_line.dispatch_line
-                original_value = StockValue.objects.get(
+                original_value = StockValue.objects.filter(
                     movement__document_line=dispatch, movement__kind="stock_out"
-                )
+                ).first()
+                if not original_value:
+                    raise LedgerConflict("The original dispatch predates stock valuation.")
                 delta = cumulative_share(
                     -original_value.value_delta,
                     dispatch.quantity,
@@ -393,7 +415,9 @@ def _post_stock(actor, company, setup, source, *, receipt, reversal):
         clearing,
         source.offset_account_id if kind == "opening" else None,
     )
-    journal = journal_draft(actor, company, setup, source, posting_date, signed, original)
+    journal = journal_draft(
+        actor, company, setup, source.number, source.pk, posting_date, signed, original
+    )
     posting = StockPosting.objects.create(
         company=company,
         setup=setup,

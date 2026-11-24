@@ -202,6 +202,7 @@ class StockValuationSetup(TenantOwned):
     issue_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
     variance_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
     created_by = models.ForeignKey(User, on_delete=models.PROTECT)
+    historical = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -221,6 +222,10 @@ class StockPosting(TenantOwned):
     document = models.ForeignKey(
         "purchasing.StockDocument", null=True, blank=True, on_delete=models.PROTECT
     )
+    is_cutover = models.BooleanField(default=False)
+    cutover_reference = models.CharField(max_length=160, blank=True)
+    cutover_hash = models.CharField(max_length=64, blank=True)
+    cutover_offset = models.ForeignKey(Account, null=True, blank=True, on_delete=models.PROTECT)
     is_reversal = models.BooleanField(default=False)
     reverses = models.OneToOneField(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversal_posting"
@@ -245,9 +250,33 @@ class StockPosting(TenantOwned):
                 fields=["document", "is_reversal"], name="stock_document_posting_once"
             ),
             models.CheckConstraint(
-                condition=Q(receipt__isnull=False, document__isnull=True)
-                | Q(receipt__isnull=True, document__isnull=False),
+                condition=(
+                    Q(
+                        is_cutover=False,
+                        cutover_offset__isnull=True,
+                        cutover_reference="",
+                        cutover_hash="",
+                    )
+                    & (
+                        Q(receipt__isnull=False, document__isnull=True)
+                        | Q(receipt__isnull=True, document__isnull=False)
+                    )
+                )
+                | (
+                    Q(
+                        is_cutover=True,
+                        receipt__isnull=True,
+                        document__isnull=True,
+                        cutover_offset__isnull=False,
+                        is_reversal=False,
+                    )
+                    & ~Q(cutover_reference="")
+                    & ~Q(cutover_hash="")
+                ),
                 name="stock_posting_source",
+            ),
+            models.UniqueConstraint(
+                fields=["company"], condition=Q(is_cutover=True), name="stock_cutover_company_once"
             ),
             models.CheckConstraint(
                 condition=Q(is_reversal=True, reverses__isnull=False)
@@ -261,7 +290,11 @@ class StockValue(TenantOwned):
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
     posting = models.ForeignKey(StockPosting, on_delete=models.PROTECT, related_name="entries")
     movement = models.OneToOneField(
-        "purchasing.StockMovement", on_delete=models.PROTECT, related_name="valuation"
+        "purchasing.StockMovement",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="valuation",
     )
     warehouse = models.ForeignKey("purchasing.Warehouse", on_delete=models.PROTECT)
     item = models.ForeignKey("masters.Item", on_delete=models.PROTECT)
@@ -275,6 +308,11 @@ class StockValue(TenantOwned):
             models.Index(fields=["company", "warehouse", "item", "-id"], name="stock_value_latest")
         ]
         constraints = [
+            models.UniqueConstraint(
+                fields=["posting", "warehouse", "item"],
+                condition=Q(movement__isnull=True),
+                name="stock_cutover_bucket_once",
+            ),
             models.CheckConstraint(
                 condition=Q(quantity_after__gte=0, value_after__gte=0),
                 name="stock_value_nonnegative",

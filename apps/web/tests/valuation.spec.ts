@@ -833,3 +833,178 @@ async function verifyCustomerReturn(
     "Reservation released",
   );
 }
+
+test("historical stock cutover keeps quantities and reconciles verified costs", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await login(page);
+  await page.getByLabel("Customer account", { exact: true }).selectOption({
+    label: "Omilique Demo Account",
+  });
+  await page.getByLabel("Company", { exact: true }).selectOption({
+    label: "Northstar Services Demo",
+  });
+  const root = page.url();
+  const prefix = root.replace("/tenants/", "/api/v1/tenants/");
+  const nonce = Date.now();
+  const bootstrap = (await api(page, prefix + "/bootstrap/")).data;
+  const payload = structuredClone(bootstrap.configuration.payload);
+  payload.modules = [...new Set([...payload.modules, "inventory", "finance"])];
+  const revision = await api(page, prefix + "/configuration/", {
+    base_version: bootstrap.configuration.version,
+    payload,
+  });
+  expect(
+    (
+      await api(
+        page,
+        prefix + `/configuration/${revision.data.id}/publish/`,
+        {},
+      )
+    ).status,
+  ).toBe(200);
+  const ledger = (await api(page, prefix + "/ledger/")).data;
+  if (!ledger.ledger) {
+    expect(
+      (
+        await api(
+          page,
+          prefix + "/ledger/",
+          {
+            version: 0,
+            decimal_places: 2,
+            independent_posting: true,
+          },
+          "PUT",
+        )
+      ).status,
+    ).toBe(200);
+  }
+  const year = ledger.company_date.slice(0, 4);
+  const today = ledger.company_date;
+  const currentPeriod = (
+    await api(page, prefix + "/accounting-periods/")
+  ).data.results.find(
+    (row: { starts_on: string; ends_on: string }) =>
+      row.starts_on <= today && today <= row.ends_on,
+  );
+  if (!currentPeriod) {
+    expect(
+      (
+        await api(page, prefix + "/accounting-periods/", {
+          code: `CT${year}`,
+          name: "Cutover accounting period",
+          starts_on: `${year}-01-01`,
+          ends_on: `${year}-12-31`,
+        })
+      ).status,
+    ).toBe(201);
+  } else if (currentPeriod.is_closed) {
+    expect(
+      (
+        await api(
+          page,
+          prefix + `/accounting-periods/${currentPeriod.id}/state/`,
+          {
+            version: currentPeriod.version,
+            is_closed: false,
+            note: "Reopen for cutover fixture",
+          },
+        )
+      ).status,
+    ).toBe(200);
+  }
+  const unit = await api(page, prefix + "/units/", {
+    code: `CTU${nonce}`,
+    name: "Each",
+    decimal_places: 0,
+  });
+  expect(unit.status).toBe(201);
+  const item = await api(page, prefix + "/items/", {
+    code: `CTI${nonce}`,
+    name: "Historical item",
+    base_unit_id: unit.data.id,
+  });
+  const warehouse = await api(page, prefix + "/warehouses/", {
+    code: `CTW${nonce}`,
+    name: "Historical warehouse",
+  });
+  expect(item.status).toBe(201);
+  expect(warehouse.status).toBe(201);
+  const stock = await api(page, prefix + "/stock-corrections/", {
+    kind: "opening",
+    warehouse_id: warehouse.data.id,
+    client_token: crypto.randomUUID(),
+    reason: "Quantity recorded before valuation",
+    lines: [
+      {
+        item_id: item.data.id,
+        expected_movement_id: null,
+        counted_quantity: "3",
+      },
+    ],
+  });
+  expect(stock.status).toBe(201);
+  const accounts = [
+    ["CTI", "Inventory asset", "asset"],
+    ["CTG", "Goods received, not invoiced", "liability"],
+    ["CTE", "Stock consumption expense", "expense"],
+    ["CTV", "Supplier return variance", "expense"],
+    ["CTQ", "Cutover equity account", "equity"],
+  ];
+  for (const [key, label, kind] of accounts) {
+    expect(
+      (
+        await api(page, prefix + "/accounts/", {
+          code: `${key}${nonce}`,
+          name: label,
+          kind,
+        })
+      ).status,
+    ).toBe(201);
+  }
+  await page.goto(root + "/valuation");
+  for (const [key, label] of accounts) {
+    const lookup = page.getByRole("group", { name: label, exact: true });
+    await lookup.getByRole("searchbox").fill(`${key}${nonce}`);
+    await lookup
+      .getByRole("button", { name: `Select ${key}${nonce}`, exact: true })
+      .click();
+  }
+  const preview = await api(page, prefix + "/stock-valuation/cutover/");
+  expect(preview.status).toBe(200);
+  const paste = preview.data.buckets
+    .map(
+      (row: { warehouse_code: string; item_code: string }) =>
+        `${row.warehouse_code},${row.item_code},${row.item_code === item.data.code ? "30" : "0"}`,
+    )
+    .join("\n");
+  const reference = `Physical count ${nonce}`;
+  await page.getByLabel("Cutover reference").fill(reference);
+  await page.getByLabel("Warehouse item values (CSV)").fill(paste);
+  await page
+    .getByLabel(
+      "I have verified the quantities, costs and permanent account mappings.",
+    )
+    .check();
+  await scan(page);
+  await narrow(page);
+  await page
+    .getByRole("button", { name: "Post valuation cutover", exact: true })
+    .click();
+  await expect(page.getByText(/Historical cutover date/)).toBeVisible();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Inventory and ledger reconcile" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: reference, exact: true }).click();
+  const detail = page.getByRole("region", { name: "Selected stock posting" });
+  await expect(
+    detail
+      .getByRole("row")
+      .filter({ hasText: item.data.code })
+      .getByText("3.000000", { exact: true }),
+  ).toBeVisible();
+});
