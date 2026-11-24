@@ -8,6 +8,12 @@ from django.utils.crypto import salted_hmac
 from .models import LoginBucket
 
 
+def locked_login_bucket(email):
+    key = salted_hmac("tessuvra.login", email, algorithm="sha256").hexdigest()
+    LoginBucket.objects.get_or_create(key=key)
+    return LoginBucket.objects.select_for_update().get(pk=key)
+
+
 class LimitedModelBackend(ModelBackend):
     @transaction.atomic
     def authenticate(self, request, username=None, password=None, **kwargs):
@@ -15,9 +21,7 @@ class LimitedModelBackend(ModelBackend):
         if password is None or not isinstance(email, str):
             return None
         email = email.strip().lower()
-        key = salted_hmac("tessuvra.login", email, algorithm="sha256").hexdigest()
-        LoginBucket.objects.get_or_create(key=key)
-        bucket = LoginBucket.objects.select_for_update().get(pk=key)
+        bucket = locked_login_bucket(email)
         now = timezone.now()
         if bucket.locked_until and bucket.locked_until > now:
             return None

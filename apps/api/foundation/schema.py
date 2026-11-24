@@ -112,6 +112,7 @@ class SessionRead(serializers.Serializer):
     user = SessionUser(allow_null=True)
     tenants = TenantSummary(many=True)
     deployment_mode = serializers.ChoiceField(choices=["saas", "standalone"])
+    email_enabled = serializers.BooleanField()
 
 
 class LoginRead(serializers.Serializer):

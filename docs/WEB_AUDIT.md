@@ -35,7 +35,7 @@ The initial 96 best-practices result exposed Zod probing `new Function` under th
 - Install behind HTTPS and test the real trusted proxy chain. `ERP_TRUST_PROXY=1` is allowed only when the API is unreachable except through the trusted ingress that overwrites forwarded headers. The supplied development Compose HTTP listener is not a production TLS configuration. An outer TLS terminator needs an explicitly validated ingress configuration; forwarding HTTP as HTTPS from an untrusted client is not supported.
 - Run `manage.py check --deploy` using the restricted PostgreSQL runtime role after owner-run migrations and runtime grants. Set the explicit deployment mode, host/origin list, independent Django/Fernet secrets and mandatory administrator MFA. Test cookie/CSRF/redirect behavior over actual HTTPS. HSTS starts at one hour; domain-wide/preload policies require deliberate domain ownership review.
 - Schedule `prune_login_buckets` and Django `clearsessions` daily, wire ingress/login alerts, and rehearse key recovery and database backup/restore. The new cleanup command is implemented; no external scheduler was configured by this change.
-- Finish password recovery/email delivery, operator identity recovery, authentication-event reporting, operational monitoring, supported installation/upgrades and load/recovery acceptance before any customer production release.
+- Verify password reset and invitation delivery with the live SMTP relay. Operator recovery for lost MFA, authentication-event reporting, operational monitoring, supported installation upgrades and recovery acceptance remain open.
 
 The full ERP scope is not complete. See FOUNDATION_STATUS.md and PURCHASING.md for implemented operations and the remaining modules.
 
@@ -60,3 +60,5 @@ The valuation increment adds permanent-account activation through paginated look
 Stock mutations invalidate valuation, journal, trial-balance and period caches together. Manual journal commands invalidate the valuation reconciliation as well, so returning to a recently opened report reflects the control-account change.
 
 The 23 November checks include 390-pixel layouts for the catalog CSV action, account security and the sales order form. Chromium checks horizontal overflow and runs axe against those rendered views. Supplier aging, supplier bills and confirmed sales order detail also have axe coverage. The hosted runs also verified the dedicated HTTPS installer and PostgreSQL restore drills before CI was paused.
+
+The email recovery browser scenario checks the request and confirmation screens with axe and follows links from a local mail outbox. The audit also covers the sign-in recovery link touch target and keyboard scrolling for the mobile master-data lists.

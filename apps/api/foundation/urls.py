@@ -2,6 +2,7 @@ from django.urls import path
 
 from .access_api import (
     AcceptView,
+    InvitationEmailView,
     InvitationsView,
     InvitationView,
     MembersView,
@@ -19,6 +20,7 @@ from .api import (
     SessionView,
     WorkReferenceView,
 )
+from .password_reset_api import PasswordResetConfirmView, PasswordResetRequestView
 from .security_api import (
     ConfirmView,
     DisableView,
@@ -35,6 +37,8 @@ urlpatterns = [
     path("auth/security/recovery-codes/", RecoveryCodesView.as_view()),
     path("auth/security/password/", PasswordChangeView.as_view()),
     path("auth/mfa/verify/", VerifyView.as_view()),
+    path("auth/password-reset/request/", PasswordResetRequestView.as_view()),
+    path("auth/password-reset/confirm/", PasswordResetConfirmView.as_view()),
     path("auth/invitations/accept/", AcceptView.as_view()),
     path("tenants/<uuid:tenant_id>/companies/<uuid:company_id>/roles/", RolesView.as_view()),
     path(
@@ -53,6 +57,10 @@ urlpatterns = [
     path(
         "tenants/<uuid:tenant_id>/companies/<uuid:company_id>/invitations/<uuid:invitation_id>/",
         InvitationView.as_view(),
+    ),
+    path(
+        "tenants/<uuid:tenant_id>/companies/<uuid:company_id>/invitations/<uuid:invitation_id>/email/",
+        InvitationEmailView.as_view(),
     ),
     path("session/", SessionView.as_view()),
     path("auth/login/", LoginView.as_view()),

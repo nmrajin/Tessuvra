@@ -23,7 +23,9 @@ Django admin exposes scoped checkbox role forms and existing-member updates thro
 
 ## Invitations
 
-Create a link in Team & access and share it privately with the specified teammate. Link creation **does not send email**. The raw 256-bit token is returned once; only its SHA-256 digest is stored. The token is in a URL fragment, not a path/query, so it is absent from HTTP access logs. Do not add analytics or third-party scripts to invitation/security pages.
+Create a link in **Team & access**. Share it privately or select **Email invitation** to send it to the specified teammate when SMTP is enabled. Email uses the original invitation recipient and checks that the invitation and issuer still qualify. Keep the link open until the mail server accepts the message. If delivery fails, you can share the link directly or retry after the one-minute cooldown.
+
+The raw 256-bit token is returned when the invitation is created. Only its SHA-256 digest is stored. The token goes in a URL fragment, which keeps it out of HTTP paths, query strings and access logs. Do not add analytics or third-party scripts to invitation or security pages.
 
 Links expire after three days, can be revoked, and can be accepted once. Acceptance verifies the token, invited email, active tenant/company and current issuer access. A revoked issuer cannot grant access through an older link. PostgreSQL company-row locks serialize acceptance, revocation and grant changes; replay/concurrency tests verify single consumption.
 
@@ -42,6 +44,20 @@ Password authentication for an enrolled identity creates a five-minute pending c
 Signed-in users can change their own password in Account security, including through the Django admin password-change link. The form requires the current password and confirms the new password. Enrolled accounts also need a fresh authenticator code. Changing the password rotates the current session identifier, keeps its expiration and invalidates other sessions and pending sign-ins. Existing MFA enrollment and recovery codes remain valid.
 
 ERP_REQUIRE_ADMIN_MFA defaults to **1 outside DEBUG**, **0 in development**. With this policy enabled, company administrators must enroll before company API access, and staff must enroll before Django admin. Disabling a factor does not bypass that enrollment requirement. Production operators must retain this policy during deployment. Normal standalone ERP operations use the same authentication and require no hosted billing call.
+
+## Email password reset
+
+Select **Forgot your password?** on the sign-in page when email delivery is configured. The same confirmation appears for eligible and ineligible addresses. Every syntactically valid address follows the same queueing path, and an address has a three-minute cooldown. The worker checks for an active account with a usable password before sending. A dedicated installation also checks for active membership in its pinned customer.
+
+Reset links expire after 30 minutes and are single use. Resetting signs the user out of existing sessions and invalidates pending sign-ins. Existing MFA enrollment and recovery codes stay active, and the user signs in again with the new password and their factor when required. Lost authenticator access still requires a saved recovery code or operator support.
+
+## Email configuration
+
+Set `ERP_PUBLIC_ORIGIN` to the URL customers actually use, including a nonstandard port if applicable. Use HTTPS in production. Set `ERP_EMAIL_HOST`, `ERP_EMAIL_FROM` and any SMTP credentials in `ERP_EMAIL_USER` and `ERP_EMAIL_PASSWORD`. Select STARTTLS with `ERP_EMAIL_SECURITY=tls` (default port 587) or implicit TLS with `ssl` (default port 465). Override the port with `ERP_EMAIL_PORT` if the mail provider requires it.
+
+Apply foundation migration 0007 and grant the restricted runtime role read/write access to the new queue table and its sequence. Run `uv run --no-dev python manage.py deliver_password_resets --watch` alongside the application with the same environment and restricted database connection. For Compose, enable the `email` profile with the usual project, environment and file flags. For the development Compose file, apply migrations before starting the worker. The command without `--watch` drains up to 50 due requests and exits.
+
+The queue stores encrypted addresses temporarily and keeps no reset tokens. The worker makes up to three attempts, drops requests after their delivery window and logs failed sends without recipient addresses or tokens. Monitor the worker and confirm real inbox delivery for both flows when provisioning SMTP. Schedule the existing `prune_login_buckets` command daily to remove inactive login and email cooldown records.
 
 ## Encryption and deployment
 
@@ -67,9 +83,9 @@ This command requires an active superuser with customer access, creates a new co
 
 ## Remaining release work
 
-Hosted email delivery, customer-account signup, password reset, operator recovery/identity verification, passkeys, authentication-event auditing, shared multi-edge IP throttling are follow-ups. Password lockouts and MFA failure/replay controls are database-backed across workers. Existing API IP throttle caches remain process-local; Nginx adds per-edge IP limits. Sessions have eight-hour absolute and 30-minute idle expiry. Delegated configuration publishers and requisition approvers/configurators, purchase-order issuers and receipt-reversal operators, stock transfer/issue/return operators and stock-reversal operators and finance configurators/account/period maintainers/posters/reversers also need enrollment when the production MFA policy is enabled. Clock synchronization, TLS/proxy validation, secret rotation/recovery and support procedures still need production acceptance. This milestone does not establish a production-ready authentication service or complete ERP release.
+Production SMTP delivery acceptance, customer-account signup, operator recovery for lost MFA, passkeys, authentication-event auditing and shared multi-edge IP throttling remain open. Password lockouts and MFA failure/replay controls are database-backed across workers. Existing API IP throttle caches remain process-local; Nginx adds per-edge IP limits. Sessions have eight-hour absolute and 30-minute idle expiry. Delegated configuration publishers and requisition approvers/configurators, purchase-order issuers and receipt-reversal operators, stock transfer/issue/return operators and stock-reversal operators and finance configurators/account/period maintainers/posters/reversers also need enrollment when the production MFA policy is enabled. Clock synchronization, TLS/proxy validation, secret rotation/recovery and support procedures still need production acceptance. This milestone does not establish a production-ready authentication service or complete ERP release.
 
-Implementation references: [PyOTP](https://pyauth.github.io/pyotp/), [cryptography Fernet](https://cryptography.io/en/latest/fernet/), [Django authentication](https://docs.djangoproject.com/en/5.2/topics/auth/default/).
+Implementation references: [PyOTP](https://pyauth.github.io/pyotp/), [cryptography Fernet](https://cryptography.io/en/latest/fernet/), [Django authentication](https://docs.djangoproject.com/en/5.2/topics/auth/default/), [OWASP password reset guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
 
 Production requires a different authorized user to publish every configuration draft, including the first. Both workspace and Django admin use the same publication service. Reviewers can browse earlier drafts and see the preparer. Keep at least two authorized people available for operational configuration changes. To exercise this separation in development, set ERP_REQUIRE_CONFIG_REVIEW=1 after seeding demo companies.
 

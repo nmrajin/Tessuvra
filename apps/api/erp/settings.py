@@ -1,10 +1,11 @@
 import os
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse, urlsplit
 from uuid import UUID
 
 from cryptography.fernet import Fernet
-from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import ImproperlyConfigured, ValidationError
+from django.core.validators import URLValidator, validate_email
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEBUG = os.getenv("DJANGO_DEBUG", "0") == "1"
@@ -150,6 +151,38 @@ if not DEBUG:
         raise ImproperlyConfigured(
             "Use an independent DJANGO_SECRET_KEY of at least 50 characters."
         )
+ERP_PUBLIC_ORIGIN = os.getenv("ERP_PUBLIC_ORIGIN", "").rstrip("/")
+EMAIL_HOST = os.getenv("ERP_EMAIL_HOST", "")
+EMAIL_HOST_USER = os.getenv("ERP_EMAIL_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("ERP_EMAIL_PASSWORD", "")
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.getenv("ERP_EMAIL_FROM", "")
+PASSWORD_RESET_TIMEOUT = 30 * 60
+if EMAIL_HOST:
+    email_security = os.getenv("ERP_EMAIL_SECURITY", "tls")
+    if email_security not in ({"tls", "ssl", "plain"} if DEBUG else {"tls", "ssl"}):
+        raise ImproperlyConfigured("Set ERP_EMAIL_SECURITY to tls or ssl for SMTP.")
+    EMAIL_USE_TLS = email_security == "tls"
+    EMAIL_USE_SSL = email_security == "ssl"
+    try:
+        EMAIL_PORT = int(os.getenv("ERP_EMAIL_PORT") or (465 if EMAIL_USE_SSL else 587))
+        validate_email(DEFAULT_FROM_EMAIL)
+        URLValidator(schemes=["http", "https"] if DEBUG else ["https"])(ERP_PUBLIC_ORIGIN)
+        origin = urlsplit(ERP_PUBLIC_ORIGIN)
+        if (
+            origin.username is not None
+            or origin.path
+            or "?" in ERP_PUBLIC_ORIGIN
+            or "#" in ERP_PUBLIC_ORIGIN
+            or not (1 <= EMAIL_PORT <= 65535)
+        ):
+            raise ValueError
+        _origin_port = origin.port
+    except (ValidationError, ValueError):
+        raise ImproperlyConfigured(
+            "SMTP needs ERP_EMAIL_FROM, a valid port and an origin in ERP_PUBLIC_ORIGIN."
+        ) from None
+
 REST_FRAMEWORK = {
     "NUM_PROXIES": 1 if os.getenv("ERP_TRUST_PROXY", "0") == "1" else 0,
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
@@ -159,7 +192,13 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 25,
     "EXCEPTION_HANDLER": "foundation.api.exception_handler",
-    "DEFAULT_THROTTLE_RATES": {"login": "20/min", "security": "20/min", "invitation": "20/min"},
+    "DEFAULT_THROTTLE_RATES": {
+        "login": "20/min",
+        "security": "20/min",
+        "invitation": "20/min",
+        "password_reset": "12/min",
+        "invitation_email": "12/min",
+    },
 }
 
 SPECTACULAR_SETTINGS = {

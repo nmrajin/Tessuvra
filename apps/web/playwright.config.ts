@@ -1,4 +1,10 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+
+// Test email stays in a per-run local outbox. No external SMTP is used.
+process.env.ERP_TEST_MAIL_DIR ??= mkdtempSync(join(tmpdir(), "tessuvra-mail-"));
 
 export default defineConfig({
   testDir: "./tests",

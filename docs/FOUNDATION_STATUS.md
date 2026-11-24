@@ -4,9 +4,10 @@
 
 - Independent Django/DRF and React Router/Vite product with locked dependencies, migrations and real-backend browser tests. The legacy ERP and studio portfolio have no runtime dependency.
 - Explicit customer accounts and company grants, scoped URLs/admin, current active memberships, customer/company switching and cache clearing, and standalone customer pinning through the same schema and permissions.
-- Forty-six business tables with forced PostgreSQL tenant policies and composite company/actor/reference relationships. Production rejects privileged/owner runtime connections or missing forced policies. Global identity and Tenant/TenantMembership/UserSecurity/LoginBucket are explicitly authorized control-plane data.
+- Forty-six business tables with forced PostgreSQL tenant policies and composite company/actor/reference relationships. Production rejects privileged/owner runtime connections or missing forced policies. Global identity and Tenant/TenantMembership/UserSecurity/LoginBucket/PasswordResetRequest are explicitly authorized control-plane data.
 - Company roles, revocable single-use invitations, last-administrator protection, encrypted TOTP, hashed single-use recovery codes, factor replay/lockouts and security-version session invalidation. Shared database password lockouts, absolute/idle session expiry and cross-tab logout/cache invalidation.
 - Signed-in password changes check the current password and, for enrolled accounts, a fresh authenticator code. The current session keeps its expiry while older sessions and sign-in challenges expire.
+- Optional SMTP delivery for company invitations and password resets. Reset requests are queued, links expire after 30 minutes, and password resets invalidate sessions while preserving MFA. See ACCESS.md.
 - Versioned company configuration with draft/publication services, stale-base rejection and immutable publications. Terminology, validated branding and implemented modules are configurable. Production requires a different authorized reviewer to publish a draft. Delegated privileged grants also require production MFA enrollment.
 - Scoped work references and transactional business audit.
 - Unit/Item/customer-supplier Partner masters with shared API/admin commands, stable codes/unit semantics, version checks, archival, searchable paginated screens, filtered audited CSV downloads and generated OpenAPI/client contracts.
@@ -28,8 +29,8 @@
 
 ## Verification
 
-- Local backend passes 253 tests against PostgreSQL. Coverage includes tenant restrictions, fulfillment and reservation concurrency, exact receipt and return cost allocation, concurrent customer and supplier credit settlement, supplier invoice matching and opening batches, bank reconciliation, period-close checks, financial statements, cash flow, stock corrections and historical valuation cutover. Both SaaS and standalone workflows are exercised.
-- Browser suite: 24 Chromium scenarios against the real backend and production SPA. It covers access, MFA and password changes, admin/configuration/master flows, independent requester-to-approver requisitions, warehouse transfers/issues/supplier returns and dependent reversals, independent ledger posting/period closure/trial balance, cash-flow reporting, supplier and customer accounting corrections, costed opening stock, count adjustments and historical valuation cutover, customer returns, refunds, cross-invoice credits, sales reservations, dispatch and reversal, filtered master CSV downloads, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
+- Local backend passes 259 tests against PostgreSQL. Coverage includes tenant restrictions, fulfillment and reservation concurrency, exact receipt and return cost allocation, concurrent customer and supplier credit settlement, supplier invoice matching and opening batches, bank reconciliation, period-close checks, financial statements, cash flow, stock corrections and historical valuation cutover. Both SaaS and standalone workflows are exercised.
+- Browser suite: 25 Chromium scenarios against the real backend and production SPA. It covers access, MFA, password changes, emailed invitations and password resets, admin/configuration/master flows, independent requester-to-approver requisitions, warehouse transfers/issues/supplier returns and dependent reversals, independent ledger posting/period closure/trial balance, cash-flow reporting, supplier and customer accounting corrections, costed opening stock, count adjustments and historical valuation cutover, customer returns, refunds, cross-invoice credits, sales reservations, dispatch and reversal, filtered master CSV downloads, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
 - Production login Lighthouse after correction: 95 performance, 100 accessibility, 100 best practices in one local mobile lab run. This is not a field metric or certification of all ERP screens.
 - Ruff, Prettier, TypeScript/build, Django system/migration checks and all five generated-contract checks pass locally. Installed Python and npm scans find zero known advisories following dependency upgrades.
 - An isolated upgrade preserved a supplier bill and its partial payment from the prior release. Linked reversals then allowed split billing at the original receipt cost, and the upgraded database was backed up and restored locally.
@@ -43,13 +44,13 @@
 
 This increment covers procurement, stock control, ledger, valuation, supplier accounting, sales order fulfillment, customer receivables, bank reconciliation, income statements, balance sheets and cash-flow reporting. Reservation expiry and automatic allocation, import of pre-existing supplier credits, advanced payables, tax localization, foreign currency, grouped bank matching and statutory reporting remain open. People, attendance, payroll, project costing, manufacturing, batches, serial tracking and quality control are also pending.
 
-Customer signup, email delivery, password/operator recovery, passkeys, and authentication-event reporting remain follow-ups. Invitation creation returns a link for deliberate private sharing and does not send email. File storage, bulk imports, exports of additional modules, external workers/search and tenant quotas need scoped implementations.
+Customer signup, live SMTP acceptance, operator recovery for lost MFA, passkeys, and authentication-event reporting remain follow-ups. File storage, bulk imports, exports of additional modules, external workers/search and tenant quotas need scoped implementations.
 
 Hosted subscriptions/entitlements, standalone offline distribution and live upgrade rollback, production TLS/proxy acceptance, monitoring/alerts, scheduled cleanup, live backup scheduling, off-host retention, and key recovery remain release gates. Core standalone operations do not require hosted billing; licensing and fully offline operation are not established.
 
 ## Next implementation sequence
 
-1. Implement identity recovery, invitation email delivery, bulk imports and additional operational controls alongside the business work.
+1. Implement bulk imports and additional operational controls alongside the business work.
 2. Add people, projects and payroll, manufacturing, and company configuration for supported rules, reports and industry presets.
 3. Complete entitlements, SaaS billing and live hosted and dedicated installation, monitoring, upgrade and recovery acceptance.
 

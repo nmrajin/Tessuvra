@@ -241,7 +241,12 @@ function MasterList({ kind }: { kind: MasterKind }) {
           <ErrorNotice error={list.error} />
         ) : (
           <>
-            <div className="table-scroll">
+            <div
+              className="table-scroll"
+              role="region"
+              aria-label={`${label} table`}
+              tabIndex={0}
+            >
               <table>
                 <thead>
                   <tr>

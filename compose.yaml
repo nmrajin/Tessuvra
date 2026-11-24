@@ -14,10 +14,10 @@ services:
       timeout: 3s
       retries: 15
   api:
-    build:
+    build: &api-build
       context: .
       dockerfile: apps/api/Dockerfile
-    environment:
+    environment: &api-environment
       DJANGO_DEBUG: ${DJANGO_DEBUG:-1}
       ERP_DEPLOYMENT_MODE: ${ERP_DEPLOYMENT_MODE:-saas}
       ERP_STANDALONE_TENANT_ID: ${ERP_STANDALONE_TENANT_ID:-}
@@ -27,11 +27,25 @@ services:
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,api}
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      ERP_PUBLIC_ORIGIN: ${ERP_PUBLIC_ORIGIN:-}
+      ERP_EMAIL_HOST: ${ERP_EMAIL_HOST:-}
+      ERP_EMAIL_PORT: ${ERP_EMAIL_PORT:-}
+      ERP_EMAIL_SECURITY: ${ERP_EMAIL_SECURITY:-tls}
+      ERP_EMAIL_USER: ${ERP_EMAIL_USER:-}
+      ERP_EMAIL_PASSWORD: ${ERP_EMAIL_PASSWORD:-}
+      ERP_EMAIL_FROM: ${ERP_EMAIL_FROM:-}
     command: [bash, -c, 'uv run --no-dev python manage.py collectstatic --noinput && exec uv run --no-dev gunicorn erp.wsgi:application --bind 0.0.0.0:8000 --workers 2']
     depends_on:
       db: {condition: service_healthy}
     volumes:
       - admin_static:/app/staticfiles
+  email-worker:
+    profiles: [email]
+    build: *api-build
+    environment: *api-environment
+    command: [uv, run, --no-dev, python, manage.py, deliver_password_resets, --watch]
+    depends_on:
+      db: {condition: service_healthy}
   web:
     build:
       context: .

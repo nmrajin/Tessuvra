@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ErrorNotice, Loading, useCompany } from "../components";
+import { ErrorNotice, Loading, useCompany, useSession } from "../components";
 import {
   companyPath,
   request,
@@ -33,6 +33,7 @@ export default function AccessPage() {
 function AccessForm() {
   const company = useCompany();
   const client = useQueryClient();
+  const session = useSession();
   const path = (suffix: string) =>
     companyPath(company.tenant.id, company.company.id, suffix);
   const [roleId, setRoleId] = useState("");
@@ -40,7 +41,7 @@ function AccessForm() {
   const [permissions, setPermissions] = useState<string[]>([]);
   const [email, setEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("member");
-  const [link, setLink] = useState("");
+  const [created, setCreated] = useState<S["InvitationCreated"] | null>(null);
   const [memberPage, setMemberPage] = useState(1);
   const [invitePage, setInvitePage] = useState(1);
   const key = ["access", company.tenant.id, company.company.id];
@@ -82,10 +83,18 @@ function AccessForm() {
         body: JSON.stringify({ email, ...grant(inviteRole) }),
       }),
     onSuccess: (data) => {
-      setLink(new URL(data.accept_path, window.location.origin).href);
+      delivery.reset();
+      setCreated(data);
       setEmail("");
       refresh();
     },
+  });
+  const delivery = useMutation({
+    mutationFn: (invitation: S["InvitationCreated"]) =>
+      request(path(`invitations/${invitation.id}/email/`), {
+        method: "POST",
+        body: JSON.stringify({ token: invitation.accept_path.split(":")[1] }),
+      }),
   });
   const revoke = useMutation({
     mutationFn: (id: string) =>
@@ -167,26 +176,66 @@ function AccessForm() {
                 {options}
               </select>
             </label>
-            <button className="primary" disabled={invite.isPending}>
+            <button
+              className="primary"
+              disabled={invite.isPending || delivery.isPending}
+            >
               Create invitation link
             </button>
           </form>
-          {link && (
+          {created && (
             <div className="invitation-link">
               <p role="status">
                 Share this link privately with the invited teammate. It is shown
                 once.
               </p>
               <label htmlFor="invitation-link">Invitation link</label>
-              <textarea id="invitation-link" readOnly value={link} rows={3} />
-              <button className="text-button" onClick={() => setLink("")}>
-                Hide link
-              </button>
+              <textarea
+                id="invitation-link"
+                readOnly
+                value={
+                  new URL(created.accept_path, window.location.origin).href
+                }
+                rows={3}
+              />
+              <div className="form-actions">
+                {session.data?.email_enabled && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={
+                      invite.isPending ||
+                      delivery.isPending ||
+                      delivery.isSuccess
+                    }
+                    onClick={() => delivery.mutate(created)}
+                  >
+                    {delivery.isPending
+                      ? "Sending invitation…"
+                      : "Email invitation"}
+                  </button>
+                )}
+                <button
+                  className="text-button"
+                  onClick={() => {
+                    setCreated(null);
+                    delivery.reset();
+                  }}
+                >
+                  Hide link
+                </button>
+              </div>
+              {delivery.isSuccess && (
+                <p role="status">Invitation sent to the teammate’s email.</p>
+              )}
+              {delivery.error && <ErrorNotice error={delivery.error} />}
             </div>
           )}
           <p className="muted small">
-            Links expire after three days. Creating a link does not send an
-            email.
+            Links expire after three days.{" "}
+            {session.data?.email_enabled
+              ? "Choose Email invitation after creating the link to send it."
+              : "Share the link directly with your teammate."}
           </p>
         </section>
         <section className="panel settings-form">

@@ -12,8 +12,10 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework.exceptions import NotFound, PermissionDenied
+from django.views.decorators.debug import sensitive_variables
+from rest_framework.exceptions import NotFound, PermissionDenied, Throttled
 
+from .mail import claim_email_slot, send_link
 from .models import Company, CompanyRole, Invitation, Membership, TenantMembership, User
 from .tenancy import _database_scope, authorized_tenant, current_tenant_id, runtime_role_is_safe
 
@@ -224,6 +226,34 @@ def create_invitation(actor, company_id, email, role="member", custom_role_id=No
     )
     audit(company, actor, "access.invited", invitation, role=role)
     return invitation, token
+
+
+def invitation_path(invitation, token):
+    return f"/invite#{invitation.tenant_id}:{token}"
+
+
+@sensitive_variables()
+def email_invitation(actor, company_id, invitation_id, token):
+    member = require_permission(actor, company_id, "access.manage")
+    invitation = get_object_or_404(
+        Invitation.objects.select_related("created_by"),
+        pk=invitation_id,
+        company_id=company_id,
+        accepted_at__isnull=True,
+        revoked_at__isnull=True,
+        expires_at__gt=timezone.now(),
+        token_hash=hashlib.sha256(token.encode()).hexdigest(),
+    )
+    require_permission(invitation.created_by, company_id, "access.manage")
+    if not claim_email_slot("tessuvra.invitation_email", str(invitation.pk), minutes=1):
+        raise Throttled(detail="Wait a minute before emailing this invitation again.")
+    return send_link(
+        invitation.email,
+        "Your Tessuvra company invitation",
+        f"You are invited to join {member.company.name} in Tessuvra.",
+        invitation_path(invitation, token),
+        "Open this link before the invitation expires. It works once.",
+    )
 
 
 @transaction.atomic

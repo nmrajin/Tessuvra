@@ -3,6 +3,10 @@ import { index, route, type RouteConfig } from "@react-router/dev/routes";
 export default [
   index("routes/home.tsx"),
   route("login", "routes/login.tsx"),
+  route("forgot-password", "routes/password-reset.tsx"),
+  route("reset-password", "routes/password-reset.tsx", {
+    id: "password-reset-confirm",
+  }),
   route("security", "routes/security.tsx"),
   route("invite", "routes/invite.tsx"),
   route("tenants/:tenantId/companies/:companyId", "routes/company.tsx", [

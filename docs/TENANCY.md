@@ -11,7 +11,7 @@ Tessuvra now has an explicit customer-account boundary above legal companies. Th
 - Session bootstrap lists only the caller's active customer memberships and authorized companies. Customer/company switching clears scoped browser caches; keys include both identifiers.
 - Tenant membership alone never grants company access. Suspension or membership revocation blocks existing company grants. Customer accounts do not automatically acquire Django superuser privileges.
 
-Tenant, TenantMembership and UserSecurity are control-plane tables. Platform superusers administer Tenant/TenantMembership, and session discovery uses explicit user filters. They contain no ERP transaction payloads. UserSecurity contains encrypted MFA credentials and hashed recovery codes; it is accessible only through the own-identity security service and has no model admin. They are not protected by the tenant business-table row policies. Treat their queries as privileged application code and preserve the user predicates.
+Tenant, TenantMembership, UserSecurity, LoginBucket and PasswordResetRequest are control-plane tables. Platform superusers administer Tenant/TenantMembership, and session discovery uses explicit user filters. They contain no ERP transaction payloads. UserSecurity contains encrypted MFA credentials and hashed recovery codes; it is accessible only through the own-identity security service and has no model admin. They are not protected by the tenant business-table row policies. Password reset requests contain encrypted addresses and are selected by deployment. The dedicated worker rechecks active membership in the pinned account before sending. Treat these queries as privileged application code and preserve the identity and deployment predicates.
 
 ## PostgreSQL protection
 
@@ -29,7 +29,7 @@ Set ERP_DEPLOYMENT_MODE explicitly to saas or standalone in production. Developm
 
 Standalone additionally requires ERP_STANDALONE_TENANT_ID to be an existing customer UUID. Discovery, API and admin reject other customers even if the signed-in user has other memberships. This restricts customer access using the same code and schema; it does not disable company permissions or depend on hosted billing. It is not a general production installer, licensing solution or offline certification.
 
-For first provisioning, a platform operator creates Tenant and TenantMembership records explicitly, then uses provision_company for an initial company/admin. The platform operator also needs explicit tenant membership. Company administrators create scoped invitation links; acceptance verifies an unguessable, expiring, single-use capability before entering its ownership scope. This is the sole capability-authorized exception to pre-existing membership; see ACCESS.md. Customer-account signup and emailed delivery remain follow-ups.
+For first provisioning, a platform operator creates Tenant and TenantMembership records explicitly, then uses provision_company for an initial company/admin. The platform operator also needs explicit tenant membership. Company administrators create scoped invitation links; acceptance verifies an unguessable, expiring, single-use capability before entering its ownership scope. This is the sole capability-authorized exception to pre-existing membership; see ACCESS.md. Company administrators can email a newly created invitation when SMTP is configured. Customer-account signup remains a follow-up.
 
 ## Django admin
 

@@ -1,5 +1,6 @@
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.debug import sensitive_variables
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework.pagination import PageNumberPagination
@@ -14,11 +15,14 @@ from .access import (
     accept_invitation,
     change_member,
     create_invitation,
+    email_invitation,
+    invitation_path,
     require_permission,
     revoke_invitation,
     save_role,
 )
 from .api import StrictInput, TenantAPIView
+from .mail import EmailUnavailable, require_mail
 from .models import CompanyRole, Invitation, Membership
 from .security_api import values
 
@@ -37,6 +41,10 @@ class GrantInput(StrictInput, serializers.Serializer):
 
 class InviteInput(GrantInput):
     email = serializers.EmailField(max_length=254)
+
+
+class InviteEmailInput(StrictInput, serializers.Serializer):
+    token = serializers.RegexField(r"\A[A-Za-z0-9_-]{43}\Z")
 
 
 class MemberInput(GrantInput):
@@ -174,7 +182,7 @@ class InvitationsView(TenantAPIView):
         return Response(
             {
                 "id": str(invitation.pk),
-                "accept_path": f"/invite#{invitation.tenant_id}:{token}",
+                "accept_path": invitation_path(invitation, token),
                 "expires_at": invitation.expires_at,
             },
             status=201,
@@ -185,6 +193,26 @@ class InvitationView(TenantAPIView):
     @extend_schema(operation_id="access_invitation_revoke", responses={204: None, **schema.ERRORS})
     def delete(self, request, company_id, invitation_id):
         revoke_invitation(request.user, company_id, invitation_id)
+        return Response(status=204)
+
+
+class InvitationEmailView(TenantAPIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "invitation_email"
+
+    @extend_schema(
+        operation_id="access_invitation_email",
+        request=InviteEmailInput,
+        responses={204: None, 503: schema.FoundationError, **schema.ERRORS},
+    )
+    @sensitive_variables()
+    def post(self, request, company_id, invitation_id):
+        require_permission(request.user, company_id, "access.manage")
+        require_mail()
+        if not email_invitation(
+            request.user, company_id, invitation_id, **values(InviteEmailInput, request)
+        ):
+            raise EmailUnavailable()
         return Response(status=204)
 
 

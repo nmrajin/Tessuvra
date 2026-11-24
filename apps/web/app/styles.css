@@ -228,6 +228,13 @@ select {
 input:not([type="checkbox"]):not([type="color"]):focus {
   border-color: var(--accent-text);
 }
+.password-reset-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--accent-text);
+  text-decoration: underline;
+}
 .login-note {
   font-size: 0.7rem;
   color: #52645b;

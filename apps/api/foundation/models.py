@@ -222,6 +222,19 @@ class LoginBucket(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class PasswordResetRequest(models.Model):
+    """Short-lived encrypted identity email requests. No reset token is persisted."""
+
+    deployment = models.CharField(max_length=36)
+    encrypted_email = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    due_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        indexes = [models.Index(fields=["deployment", "due_at"], name="reset_queue_due")]
+
+
 class ConfigurationRevision(TenantOwned):
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Layers3, ShieldCheck } from "lucide-react";
-import { Navigate, useNavigate } from "react-router";
+import { Link, Navigate, useNavigate } from "react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -180,6 +180,11 @@ export default function Login() {
               {login.isPending ? "Signing in…" : "Continue"}
               <ArrowRight size={18} />
             </button>
+            {session.data?.email_enabled && (
+              <Link className="password-reset-link" to="/forgot-password">
+                Forgot your password?
+              </Link>
+            )}
             <p className="login-note">
               Tessuvra preview · Sign in to your company workspace.
             </p>

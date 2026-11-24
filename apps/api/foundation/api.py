@@ -19,6 +19,7 @@ from rest_framework.views import exception_handler as drf_exception_handler
 from . import schema
 from .access import permissions_for, require_permission
 from .configuration import MODULES, default_configuration
+from .mail import mail_enabled
 from .models import AuditEvent, ConfigurationRevision, Membership, TenantMembership, WorkReference
 from .security import mark_session, security_for
 from .services import (
@@ -119,6 +120,7 @@ class SessionView(APIView):
                     "user": None,
                     "tenants": [],
                     "deployment_mode": settings.ERP_DEPLOYMENT_MODE,
+                    "email_enabled": mail_enabled(),
                 }
             )
         accounts = (
@@ -161,6 +163,7 @@ class SessionView(APIView):
                 "user": {"email": request.user.email, "name": request.user.get_full_name()},
                 "tenants": tenants,
                 "deployment_mode": settings.ERP_DEPLOYMENT_MODE,
+                "email_enabled": mail_enabled(),
             }
         )
 
