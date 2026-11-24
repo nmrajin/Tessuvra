@@ -17,6 +17,7 @@
 - Opt-in per-warehouse moving-average stock valuation with receipt/issue/return accounting, cost-preserving transfers, exact dependent source reversals and dated inventory/ledger reconciliation. Existing quantities can enter valuation through a verified warehouse snapshot and a dated cutover. See STOCK_VALUATION.md.
 - Supplier accounting covers a reconciled opening batch of unpaid invoices, whole-receipt bills, multi-receipt and partial-quantity invoice matching, physical return credit notes, partial payments, refunds received from suppliers, cross-bill credit applications, linked reversals, dated supplier aging and payable control-account reconciliation. See PAYABLES.md.
 - Bank reconciliation imports balanced statements, matches each transaction to an eligible posted ledger line, carries outstanding movements forward and freezes closing figures. See BANK_RECONCILIATION.md.
+- Period close shows linked draft journals and overlapping open bank statements and requires both to be resolved before closing. See ACCOUNTING.md.
 - Sales orders preserve prices, quantities and cancellation history. Stock reservations hold quantities by warehouse and order line, feed dispatch and release on cancellation or manual correction. Partial warehouse dispatch and service fulfillment track delivered quantities, apply stock costing when configured and support linked reversals. Posted fulfillment supports customer invoicing and collections. Customer stock returns restock the original warehouse and post linked credit notes. Customer credits can be refunded or applied to another invoice for the same customer. See [sales orders](SALES_ORDERS.md) and [customer accounting](RECEIVABLES.md).
 - Generated sales, accounting and purchasing OpenAPI/client contracts and drift checks alongside the master contract. A generated foundation contract covers sessions, authentication, MFA, access, configuration, work references and activity.
 - A dedicated Compose installer separates the migration and runtime database roles, serves HTTPS and can bootstrap the selected customer. GitHub includes an isolated install smoke test. See STANDALONE.md.
@@ -25,7 +26,7 @@
 
 ## Verification
 
-- Local backend passes 242 tests against PostgreSQL. Coverage includes tenant restrictions, fulfillment and reservation concurrency, exact receipt and return cost allocation, concurrent customer and supplier credit settlement, supplier invoice matching and opening batches, bank statement matching and closing, stock corrections and historical valuation cutover. Both SaaS and standalone workflows are exercised.
+- Local backend passes 245 tests against PostgreSQL. Coverage includes tenant restrictions, fulfillment and reservation concurrency, exact receipt and return cost allocation, concurrent customer and supplier credit settlement, supplier invoice matching and opening batches, bank reconciliation, period-close checks, stock corrections and historical valuation cutover. Both SaaS and standalone workflows are exercised.
 - Browser suite: 24 Chromium scenarios against the real backend and production SPA. It covers access, MFA and password changes, admin/configuration/master flows, independent requester-to-approver requisitions, warehouse transfers/issues/supplier returns and dependent reversals, independent ledger posting/period closure/trial balance, supplier and customer accounting corrections, costed opening stock, count adjustments and historical valuation cutover, customer returns, refunds, cross-invoice credits, sales reservations, dispatch and reversal, filtered master CSV downloads, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
 - Production login Lighthouse after correction: 95 performance, 100 accessibility, 100 best practices in one local mobile lab run. This is not a field metric or certification of all ERP screens.
 - Ruff, Prettier, TypeScript/build, Django system/migration checks and all five generated-contract checks pass locally. Installed Python and npm scans find zero known advisories following dependency upgrades.
@@ -33,6 +34,7 @@
 - A second upgrade preserved a posted supplier credit and a line-matched bill. The existing credit could be applied and refunded after migration, and the database archive was restored locally.
 - The supplier opening upgrade preserved a receipt-backed bill and its payment while enabling a separate company to import a valid opening batch. The upgraded database was backed up and restored locally.
 - The bank reconciliation upgrade matched and closed a statement against a journal posted in the prior release. The upgraded database was backed up and restored locally.
+- The period-close upgrade preserved a period closed under the prior release. After reopening, the new check required the overlapping bank statement to be reconciled before closing again.
 - While hosted CI is paused, run `bash scripts/check-local.sh` on a disposable PostgreSQL database before pushing. The script checks PostgreSQL policies, the production SPA, Chromium and Nginx locally. Standalone Compose/TLS and PostgreSQL restore drills have separate commands. Live certificate and infrastructure acceptance remain environment-specific.
 
 ## Remaining full-product scope
@@ -45,7 +47,7 @@ Hosted subscriptions/entitlements, standalone offline distribution and live upgr
 
 ## Next implementation sequence
 
-1. Add period-close controls and financial statements.
+1. Add financial statements.
 2. Implement identity recovery, invitation email delivery, bulk imports and additional operational controls alongside the business work.
 3. Add people, projects and payroll, manufacturing, and company configuration for supported rules, reports and industry presets.
 4. Complete entitlements, SaaS billing and live hosted and dedicated installation, monitoring, upgrade and recovery acceptance.

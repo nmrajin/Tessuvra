@@ -2519,6 +2519,94 @@
         ],
         "type": "object"
       },
+      "PeriodBankPreview": {
+        "properties": {
+          "account_code": {
+            "type": "string"
+          },
+          "ends_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "starts_on": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_code",
+          "ends_on",
+          "id",
+          "reference",
+          "starts_on"
+        ],
+        "type": "object"
+      },
+      "PeriodCloseReviewRead": {
+        "properties": {
+          "can_close": {
+            "type": "boolean"
+          },
+          "draft_count": {
+            "type": "integer"
+          },
+          "drafts": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodDraftPreview"
+            },
+            "type": "array"
+          },
+          "open_bank_count": {
+            "type": "integer"
+          },
+          "open_bank_statements": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodBankPreview"
+            },
+            "type": "array"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodRead"
+          }
+        },
+        "required": [
+          "can_close",
+          "draft_count",
+          "drafts",
+          "open_bank_count",
+          "open_bank_statements",
+          "period"
+        ],
+        "type": "object"
+      },
+      "PeriodDraftPreview": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "entry_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "entry_date",
+          "id"
+        ],
+        "type": "object"
+      },
       "PeriodInputRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4549,6 +4637,100 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PeriodRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "accounting-periods"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/accounting-periods/{record_id}/close-review/": {
+      "get": {
+        "operationId": "accounting_periods_close_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodCloseReviewRead"
                 }
               }
             },

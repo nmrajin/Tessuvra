@@ -10,7 +10,9 @@ The **independent posting** policy is versioned and audited. Each new journal sn
 
 Accounts have stable codes and classifications (asset, liability, equity, income, expense), editable names, version checks and archival. Archived accounts remain in reports. Manual posting requires active accounts; exact reversal may use an archived source account. Account maintenance and ledger policy share services between the workspace, API and scoped Django admin.
 
-Periods have explicit inclusive dates and cannot overlap in one company. Unused period dates can be corrected; codes are fixed after creation and dates are fixed once any journal references the period. Closing/reopening requires a current version and a reason. Move or cancel draft journals before closing. A journal date must fall in an open period when saving or posting. Closing controls do not delete existing entries.
+Periods have inclusive dates and cannot overlap in one company. Codes are fixed at creation. Correct an unused period's dates while it is open. Dates become fixed when any journal references the period. Closing and reopening require a current version and a reason. A journal date must fall in an open period when saving or posting.
+
+Open **General ledger → Accounting periods** and select **Close** for the period to review. The checklist counts draft journals and open bank statements whose dates overlap the period, with links to the first five items of each kind. Post, move or cancel drafts and reconcile or void the listed statements before closing. The close command checks again under the company lock. A bank statement imported after close can still be reconciled, and its open status is checked if the period is reopened and closed again.
 
 ## Journal workflow
 

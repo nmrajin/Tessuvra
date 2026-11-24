@@ -280,6 +280,23 @@ test("general ledger independently posts, closes periods and reverses with balan
     await expect(
       page.getByRole("heading", { name: statement, exact: true }),
     ).toBeVisible();
+    await page.goto(root + "/accounting");
+    await page
+      .getByRole("button", { name: "Accounting periods", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: `Close FY${year}`, exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Open bank statements (1)" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Confirm period state" }),
+    ).toBeDisabled();
+    await page.getByRole("link", { name: statement, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: statement, exact: true }),
+    ).toBeVisible();
     const close = page.getByRole("button", {
       name: "Close reconciliation",
       exact: true,
@@ -305,6 +322,11 @@ test("general ledger independently posts, closes periods and reverses with balan
     await page
       .getByRole("button", { name: `Close FY${year}`, exact: true })
       .click();
+    await expect(
+      page.getByRole("status").filter({
+        hasText: "No draft journals or open bank statements block closing.",
+      }),
+    ).toBeVisible();
     await page
       .getByLabel("Period state reason", { exact: true })
       .fill("Reconciled and closed");

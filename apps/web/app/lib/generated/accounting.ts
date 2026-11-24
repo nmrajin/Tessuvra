@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/accounting-periods/{record_id}/close-review/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["accounting_periods_close_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/accounting-periods/{record_id}/state/": {
         parameters: {
             query?: never;
@@ -1446,6 +1462,31 @@ export interface components {
             id: string;
             number: string;
         };
+        PeriodBankPreview: {
+            account_code: string;
+            /** Format: date */
+            ends_on: string;
+            /** Format: uuid */
+            id: string;
+            reference: string;
+            /** Format: date */
+            starts_on: string;
+        };
+        PeriodCloseReviewRead: {
+            can_close: boolean;
+            draft_count: number;
+            drafts: components["schemas"]["PeriodDraftPreview"][];
+            open_bank_count: number;
+            open_bank_statements: components["schemas"]["PeriodBankPreview"][];
+            period: components["schemas"]["PeriodRead"];
+        };
+        PeriodDraftPreview: {
+            description: string;
+            /** Format: date */
+            entry_date: string;
+            /** Format: uuid */
+            id: string;
+        };
         PeriodInputRequest: {
             code: string;
             /** Format: date */
@@ -2066,6 +2107,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PeriodRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    accounting_periods_close_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodCloseReviewRead"];
                 };
             };
             400: {

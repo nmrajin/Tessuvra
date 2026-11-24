@@ -602,6 +602,28 @@ function PeriodState({
 }: { initial: Period } & Callbacks) {
   const company = useCompany(),
     [note, setNote] = useState("");
+  const review = useQuery({
+    queryKey: [
+      "finance-period-close",
+      company.tenant.id,
+      company.company.id,
+      initial.id,
+    ],
+    enabled: !initial.is_closed,
+    staleTime: 0,
+    queryFn: ({ signal }) =>
+      request<S["PeriodCloseReviewRead"]>(
+        companyPath(
+          company.tenant.id,
+          company.company.id,
+          `accounting-periods/${initial.id}/close-review/`,
+        ),
+        { signal },
+      ),
+  });
+  const canSubmit =
+    initial.is_closed ||
+    (review.data?.can_close && !review.isFetching && !review.error);
   const action = useMutation({
     mutationFn: () =>
       request(
@@ -613,25 +635,47 @@ function PeriodState({
         {
           method: "POST",
           body: JSON.stringify({
-            version: initial.version,
+            version: initial.is_closed
+              ? initial.version
+              : review.data!.period.version,
             is_closed: !initial.is_closed,
             note,
           }),
         },
       ),
     onSuccess: onSaved,
+    onError: () => {
+      if (!initial.is_closed) void review.refetch();
+    },
   });
   return (
     <form
       className="panel settings-form"
       onSubmit={(e) => {
         e.preventDefault();
-        action.mutate();
+        if (canSubmit && !action.isPending) action.mutate();
       }}
     >
       <h2>
         {initial.is_closed ? "Reopen" : "Close"} period {initial.code}
       </h2>
+      {!initial.is_closed && (
+        <>
+          {review.isPending && <Loading />}
+          {review.error && <ErrorNotice error={review.error} />}
+          {review.data && <PeriodCloseChecklist review={review.data} />}
+          <div>
+            <button
+              className="secondary"
+              type="button"
+              disabled={review.isFetching || action.isPending}
+              onClick={() => void review.refetch()}
+            >
+              Refresh close checks
+            </button>
+          </div>
+        </>
+      )}
       <label>
         Period state reason
         <textarea
@@ -644,7 +688,7 @@ function PeriodState({
       </label>
       {action.error && <ErrorNotice error={action.error} />}
       <div className="form-actions">
-        <button className="primary" disabled={action.isPending}>
+        <button className="primary" disabled={action.isPending || !canSubmit}>
           Confirm period state
         </button>
         <button
@@ -657,5 +701,71 @@ function PeriodState({
         </button>
       </div>
     </form>
+  );
+}
+
+function PeriodCloseChecklist({
+  review,
+}: {
+  review: S["PeriodCloseReviewRead"];
+}) {
+  return (
+    <section>
+      <h3>Close checks</h3>
+      <p>
+        {review.period.starts_on} to {review.period.ends_on}
+      </p>
+      <p role="status">
+        {review.period.is_closed
+          ? "This period is already closed."
+          : review.can_close
+            ? "No draft journals or open bank statements block closing."
+            : "Resolve the items below before closing."}
+      </p>
+      {review.draft_count > 0 && (
+        <>
+          <h4>Draft journals ({review.draft_count})</h4>
+          <ul>
+            {review.drafts.map((row) => (
+              <li key={row.id}>
+                <Link to={`../journals/${row.id}`} relative="path">
+                  {row.description}
+                </Link>{" "}
+                · {row.entry_date}
+              </li>
+            ))}
+          </ul>
+          {review.drafts.length < review.draft_count && (
+            <p>
+              Showing {review.drafts.length} of {review.draft_count} drafts.
+            </p>
+          )}
+        </>
+      )}
+      {review.open_bank_count > 0 && (
+        <>
+          <h4>Open bank statements ({review.open_bank_count})</h4>
+          <ul>
+            {review.open_bank_statements.map((row) => (
+              <li key={row.id}>
+                <Link
+                  to={`../bank-reconciliation?statement=${row.id}`}
+                  relative="path"
+                >
+                  {row.reference}
+                </Link>{" "}
+                · {row.account_code} · {row.starts_on} to {row.ends_on}
+              </li>
+            ))}
+          </ul>
+          {review.open_bank_statements.length < review.open_bank_count && (
+            <p>
+              Showing {review.open_bank_statements.length} of{" "}
+              {review.open_bank_count} statements.
+            </p>
+          )}
+        </>
+      )}
+    </section>
   );
 }

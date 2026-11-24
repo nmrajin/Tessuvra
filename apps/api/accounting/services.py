@@ -22,6 +22,7 @@ from foundation.services import audit, current_revision
 from .models import (
     Account,
     AccountingPeriod,
+    BankStatement,
     JournalCounter,
     JournalEntry,
     JournalLine,
@@ -252,10 +253,11 @@ def save_period(actor, company_id, values, record_id=None, expected_version=None
         version(row, expected_version)
         if code(values["code"]) != row.code:
             raise ValidationError("Period codes are fixed after creation.")
-        if (row.starts_on, row.ends_on) != (start, end) and JournalEntry.objects.filter(
-            period=row
-        ).exists():
-            raise ValidationError("Used period dates are fixed.")
+        if (row.starts_on, row.ends_on) != (start, end):
+            if row.is_closed:
+                raise LedgerConflict("Reopen the period before changing its dates.")
+            if JournalEntry.objects.filter(period=row).exists():
+                raise ValidationError("Used period dates are fixed.")
         row.version += 1
     if (
         start > end
@@ -277,6 +279,19 @@ def save_period(actor, company_id, values, record_id=None, expected_version=None
     return row
 
 
+def period_close_items(period):
+    drafts = JournalEntry.objects.filter(
+        company_id=period.company_id, period=period, status="draft"
+    )
+    statements = BankStatement.objects.filter(
+        company_id=period.company_id,
+        status="open",
+        starts_on__lte=period.ends_on,
+        ends_on__gte=period.starts_on,
+    )
+    return drafts, statements
+
+
 @transaction.atomic
 def set_period_state(actor, company_id, record_id, expected_version, is_closed, note):
     company = lock(actor, company_id, "finance.periods")
@@ -285,10 +300,16 @@ def set_period_state(actor, company_id, record_id, expected_version, is_closed, 
     note = text(note, 1000, "Period state reason")
     if type(is_closed) is not bool:
         raise ValidationError("Choose an open or closed period state.")
-    if is_closed and JournalEntry.objects.filter(period=row, status="draft").exists():
-        raise LedgerConflict("Move or cancel journal drafts before closing this period.")
     if row.is_closed == is_closed:
         return row
+    if is_closed:
+        drafts, statements = period_close_items(row)
+        if drafts.exists():
+            raise LedgerConflict("Post, move or cancel journal drafts before closing this period.")
+        if statements.exists():
+            raise LedgerConflict(
+                "Reconcile or void open bank statements that overlap this period before closing."
+            )
     row.is_closed, row.updated_by = is_closed, actor
     row.version += 1
     row.save()

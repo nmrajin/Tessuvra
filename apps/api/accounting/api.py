@@ -17,6 +17,7 @@ from .models import Account, AccountingPeriod, JournalEntry, JournalLine, Ledger
 from .services import (
     cancel_journal,
     ledger_for,
+    period_close_items,
     post_journal,
     report_scope,
     reverse_journal,
@@ -94,6 +95,29 @@ class PeriodRead(serializers.ModelSerializer):
             "has_entries",
         ]
         read_only_fields = fields
+
+
+class PeriodDraftPreview(serializers.Serializer):
+    id = serializers.UUIDField()
+    entry_date = serializers.DateField()
+    description = serializers.CharField()
+
+
+class PeriodBankPreview(serializers.Serializer):
+    id = serializers.UUIDField()
+    reference = serializers.CharField()
+    account_code = serializers.CharField(source="account.code")
+    starts_on = serializers.DateField()
+    ends_on = serializers.DateField()
+
+
+class PeriodCloseReviewRead(serializers.Serializer):
+    period = PeriodRead()
+    can_close = serializers.BooleanField()
+    draft_count = serializers.IntegerField()
+    open_bank_count = serializers.IntegerField()
+    drafts = PeriodDraftPreview(many=True)
+    open_bank_statements = PeriodBankPreview(many=True)
 
 
 class VersionInput(StrictInput, serializers.Serializer):
@@ -462,6 +486,32 @@ class PeriodState(TenantAPIView):
         values["expected_version"] = values.pop("version")
         row = set_period_state(request.user, company_id, record_id, **values)
         return Response(PeriodRead(periods(company_id).get(pk=row.pk)).data)
+
+
+class PeriodCloseReview(TenantAPIView):
+    @extend_schema(
+        operation_id="accounting_periods_close_review",
+        responses={200: PeriodCloseReviewRead, **ERRORS},
+    )
+    def get(self, request, company_id, record_id):
+        with report_scope(request.user, company_id):
+            period = get_object_or_404(periods(company_id), pk=record_id)
+            drafts, statements = period_close_items(period)
+            draft_count, open_bank_count = drafts.count(), statements.count()
+            return Response(
+                PeriodCloseReviewRead(
+                    {
+                        "period": period,
+                        "can_close": not (period.is_closed or draft_count or open_bank_count),
+                        "draft_count": draft_count,
+                        "open_bank_count": open_bank_count,
+                        "drafts": drafts.order_by("entry_date", "id")[:5],
+                        "open_bank_statements": statements.select_related("account").order_by(
+                            "starts_on", "id"
+                        )[:5],
+                    }
+                ).data
+            )
 
 
 class JournalList(TenantAPIView):
