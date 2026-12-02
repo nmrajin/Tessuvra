@@ -31,5 +31,5 @@ class Command(BaseCommand):
                 )
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content)
+            target.write_text(content, newline="\n")
         self.stdout.write("Master API contract is current." if options["check"] else str(target))

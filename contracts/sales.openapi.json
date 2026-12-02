@@ -249,6 +249,11 @@
             "format": "uuid",
             "type": "string"
           },
+          "expires_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
           "order_line_id": {
             "format": "uuid",
             "type": "string"
@@ -286,6 +291,16 @@
           },
           "created_by": {
             "format": "email",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expired": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "nullable": true,
             "readOnly": true,
             "type": "string"
           },
@@ -349,6 +364,8 @@
           "consumed_quantity",
           "created_at",
           "created_by",
+          "expired",
+          "expires_at",
           "held_quantity",
           "id",
           "item_code",

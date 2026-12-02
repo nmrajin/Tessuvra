@@ -1,6 +1,7 @@
 from decimal import Decimal
 
-from django.db.models import Case, F, Q, When
+from django.db.models import BooleanField, Case, ExpressionWrapper, F, Q, When
+from django.db.models.functions import Now
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
@@ -18,7 +19,7 @@ from .models import (
     SalesOrderLine,
     SalesReservation,
 )
-from .reservations import release, reservation_quantities, reserve
+from .reservations import active_holds_q, release, reservation_quantities, reserve
 from .services import cancel, confirm, fulfill, fulfilled_quantities, reverse_fulfillment
 
 
@@ -65,6 +66,7 @@ class FulfillmentReverseInput(StrictInput, serializers.Serializer):
 class ReservationInput(FulfillmentLineInput):
     warehouse_id = serializers.UUIDField()
     client_token = serializers.UUIDField()
+    expires_at = serializers.DateTimeField(required=False, allow_null=True)
 
 
 class CustomerSnapshot(serializers.Serializer):
@@ -321,6 +323,7 @@ class ReservationRead(serializers.ModelSerializer):
         source="consumed", max_digits=18, decimal_places=6, read_only=True
     )
     held_quantity = serializers.DecimalField(max_digits=18, decimal_places=6, read_only=True)
+    expired = serializers.BooleanField(source="is_expired", read_only=True)
     created_by = serializers.EmailField(source="created_by.email", read_only=True)
     released_by = serializers.EmailField(
         source="released_by.email", read_only=True, allow_null=True
@@ -338,6 +341,8 @@ class ReservationRead(serializers.ModelSerializer):
             "quantity",
             "consumed_quantity",
             "held_quantity",
+            "expires_at",
+            "expired",
             "created_by",
             "created_at",
             "released_at",
@@ -355,9 +360,13 @@ def reservations(company_id, order_id):
         reservation_quantities(rows)
         .annotate(
             held_quantity=Case(
-                When(released_at__isnull=True, then=F("held")),
+                When(active_holds_q(), then=F("held")),
                 default=Decimal(0),
-            )
+            ),
+            is_expired=ExpressionWrapper(
+                Q(released_at__isnull=True, expires_at__isnull=False, expires_at__lte=Now()),
+                output_field=BooleanField(),
+            ),
         )
         .order_by("-created_at", "id")
     )

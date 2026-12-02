@@ -5,8 +5,8 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import F, Q, Sum
-from django.db.models.functions import Coalesce
+from django.db.models import Case, DecimalField, F, Q, Sum, Value, When
+from django.db.models.functions import Coalesce, Now
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -17,6 +17,15 @@ from purchasing.services import lock_company
 
 from .models import SalesOrder, SalesReservation
 
+HELD = DecimalField(max_digits=18, decimal_places=6)
+
+
+def active_holds_q(prefix=""):
+    """Unreleased holds that have not lapsed; the database clock matches the SQL guards."""
+    return Q(**{f"{prefix}released_at__isnull": True}) & (
+        Q(**{f"{prefix}expires_at__isnull": True}) | Q(**{f"{prefix}expires_at__gt": Now()})
+    )
+
 
 def reservation_quantities(rows):
     return rows.annotate(
@@ -26,7 +35,14 @@ def reservation_quantities(rows):
             ),
             Decimal(0),
         ),
-        held=F("quantity") - F("consumed"),
+        held=Case(
+            When(
+                Q(expires_at__isnull=False, expires_at__lte=Now()),
+                then=Value(Decimal(0), output_field=HELD),
+            ),
+            default=F("quantity") - F("consumed"),
+            output_field=HELD,
+        ),
     )
 
 
@@ -35,15 +51,14 @@ def stock_reservations(company_id, warehouse_id, item_id):
         company_id=company_id,
         warehouse_id=warehouse_id,
         order_line__item_id=item_id,
-        released_at__isnull=True,
-    )
+    ).filter(active_holds_q())
     return sum(reservation_quantities(rows).values_list("held", flat=True), Decimal(0))
 
 
 def for_delivery(selected, quantities, fulfilled, warehouse_id):
     from .services import SalesConflict
 
-    rows = SalesReservation.objects.filter(order_line__in=selected, released_at__isnull=True)
+    rows = SalesReservation.objects.filter(order_line__in=selected).filter(active_holds_q())
     committed, matched, usage = defaultdict(Decimal), {}, {}
     for row in reservation_quantities(rows):
         committed[row.order_line_id] += row.held
@@ -66,7 +81,16 @@ def for_delivery(selected, quantities, fulfilled, warehouse_id):
 
 
 @transaction.atomic
-def reserve(actor, company_id, order_id, order_line_id, warehouse_id, quantity, client_token):
+def reserve(
+    actor,
+    company_id,
+    order_id,
+    order_line_id,
+    warehouse_id,
+    quantity,
+    client_token,
+    expires_at=None,
+):
     from purchasing.inventory import verify_available
     from purchasing.models import Warehouse
 
@@ -83,6 +107,7 @@ def reserve(actor, company_id, order_id, order_line_id, warehouse_id, quantity, 
             "line": str(order_line_id),
             "warehouse": str(warehouse_id),
             "quantity": format(quantity, ".6f"),
+            "expires_at": expires_at.isoformat() if expires_at else "",
         },
     )
     rows = SalesReservation.objects.filter(company=company)
@@ -93,6 +118,8 @@ def reserve(actor, company_id, order_id, order_line_id, warehouse_id, quantity, 
                 "This submission was already used for different reservation details."
             )
         return prior, False
+    if expires_at is not None and expires_at <= timezone.now():
+        raise ValidationError("Choose an expiry time in the future.")
     enabled(company, "sales")
     enabled(company, "inventory")
     order = get_object_or_404(SalesOrder.objects, company=company, pk=order_id)
@@ -106,7 +133,10 @@ def reserve(actor, company_id, order_id, order_line_id, warehouse_id, quantity, 
     warehouse = get_object_or_404(
         Warehouse.objects, company=company, pk=warehouse_id, is_active=True
     )
-    open_rows = rows.filter(order_line=line, released_at__isnull=True)
+    unreleased = rows.filter(order_line=line, released_at__isnull=True)
+    for lapsed in unreleased.filter(warehouse=warehouse, expires_at__lte=Now()):
+        release_record(actor, company, lapsed, f"Expired at {lapsed.expires_at.isoformat()}")
+    open_rows = rows.filter(order_line=line).filter(active_holds_q())
     if open_rows.filter(warehouse=warehouse).exists():
         raise SalesConflict(
             "Release the existing reservation before changing it at this warehouse."
@@ -124,6 +154,7 @@ def reserve(actor, company_id, order_id, order_line_id, warehouse_id, quantity, 
         client_token=client_token,
         creation_hash=digest,
         created_by=actor,
+        expires_at=expires_at,
     )
     audit(company, actor, "sales.stock_reserved", row, order=order.number, quantity=str(quantity))
     return row, True

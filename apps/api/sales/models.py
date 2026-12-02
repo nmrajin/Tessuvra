@@ -104,6 +104,7 @@ class SalesReservation(TenantOwned):
     quantity = models.DecimalField(max_digits=18, decimal_places=6)
     client_token = models.UUIDField()
     creation_hash = models.CharField(max_length=64)
+    expires_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     released_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+", null=True)

@@ -426,6 +426,7 @@ class StockBalances(TenantAPIView):
     )
     def get(self, request, company_id):
         from sales.models import SalesFulfillmentLine, SalesReservation
+        from sales.reservations import active_holds_q
 
         require_permission(request.user, company_id, "inventory.read")
         query = params(StockQuery, request)
@@ -440,8 +441,8 @@ class StockBalances(TenantAPIView):
                 company_id=company_id,
                 warehouse_id=OuterRef("warehouse_id"),
                 order_line__item_id=OuterRef("item_id"),
-                released_at__isnull=True,
             )
+            .filter(active_holds_q())
             .order_by()
             .values("warehouse_id")
             .annotate(total=Sum("quantity"))
@@ -452,10 +453,10 @@ class StockBalances(TenantAPIView):
                 company_id=company_id,
                 fulfillment__status="posted",
                 reservation__isnull=False,
-                reservation__released_at__isnull=True,
                 reservation__warehouse_id=OuterRef("warehouse_id"),
                 order_line__item_id=OuterRef("item_id"),
             )
+            .filter(active_holds_q("reservation__"))
             .order_by()
             .values("reservation__warehouse_id")
             .annotate(total=Sum("reserved_quantity"))

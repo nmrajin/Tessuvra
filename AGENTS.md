@@ -34,6 +34,6 @@ This repository is an independent React Router/Vite + Django/DRF product. The le
 
 - Sales order confirmation, fulfillment, reversal and cancellation use sales.services. Preserve company locking, remaining order quantities, stock and valuation atomicity, retry tokens, immutable snapshots and disabled-module history. See docs/SALES_ORDERS.md.
 
-- Sales stock reservations use sales.reservations. Preserve held quantities through partial dispatch and reversal, explicit release, stock availability, cancellation cleanup and company-locked overbooking checks. See docs/SALES_ORDERS.md.
+- Sales stock reservations use sales.reservations. Preserve held quantities through partial dispatch and reversal until explicit release or expiry (expired holds lapse and are formally released on the next release or re-reserve), stock availability, cancellation cleanup and company-locked overbooking checks. See docs/SALES_ORDERS.md.
 
 - Customer accounting uses accounting.receivables. Invoice only posted fulfillment at its frozen prices. Preserve company locking, actor-bound retries, ledger balance checks, cumulative return allocations, same-customer credit application, funded-settlement reversal checks and the correction order from settlements to invoice to fulfillment. See docs/RECEIVABLES.md.

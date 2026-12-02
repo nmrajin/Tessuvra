@@ -43,7 +43,7 @@
 
 ## Remaining full-product scope
 
-This increment covers procurement, stock control, ledger, valuation, supplier accounting, sales order fulfillment, customer receivables, bank reconciliation, income statements, balance sheets and cash-flow reporting. Reservation expiry and automatic allocation, import of pre-existing supplier credits, advanced payables, tax localization, foreign currency, grouped bank matching and statutory reporting remain open. People, attendance, payroll, project costing, manufacturing, batches, serial tracking and quality control are also pending.
+This increment covers procurement, stock control, ledger, valuation, supplier accounting, sales order fulfillment, customer receivables, bank reconciliation, income statements, balance sheets and cash-flow reporting. Automatic reservation allocation, import of pre-existing supplier credits, advanced payables, tax localization, foreign currency, grouped bank matching and statutory reporting remain open. People, attendance, payroll, project costing, manufacturing, batches, serial tracking and quality control are also pending.
 
 Customer signup, live SMTP acceptance, operator recovery for lost MFA, passkeys, and authentication-event reporting remain follow-ups. File storage, imports and exports for additional modules, external workers/search and tenant quotas need scoped implementations.
 

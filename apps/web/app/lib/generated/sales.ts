@@ -190,6 +190,8 @@ export interface components {
         ReservationInputRequest: {
             /** Format: uuid */
             client_token: string;
+            /** Format: date-time */
+            expires_at?: string | null;
             /** Format: uuid */
             order_line_id: string;
             /** Format: decimal */
@@ -204,6 +206,9 @@ export interface components {
             readonly created_at: string;
             /** Format: email */
             readonly created_by: string;
+            readonly expired: boolean;
+            /** Format: date-time */
+            readonly expires_at: string | null;
             /** Format: decimal */
             readonly held_quantity: string;
             /** Format: uuid */
