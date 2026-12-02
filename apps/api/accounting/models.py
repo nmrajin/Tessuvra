@@ -37,6 +37,7 @@ class Account(TenantOwned):
     name = models.CharField(max_length=160)
     kind = models.CharField(max_length=10, choices=Kind.choices)
     is_active = models.BooleanField(default=True)
+    import_token = models.UUIDField(null=True, blank=True, db_index=True)
     version = models.PositiveIntegerField(default=1)
     updated_by = models.ForeignKey(User, on_delete=models.PROTECT)
     updated_at = models.DateTimeField(auto_now=True)

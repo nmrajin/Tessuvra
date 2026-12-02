@@ -30,6 +30,7 @@ from .bank_api import (
 )
 from .cash_flow_api import CashFlow
 from .document_exports import CustomerDocumentsExport, JournalsExport, SupplierDocumentsExport
+from .ledger_import_api import AccountCsv, AccountImport, JournalCsv, JournalImport
 from .payables_api import (
     BillableReceipts,
     MatchedBillView,
@@ -142,6 +143,8 @@ urlpatterns = [
     path(prefix + "stock-values/", ValueReport.as_view()),
     path(prefix + "ledger/", SetupView.as_view()),
     path(prefix + "accounts/", AccountList.as_view()),
+    path(prefix + "accounts/csv/", AccountCsv.as_view()),
+    path(prefix + "accounts/import/", AccountImport.as_view()),
     path(prefix + "accounts/<uuid:record_id>/", AccountDetail.as_view()),
     path(prefix + "accounting-periods/", PeriodList.as_view()),
     path(prefix + "accounting-periods/<uuid:record_id>/", PeriodDetail.as_view()),
@@ -149,6 +152,8 @@ urlpatterns = [
     path(prefix + "accounting-periods/<uuid:record_id>/close-review/", PeriodCloseReview.as_view()),
     path(prefix + "journals/", JournalList.as_view()),
     path(prefix + "journals/export/", JournalsExport.as_view()),
+    path(prefix + "journals/csv/", JournalCsv.as_view()),
+    path(prefix + "journals/import/", JournalImport.as_view()),
     path(prefix + "journals/<uuid:record_id>/", JournalDetail.as_view()),
     path(prefix + "journals/<uuid:record_id>/post/", JournalPost.as_view()),
     path(prefix + "journals/<uuid:record_id>/cancel/", JournalCancel.as_view()),

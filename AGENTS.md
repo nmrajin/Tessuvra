@@ -24,7 +24,7 @@ This repository is an independent React Router/Vite + Django/DRF product. The le
 
 - Stock transfer/issue/supplier-return commands use purchasing.inventory. Keep the company lock, nonnegative aggregate availability, immutable source/unit semantics, actor/content-bound retries and append-only reversals. Preserve receipt return limits/dependencies and the 48-table forced-policy guard; see docs/STOCK_CONTROL.md.
 
-- Ledger commands use accounting.services. Keep company locks, fixed currency/precision, all-preparer separation, immutable posted/cancelled rows, exact linked reversals and period controls. Require the 48-table RLS and fifty-one-trigger runtime guard and generated accounting contract. SQLite cannot prove numeric precision or PostgreSQL safeguards; see docs/ACCOUNTING.md.
+- Ledger commands use accounting.services. Keep company locks, fixed currency/precision, all-preparer separation, immutable posted/cancelled rows, exact linked reversals and period controls. Chart-of-accounts and draft-journal CSV imports (accounting.imports) reuse the single-record account and draft commands, are all-or-nothing and token-bound, and never post. Require the 48-table RLS and fifty-one-trigger runtime guard and generated accounting contract. SQLite cannot prove numeric precision or PostgreSQL safeguards; see docs/ACCOUNTING.md.
 
 - Opt-in stock valuation uses accounting.valuation within the company-locked stock command. Preserve standard activation for clean history, complete and immutable historical cutover, fixed account mappings, per-warehouse average costs, cumulative return clearing, exact source reversals and atomic stock/value/journal rollback. Require 48 forced-policy tables and fifty-one enabled guards. See docs/STOCK_VALUATION.md.
 

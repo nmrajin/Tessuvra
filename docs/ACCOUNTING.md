@@ -28,6 +28,18 @@ The report calculates opening cash before the start date and closing cash throug
 
 A journal is assigned to an activity when all its nonzero counterpart account balances share that assignment. Journals with missing or mixed assignments contribute to **Unclassified**, with links to the latest 20 for review. Use a narrower date range to review earlier entries. The reconciliation difference compares all activity totals, including Unclassified, with the change in cash balances. A zero difference confirms arithmetic reconciliation. Compound journals may net opposing flows, and mixed journals require review before using the results for external reporting.
 
+## Chart of accounts import
+
+A finance accounts grant can load a whole chart from CSV. `GET accounts/csv/` returns the template (`code,name,kind`), and a multipart `POST accounts/csv/` previews up to 500 rows without writing. The preview reports per-row problems: invalid code format, name length, unknown kind, a code repeated in the file and a code that already exists in the company. Accounts have no hierarchy, so there is no parent column.
+
+`POST accounts/import/` takes `{client_token, rows}` and creates every row, or none, as new active accounts under one company lock with the same validation as creating one account (`accounting.services.account_fields`). Any bad row returns 400 with `fields.rows` messages such as "Row 3: …" (at most 100). Imports only create accounts: an existing code is an error and never an update. The token is bound to the actor and the exact content; repeating it returns the created accounts with 200 and a changed file conflicts with 409. Accounts record the token in a nullable indexed `import_token`, and one `accounting.accounts_imported` audit event stores the count, token and content digest.
+
+## Draft journal import
+
+A draft preparer (finance read and draft grants, module enabled) can turn one CSV file into one draft journal. `GET journals/csv/` returns the template (`account_code,debit,credit,memo`). A multipart `POST journals/csv/` carries the file plus optional `entry_date`, `description` and `reference` form fields and previews without writing: it resolves each code to an active company account, validates amounts at the ledger's precision (exactly one positive side per line), checks the date falls in an open period, and reports the debit and credit totals and whether they balance. An unbalanced file is reported, not rejected, because drafts may be unbalanced.
+
+`POST journals/import/` takes `{client_token, entry_date, description, reference?, lines:[{account_code, debit, credit, memo}]}` (2–100 lines) and creates the draft through the same `save_journal` command as normal creation. The client token is the draft creation token, so retries return the same draft (200), changed content conflicts (409), and the importer is recorded as a preparer. Importing never posts: posting remains the separate step with independent-poster rules, so the importer cannot post the draft when independent posting is enabled.
+
 ## Journal workflow
 
 1. Enable **General ledger** in published Company settings. Configure the ledger, chart and periods.

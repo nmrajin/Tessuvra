@@ -174,30 +174,42 @@ def save_setup(actor, company_id, expected_version, decimal_places, independent_
     return row
 
 
-@transaction.atomic
-def save_account(actor, company_id, values, record_id=None, expected_version=None):
-    company = lock(actor, company_id, "finance.accounts")
+def account_fields(values):
+    """Validate and normalize the fields shared by single saves and chart imports."""
     if (
         set(values) != {"code", "name", "kind", "is_active"}
         or type(values["is_active"]) is not bool
     ):
         raise ValidationError("Supply only account code, name, kind and active state.")
+    if values["kind"] not in Account.Kind.values:
+        raise ValidationError("Choose a valid account kind.")
+    return {
+        "code": code(values["code"]),
+        "name": text(values["name"], 160, "Account name"),
+        "kind": values["kind"],
+        "is_active": values["is_active"],
+    }
+
+
+@transaction.atomic
+def save_account(actor, company_id, values, record_id=None, expected_version=None):
+    company = lock(actor, company_id, "finance.accounts")
+    fields = account_fields(values)
     row = (
         get_object_or_404(Account.objects, pk=record_id, company=company)
         if record_id
         else Account(company=company)
     )
-    normalized = code(values["code"])
     if record_id:
         version(row, expected_version)
-        if normalized != row.code or values["kind"] != row.kind:
+        if fields["code"] != row.code or fields["kind"] != row.kind:
             raise ValidationError("Account codes and classifications are fixed after creation.")
         row.version += 1
     row.code, row.name, row.kind, row.is_active, row.updated_by = (
-        normalized,
-        text(values["name"], 160, "Account name"),
-        values["kind"],
-        values["is_active"],
+        fields["code"],
+        fields["name"],
+        fields["kind"],
+        fields["is_active"],
         actor,
     )
     if not row.is_active:
