@@ -22,6 +22,7 @@ from .api import (
 )
 from .password_reset_api import PasswordResetConfirmView, PasswordResetRequestView
 from .security_api import (
+    AccountEventsView,
     ConfirmView,
     DisableView,
     PasswordChangeView,
@@ -32,6 +33,7 @@ from .security_api import (
 
 urlpatterns = [
     path("auth/security/", SecurityView.as_view()),
+    path("auth/security/events/", AccountEventsView.as_view()),
     path("auth/security/confirm/", ConfirmView.as_view()),
     path("auth/security/disable/", DisableView.as_view()),
     path("auth/security/recovery-codes/", RecoveryCodesView.as_view()),

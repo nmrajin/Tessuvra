@@ -10,6 +10,7 @@ from rest_framework.exceptions import APIException
 
 from .access import PERMISSIONS, change_member, permissions_for, save_role
 from .models import (
+    AccountEvent,
     AuditEvent,
     Company,
     CompanyRole,
@@ -69,6 +70,12 @@ class AccountAdmin(SuperuserOnly, UserAdmin):
     add_fieldsets = [(None, {"fields": ["email", "password1", "password2"]})]
     filter_horizontal = ()
 
+    def get_deleted_objects(self, objs, request):
+        deleted, counts, perms_needed, protected = super().get_deleted_objects(objs, request)
+        # Events are read-only in admin but still go away with their user.
+        perms_needed.discard(AccountEvent._meta.verbose_name)
+        return deleted, counts, perms_needed, protected
+
 
 @admin.register(Company)
 class CompanyAdmin(SuperuserOnly, admin.ModelAdmin):
@@ -87,6 +94,32 @@ class CompanyAdmin(SuperuserOnly, admin.ModelAdmin):
 @admin.register(Tenant)
 class TenantAdmin(SuperuserOnly, admin.ModelAdmin):
     list_display = ["name", "slug", "is_active"]
+
+
+@admin.register(AccountEvent)
+class AccountEventAdmin(admin.ModelAdmin):
+    """Read-only platform view of personal security history."""
+
+    list_display = ["occurred_at", "user", "kind", "ip_address"]
+    list_filter = ["kind"]
+    search_fields = ["user__email"]
+    list_select_related = ["user"]
+    readonly_fields = [field.name for field in AccountEvent._meta.fields]
+
+    def has_module_permission(self, request):
+        return request.user.is_active and request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        return self.has_module_permission(request)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(TenantMembership)

@@ -18,7 +18,8 @@ from django.views.decorators.debug import sensitive_variables
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
-from .models import User, UserSecurity
+from .account_events import record_account_event
+from .models import AccountEvent, User, UserSecurity
 
 
 def cipher():
@@ -28,6 +29,10 @@ def cipher():
             raise ImproperlyConfigured("Set ERP_MFA_ENCRYPTION_KEYS to independent Fernet keys.")
         keys = [base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest())]
     return MultiFernet([Fernet(key) for key in keys])
+
+
+def is_recovery_code(code):
+    return not (code.isdigit() and len(code) == 6)
 
 
 def security_for(user):
@@ -116,7 +121,7 @@ def replace_recovery_codes(security):
     return codes
 
 
-def confirm_enrollment(user, code):
+def confirm_enrollment(user, code, request=None):
     codes = []
     with transaction.atomic():
         security = UserSecurity.objects.select_for_update().get(user=user)
@@ -135,6 +140,7 @@ def confirm_enrollment(user, code):
             security.confirmed_at = timezone.now()
             security.version += 1
             security.save()
+            record_account_event(user, AccountEvent.Kind.MFA_ENABLED, request)
     if not valid:
         raise PermissionDenied(
             "Code invalid, already used, or temporarily locked. Try again later."
@@ -142,18 +148,21 @@ def confirm_enrollment(user, code):
     return security, codes
 
 
-def verify_factor(user, code):
+def verify_factor(user, code, request=None):
     with transaction.atomic():
         security = UserSecurity.objects.select_for_update().get(user=user)
         valid = bool(security.confirmed_at) and consume_code(security, code)
+        if valid and is_recovery_code(code):
+            record_account_event(user, AccountEvent.Kind.RECOVERY_CODE_USED, request)
     if not valid:
+        record_account_event(user, AccountEvent.Kind.MFA_FAILED, request)
         raise PermissionDenied(
             "Code invalid, already used, or temporarily locked. Try again later."
         )
     return security
 
 
-def disable_factor(user, password, code):
+def disable_factor(user, password, code, request=None):
     password_required(user, password)
     with transaction.atomic():
         security = UserSecurity.objects.select_for_update().get(user=user)
@@ -165,6 +174,9 @@ def disable_factor(user, password, code):
             security.last_counter = -1
             security.version += 1
             security.save()
+            if is_recovery_code(code):
+                record_account_event(user, AccountEvent.Kind.RECOVERY_CODE_USED, request)
+            record_account_event(user, AccountEvent.Kind.MFA_DISABLED, request)
     if not valid:
         raise PermissionDenied(
             "Code invalid, already used, or temporarily locked. Try again later."
@@ -193,7 +205,7 @@ def regenerate_recovery_codes(user, password, code, expected_version):
 
 
 @sensitive_variables("password", "new_password")
-def change_password(user, password, new_password, code, expected_version):
+def change_password(user, password, new_password, code, expected_version, request=None):
     with transaction.atomic():
         security = UserSecurity.objects.select_for_update().get(user=user)
         locked_user = User.objects.select_for_update().get(pk=user.pk)
@@ -219,6 +231,7 @@ def change_password(user, password, new_password, code, expected_version):
             security.pending_secret = ""
             security.pending_expires_at = None
             security.save(update_fields=["version", "pending_secret", "pending_expires_at"])
+            record_account_event(user, AccountEvent.Kind.PASSWORD_CHANGED, request)
     if not valid:
         raise PermissionDenied(
             "Enter a fresh authenticator code or wait for the lockout to expire."

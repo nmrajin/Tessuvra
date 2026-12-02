@@ -233,5 +233,5 @@ class AcceptView(APIView):
         request=AcceptInput,
     )
     def post(self, request):
-        accept_invitation(request.user, **values(AcceptInput, request))
+        accept_invitation(request.user, **values(AcceptInput, request), request=request)
         return Response({"accepted": True})

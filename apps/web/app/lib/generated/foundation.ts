@@ -148,6 +148,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/security/events/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The signed-in person's own security history; never another user's. */
+        get: operations["auth_security_events_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/security/password/": {
         parameters: {
             query?: never;
@@ -401,6 +418,21 @@ export interface components {
             tenant_id: string;
             token: string;
         };
+        AccountEventPage: {
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["AccountEventRead"][];
+        };
+        AccountEventRead: {
+            ip_address: string | null;
+            kind: components["schemas"]["KindEnum"];
+            /** Format: date-time */
+            occurred_at: string;
+            user_agent: string;
+        };
         ActivityPage: {
             count: number;
             /** Format: uri */
@@ -612,6 +644,20 @@ export interface components {
             /** @default member */
             role: components["schemas"]["CompanyAccessRoleEnum"];
         };
+        /**
+         * @description * `login_succeeded` - Signed in
+         *     * `login_failed` - Sign-in failed
+         *     * `mfa_failed` - Authenticator code failed
+         *     * `recovery_code_used` - Recovery code used
+         *     * `logout` - Signed out
+         *     * `password_changed` - Password changed
+         *     * `password_reset_completed` - Password reset completed
+         *     * `mfa_enabled` - Authenticator enabled
+         *     * `mfa_disabled` - Authenticator disabled
+         *     * `invitation_accepted` - Invitation accepted
+         * @enum {string}
+         */
+        KindEnum: "login_succeeded" | "login_failed" | "mfa_failed" | "recovery_code_used" | "logout" | "password_changed" | "password_reset_completed" | "mfa_enabled" | "mfa_disabled" | "invitation_accepted";
         Labels: {
             customer: string;
             supplier: string;
@@ -1455,6 +1501,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FactorDisabled"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+        };
+    };
+    auth_security_events_list: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountEventPage"];
                 };
             };
             400: {

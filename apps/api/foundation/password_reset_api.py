@@ -54,7 +54,7 @@ class PasswordResetConfirmView(PasswordResetRequestView):
     def post(self, request):
         require_mail()
         inputs = values(ResetConfirmInput, request)
-        reset_password(**inputs)
+        reset_password(**inputs, request=request)
         if request.user.pk == inputs["user_id"]:
             logout(request)
         elif request.session.get("pending_login", {}).get("user") == str(inputs["user_id"]):

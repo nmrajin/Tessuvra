@@ -33,6 +33,61 @@
         ],
         "type": "object"
       },
+      "AccountEventPage": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/AccountEventRead"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
+      "AccountEventRead": {
+        "properties": {
+          "ip_address": {
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/KindEnum"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "user_agent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ip_address",
+          "kind",
+          "occurred_at",
+          "user_agent"
+        ],
+        "type": "object"
+      },
       "ActivityPage": {
         "properties": {
           "count": {
@@ -592,6 +647,22 @@
           "email"
         ],
         "type": "object"
+      },
+      "KindEnum": {
+        "description": "* `login_succeeded` - Signed in\n* `login_failed` - Sign-in failed\n* `mfa_failed` - Authenticator code failed\n* `recovery_code_used` - Recovery code used\n* `logout` - Signed out\n* `password_changed` - Password changed\n* `password_reset_completed` - Password reset completed\n* `mfa_enabled` - Authenticator enabled\n* `mfa_disabled` - Authenticator disabled\n* `invitation_accepted` - Invitation accepted",
+        "enum": [
+          "login_succeeded",
+          "login_failed",
+          "mfa_failed",
+          "recovery_code_used",
+          "logout",
+          "password_changed",
+          "password_reset_completed",
+          "mfa_enabled",
+          "mfa_disabled",
+          "invitation_accepted"
+        ],
+        "type": "string"
       },
       "Labels": {
         "properties": {
@@ -2344,6 +2415,91 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FactorDisabled"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundationError"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundationError"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundationError"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundationError"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundationError"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/security/events/": {
+      "get": {
+        "description": "The signed-in person's own security history; never another user's.",
+        "operationId": "auth_security_events_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountEventPage"
                 }
               }
             },

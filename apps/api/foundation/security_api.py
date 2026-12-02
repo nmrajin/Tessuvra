@@ -4,13 +4,16 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from . import schema
+from .account_events import record_account_event
 from .api import StrictInput
+from .models import AccountEvent
 from .security import (
     begin_enrollment,
     change_password,
@@ -73,6 +76,36 @@ class SecurityView(APIView):
         return Response(begin_enrollment(request.user, **values(PasswordInput, request)))
 
 
+class AccountEventsView(SecurityView):
+    """The signed-in person's own security history; never another user's."""
+
+    http_method_names = ["get", "options"]
+
+    @extend_schema(
+        operation_id="auth_security_events_list",
+        responses={
+            200: schema.page_schema("AccountEventPage", schema.AccountEventRead),
+            **schema.ERRORS,
+        },
+        parameters=[schema.PAGE_PARAMETER],
+    )
+    def get(self, request):
+        rows = AccountEvent.objects.filter(user_id=request.user.pk)
+        paginator = PageNumberPagination()
+        page = paginator.paginate_queryset(rows, request)
+        return paginator.get_paginated_response(
+            [
+                {
+                    "kind": event.kind,
+                    "occurred_at": event.occurred_at,
+                    "ip_address": event.ip_address,
+                    "user_agent": event.user_agent,
+                }
+                for event in page
+            ]
+        )
+
+
 class ConfirmView(SecurityView):
     http_method_names = ["post", "options"]
 
@@ -83,7 +116,9 @@ class ConfirmView(SecurityView):
     )
     def post(self, request):
         security_for(request.user)
-        security, codes = confirm_enrollment(request.user, **values(CodeInput, request))
+        security, codes = confirm_enrollment(
+            request.user, **values(CodeInput, request), request=request
+        )
         request.session.cycle_key()
         mark_session(request, security)
         return Response({"recovery_codes": codes})
@@ -122,7 +157,7 @@ class DisableView(SecurityView):
         request=DisableInput,
     )
     def post(self, request):
-        security = disable_factor(request.user, **values(DisableInput, request))
+        security = disable_factor(request.user, **values(DisableInput, request), request=request)
         request.session.cycle_key()
         mark_session(request, security)
         return Response({"enabled": False})
@@ -141,6 +176,7 @@ class PasswordChangeView(SecurityView):
             request.user,
             expected_version=request.session.get("security_version", 0),
             **values(PasswordChangeInput, request),
+            request=request,
         )
         update_session_auth_hash(request, user)
         mark_session(request, security, renew_expiry=False)
@@ -164,9 +200,10 @@ class VerifyView(SecurityView):
     def post(self, request):
         data = values(CodeInput, request)
         user = pending_user(request)
-        security = verify_factor(user, **data)
+        security = verify_factor(user, **data, request=request)
         request.session.flush()
         login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
         request.session.set_expiry(None)
         mark_session(request, security)
+        record_account_event(user, AccountEvent.Kind.LOGIN_SUCCEEDED, request)
         return Response({"authenticated": True})

@@ -4,6 +4,7 @@ from drf_spectacular.utils import OpenApiParameter, inline_serializer
 from rest_framework import serializers
 
 from .access import PERMISSIONS
+from .models import AccountEvent
 
 
 class FoundationError(serializers.Serializer):
@@ -195,6 +196,13 @@ class ActivityRead(serializers.Serializer):
     actor = serializers.EmailField()
     metadata = serializers.DictField()
     occurred_at = serializers.DateTimeField()
+
+
+class AccountEventRead(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=AccountEvent.Kind.choices)
+    occurred_at = serializers.DateTimeField()
+    ip_address = serializers.IPAddressField(allow_null=True)
+    user_agent = serializers.CharField(allow_blank=True)
 
 
 class RoleRead(serializers.Serializer):

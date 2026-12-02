@@ -5,7 +5,8 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
-from .models import LoginBucket
+from .account_events import record_account_event
+from .models import AccountEvent, LoginBucket, User
 
 
 def locked_login_bucket(email):
@@ -35,5 +36,10 @@ class LimitedModelBackend(ModelBackend):
             bucket.failures += 1
             if bucket.failures >= 5:
                 bucket.locked_until = now + timedelta(minutes=5)
+            # Same lookup for unknown and known emails; only an existing account gets a row.
+            # Attempts rejected while locked are not recorded, which bounds rows per lockout.
+            existing = User.objects.filter(email__iexact=email).first()
+            if existing is not None:
+                record_account_event(existing, AccountEvent.Kind.LOGIN_FAILED, request)
         bucket.save()
         return user

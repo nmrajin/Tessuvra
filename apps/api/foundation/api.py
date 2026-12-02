@@ -18,9 +18,17 @@ from rest_framework.views import exception_handler as drf_exception_handler
 
 from . import schema
 from .access import permissions_for, require_permission
+from .account_events import record_account_event
 from .configuration import MODULES, default_configuration
 from .mail import mail_enabled
-from .models import AuditEvent, ConfigurationRevision, Membership, TenantMembership, WorkReference
+from .models import (
+    AccountEvent,
+    AuditEvent,
+    ConfigurationRevision,
+    Membership,
+    TenantMembership,
+    WorkReference,
+)
 from .security import mark_session, security_for
 from .services import (
     create_draft,
@@ -201,6 +209,7 @@ class LoginView(APIView):
             return Response({"authenticated": False, "mfa_required": True})
         login(request, user)
         mark_session(request, security)
+        record_account_event(user, AccountEvent.Kind.LOGIN_SUCCEEDED, request)
         return Response({"authenticated": True, "mfa_required": False})
 
 
@@ -208,6 +217,7 @@ class LoginView(APIView):
 class LogoutView(APIView):
     @extend_schema(operation_id="auth_logout", responses={204: None, **schema.ERRORS}, request=None)
     def post(self, request):
+        record_account_event(request.user, AccountEvent.Kind.LOGOUT, request)
         logout(request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 

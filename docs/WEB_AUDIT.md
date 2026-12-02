@@ -36,8 +36,8 @@ The initial 96 best-practices result exposed Zod probing `new Function` under th
 
 - Install behind HTTPS and test the real trusted proxy chain. `ERP_TRUST_PROXY=1` is allowed only when the API is unreachable except through the trusted ingress that overwrites forwarded headers. The supplied development Compose HTTP listener is not a production TLS configuration. An outer TLS terminator needs an explicitly validated ingress configuration; forwarding HTTP as HTTPS from an untrusted client is not supported.
 - Run `manage.py check --deploy` using the restricted PostgreSQL runtime role after owner-run migrations and runtime grants. Set the explicit deployment mode, host/origin list, independent Django/Fernet secrets and mandatory administrator MFA. Test cookie/CSRF/redirect behavior over actual HTTPS. HSTS starts at one hour; domain-wide/preload policies require deliberate domain ownership review.
-- Schedule `prune_login_buckets` and Django `clearsessions` daily, wire ingress/login alerts, and rehearse key recovery and database backup/restore. The new cleanup command is implemented; no external scheduler was configured by this change.
-- Verify password reset and invitation delivery with the live SMTP relay. Operator recovery for lost MFA, authentication-event reporting, operational monitoring, supported installation upgrades and recovery acceptance remain open.
+- Schedule `prune_login_buckets`, `prune_account_events` (180-day account security event retention) and Django `clearsessions` daily, wire ingress/login alerts, and rehearse key recovery and database backup/restore. The new cleanup command is implemented; no external scheduler was configured by this change.
+- Verify password reset and invitation delivery with the live SMTP relay. Operator recovery for lost MFA, company-level authentication-event reporting, operational monitoring, supported installation upgrades and recovery acceptance remain open.
 
 The full ERP scope is not complete. See FOUNDATION_STATUS.md and PURCHASING.md for implemented operations and the remaining modules.
 

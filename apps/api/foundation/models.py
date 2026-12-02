@@ -222,6 +222,39 @@ class LoginBucket(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class AccountEvent(models.Model):
+    """Personal security history. Global per person: no tenant or company ownership."""
+
+    class Kind(models.TextChoices):
+        LOGIN_SUCCEEDED = "login_succeeded", "Signed in"
+        LOGIN_FAILED = "login_failed", "Sign-in failed"
+        MFA_FAILED = "mfa_failed", "Authenticator code failed"
+        RECOVERY_CODE_USED = "recovery_code_used", "Recovery code used"
+        LOGOUT = "logout", "Signed out"
+        PASSWORD_CHANGED = "password_changed", "Password changed"
+        PASSWORD_RESET_COMPLETED = "password_reset_completed", "Password reset completed"
+        MFA_ENABLED = "mfa_enabled", "Authenticator enabled"
+        MFA_DISABLED = "mfa_disabled", "Authenticator disabled"
+        INVITATION_ACCEPTED = "invitation_accepted", "Invitation accepted"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="account_events")
+    kind = models.CharField(max_length=30, choices=Kind.choices)
+    occurred_at = models.DateTimeField(auto_now_add=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-occurred_at", "-id"]
+        indexes = [
+            models.Index(fields=["user", "-occurred_at"], name="account_event_user_time"),
+            models.Index(fields=["occurred_at"], name="account_event_time"),
+        ]
+
+    def __str__(self):
+        return f"{self.kind} · {self.user_id}"
+
+
 class PasswordResetRequest(models.Model):
     """Short-lived encrypted identity email requests. No reset token is persisted."""
 

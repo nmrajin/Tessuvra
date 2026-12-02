@@ -123,3 +123,5 @@ This repository is an independent React Router/Vite + Django/DRF product. The le
 - Customer accounting uses accounting.receivables. Invoice only posted fulfillment at its frozen prices. Preserve company locking, actor-bound retries, ledger balance checks, cumulative return allocations, same-customer credit application, funded-settlement reversal checks and the correction order from settlements to invoice to fulfillment. See docs/RECEIVABLES.md.
 
 - Bank reconciliation uses accounting.banking. Keep company locks, statement versions, exact single, grouped (2–50 ledger lines) or split (2–50 bank lines) matches with exact sums, one use per ledger line across all shapes, and open-statement-only changes. See docs/BANK_RECONCILIATION.md.
+
+- Account security events are global per user (no tenant scope), recorded in identity services without secrets or account-enumeration changes, visible only to the account owner and platform operators.

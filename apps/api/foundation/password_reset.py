@@ -12,9 +12,10 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 from rest_framework import serializers
 
+from .account_events import record_account_event
 from .authentication import locked_login_bucket
 from .mail import claim_email_slot, send_link
-from .models import PasswordResetRequest, User, UserSecurity
+from .models import AccountEvent, PasswordResetRequest, User, UserSecurity
 from .security import cipher, security_for
 
 REQUEST_LIFETIME = timedelta(minutes=15)
@@ -103,7 +104,7 @@ def process_reset_request(now):
 
 @transaction.atomic
 @sensitive_variables()
-def reset_password(user_id, token, new_password):
+def reset_password(user_id, token, new_password, request=None):
     user = eligible_users().filter(pk=user_id).first()
     if not user or not user.has_usable_password() or not tokens.check_token(user, token):
         raise serializers.ValidationError({"token": [INVALID_LINK]})
@@ -128,3 +129,4 @@ def reset_password(user_id, token, new_password):
     bucket.failures = 0
     bucket.locked_until = None
     bucket.save(update_fields=["failures", "locked_until", "updated_at"])
+    record_account_event(user, AccountEvent.Kind.PASSWORD_RESET_COMPLETED, request)

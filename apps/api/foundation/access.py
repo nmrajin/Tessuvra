@@ -15,8 +15,17 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 from rest_framework.exceptions import NotFound, PermissionDenied, Throttled
 
+from .account_events import record_account_event
 from .mail import claim_email_slot, send_link
-from .models import Company, CompanyRole, Invitation, Membership, TenantMembership, User
+from .models import (
+    AccountEvent,
+    Company,
+    CompanyRole,
+    Invitation,
+    Membership,
+    TenantMembership,
+    User,
+)
 from .tenancy import _database_scope, authorized_tenant, current_tenant_id, runtime_role_is_safe
 
 PERMISSIONS = {
@@ -276,7 +285,7 @@ def revoke_invitation(actor, company_id, invitation_id):
         audit(company, actor, "access.invitation_revoked", invitation)
 
 
-def accept_invitation(actor, tenant_id, token, email, password=""):
+def accept_invitation(actor, tenant_id, token, email, password="", request=None):
     """The sole capability-based scope: verify a 256-bit invitation before granting access.
 
     Never authenticates an existing identity, resets a password, or revives revoked access.
@@ -351,4 +360,5 @@ def accept_invitation(actor, tenant_id, token, email, password=""):
         invitation.accepted_at = timezone.now()
         invitation.save(update_fields=["accepted_at"])
         audit(company, user, "access.invitation_accepted", invitation)
+        record_account_event(user, AccountEvent.Kind.INVITATION_ACCEPTED, request)
         return user
