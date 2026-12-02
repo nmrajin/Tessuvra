@@ -4723,6 +4723,21 @@
             "readOnly": true,
             "type": "string"
           },
+          "service_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountRead"
+              }
+            ],
+            "nullable": true,
+            "readOnly": true
+          },
+          "service_account_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "stock_return_id": {
             "format": "uuid",
             "nullable": true,
@@ -4769,6 +4784,8 @@
           "returned_lines",
           "reversal_id",
           "reverses_id",
+          "service_account",
+          "service_account_id",
           "stock_return_id",
           "stock_return_number",
           "target_invoice_id"
@@ -4799,13 +4816,14 @@
         "type": "object"
       },
       "ReceivableKindEnum": {
-        "description": "* `invoice` - Customer invoice\n* `collection` - Customer collection\n* `credit` - Customer credit note\n* `refund` - Customer refund\n* `apply_credit` - Customer credit application",
+        "description": "* `invoice` - Customer invoice\n* `collection` - Customer collection\n* `credit` - Customer credit note\n* `refund` - Customer refund\n* `apply_credit` - Customer credit application\n* `service_credit` - Customer service credit",
         "enum": [
           "invoice",
           "collection",
           "credit",
           "refund",
-          "apply_credit"
+          "apply_credit",
+          "service_credit"
         ],
         "type": "string"
       },
@@ -5109,6 +5127,21 @@
             "readOnly": true,
             "type": "string"
           },
+          "service_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountRead"
+              }
+            ],
+            "nullable": true,
+            "readOnly": true
+          },
+          "service_account_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "target_invoice_id": {
             "format": "uuid",
             "nullable": true,
@@ -5140,6 +5173,8 @@
           "reference",
           "reversal_id",
           "reverses_id",
+          "service_account",
+          "service_account_id",
           "target_invoice_id"
         ],
         "type": "object"
@@ -5313,6 +5348,41 @@
           "entry_date",
           "note",
           "version"
+        ],
+        "type": "object"
+      },
+      "ServiceCreditInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "amount": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "client_token": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "invoice_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "amount",
+          "client_token",
+          "invoice_id",
+          "note"
         ],
         "type": "object"
       },
@@ -14247,6 +14317,121 @@
             "description": ""
           },
           "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "receivables"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/service-credits/": {
+      "post": {
+        "operationId": "receivables_service_credit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceCreditInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceCreditInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceCreditInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivableRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivableRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
             "content": {
               "application/json": {
                 "schema": {

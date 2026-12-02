@@ -200,11 +200,12 @@ def write_entry(actor, company, ledger, posting_date, row, source=None):
         ]
         line_memos = (row.invoice.reference, row.target_invoice.reference)
     else:
-        debit = (
-            income
-            if row.kind == ReceivableEntry.Kind.CREDIT
-            else row.bank_account_id or setup.bank_account_id
-        )
+        if row.kind == ReceivableEntry.Kind.CREDIT:
+            debit = income
+        elif row.kind == ReceivableEntry.Kind.SERVICE_CREDIT:
+            debit = row.service_account_id
+        else:
+            debit = row.bank_account_id or setup.bank_account_id
         signed = [(debit, row.amount), (setup.receivable_account_id, -row.amount)]
     customer_name = row.party_name
     journal = write_journal(
@@ -719,6 +720,89 @@ def settle_credit(
     return write_entry(actor, company, ledger, posting_date, row), True
 
 
+SERVICE_CREDIT_GRANT = "receivables.service_credit"
+
+
+def service_credit_account(company, account_id):
+    """An active revenue or expense account that is not a payable, receivable or stock control."""
+    account = Account.objects.filter(company=company, pk=account_id).first()
+    reserved = set()
+    if payable := PayableSetup.objects.filter(company=company).first():
+        reserved |= {payable.payable_account_id, payable.service_account_id}
+        reserved.add(payable.variance_account_id)
+    if receivable := ReceivableSetup.objects.filter(company=company).first():
+        reserved.add(receivable.receivable_account_id)
+    if stock := StockValuationSetup.objects.filter(company=company).first():
+        reserved |= {
+            stock.inventory_account_id,
+            stock.clearing_account_id,
+            stock.issue_account_id,
+            stock.variance_account_id,
+        }
+    if (
+        not account
+        or not account.is_active
+        or account.kind not in ("income", "expense")
+        or account.pk in reserved
+    ):
+        raise ValidationError(
+            "Select an active revenue or expense account that is not a control account."
+        )
+    return account
+
+
+@transaction.atomic
+def post_service_credit(actor, company_id, invoice_id, client_token, *, amount, account_id, note):
+    """Credit one open invoice without a stock return: debit the chosen account."""
+    company = lock(actor, company_id, SERVICE_CREDIT_GRANT)
+    require_permission(actor, company_id, "receivables.read")
+    ledger = ledger_for(company)
+    note = text(note, 1000, "Service credit reason")
+    amount = money(amount, ledger.decimal_places)
+    if not amount:
+        raise ValidationError("Enter a positive amount.")
+    creation_hash = digest(
+        actor,
+        {
+            "kind": "service_credit",
+            "invoice": str(invoice_id),
+            "account": str(account_id),
+            "amount": format(amount, ".4f"),
+            "note": note,
+        },
+    )
+    rows = ReceivableEntry.objects.filter(company=company)
+    repeat = repeated_entry(rows, client_token, creation_hash)
+    if repeat:
+        return repeat, False
+    enabled(company)
+    invoice = get_object_or_404(
+        posted_invoices(rows).select_related("fulfillment__order", "fulfillment__company", "setup"),
+        pk=invoice_id,
+    )
+    account = service_credit_account(company, account_id)
+    if amount > invoice.outstanding:
+        raise LedgerConflict("The service credit exceeds the outstanding invoice balance.")
+    check_currency(ledger, company, invoice)
+    posting_date = company_day(company)
+    ensure_entry_date(rows, invoice, posting_date)
+    row = ReceivableEntry(
+        company=company,
+        setup=invoice.setup,
+        **inherited(invoice),
+        invoice=invoice,
+        service_account=account,
+        kind=ReceivableEntry.Kind.SERVICE_CREDIT,
+        reference=number(company, "CN"),
+        note=note,
+        amount=amount,
+        client_token=client_token,
+        creation_hash=creation_hash,
+        created_by=actor,
+    )
+    return write_entry(actor, company, ledger, posting_date, row), True
+
+
 def check_credit_funding_reversal(rows, invoice_id, amount):
     if active(rows.filter(invoice_id=invoice_id, kind__in=CREDIT_GRANTS)).exists():
         balance = posted_invoices(rows).get(pk=invoice_id).outstanding
@@ -755,7 +839,7 @@ def reverse(actor, company_id, record_id, client_token, note):
         or active(source.credit_applications.all()).exists()
     ):
         raise LedgerConflict("Reverse active customer transactions before reversing this invoice.")
-    if source.kind in ("credit", "collection") and source.invoice_id:
+    if source.kind in ("credit", "collection", "service_credit") and source.invoice_id:
         check_credit_funding_reversal(rows, source.invoice_id, source.amount)
     elif source.kind == ReceivableEntry.Kind.APPLICATION:
         check_credit_funding_reversal(rows, source.target_invoice_id, source.amount)
@@ -788,6 +872,7 @@ def reverse(actor, company_id, record_id, client_token, note):
         target_invoice_id=source.target_invoice_id,
         stock_return_id=source.stock_return_id,
         bank_account_id=source.bank_account_id,
+        service_account_id=source.service_account_id,
         kind=source.kind,
         reference=source.reference,
         note=note,

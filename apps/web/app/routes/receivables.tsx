@@ -25,6 +25,7 @@ const documentLabels = {
   credit: "Credit note",
   refund: "Refund",
   apply_credit: "Credit application",
+  service_credit: "Service credit",
 } satisfies Record<Entry["kind"], string>;
 
 const postingLabels: Record<Mode, string> = {

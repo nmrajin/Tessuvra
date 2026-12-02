@@ -22,6 +22,7 @@ from .api import MONEY, AccountRead, ListQuery, validate
 from .models import JournalLine, ReceivableEntry, ReceivableOpening, ReceivableSetup
 from .receivables import (
     DOCUMENT,
+    SERVICE_CREDIT_GRANT,
     collect_many,
     configure,
     credit_targets,
@@ -29,6 +30,7 @@ from .receivables import (
     invoice_total,
     post,
     post_return,
+    post_service_credit,
     return_options,
     reverse,
     settle_credit,
@@ -97,6 +99,14 @@ class AllocatedCollectionInput(StrictInput, serializers.Serializer):
     note = serializers.CharField(max_length=1000, default="", allow_blank=True)
     bank_account_id = serializers.UUIDField(required=False)
     allocations = CollectionAllocationInput(many=True, min_length=2, max_length=50)
+
+
+class ServiceCreditInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    invoice_id = serializers.UUIDField()
+    amount = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(".0001"))
+    account_id = serializers.UUIDField()
+    note = serializers.CharField(max_length=1000)
 
 
 class CustomerCreditApplicationInput(ReceivableAmountInput):
@@ -236,6 +246,8 @@ class ReceivableRead(serializers.ModelSerializer):
     target_invoice_id = serializers.UUIDField(read_only=True, allow_null=True)
     bank_account = AccountRead(read_only=True, allow_null=True)
     bank_account_id = serializers.UUIDField(read_only=True, allow_null=True)
+    service_account = AccountRead(read_only=True, allow_null=True)
+    service_account_id = serializers.UUIDField(read_only=True, allow_null=True)
     journal_id = serializers.UUIDField(read_only=True)
     reverses_id = serializers.UUIDField(read_only=True, allow_null=True)
     reversal_id = serializers.UUIDField(source="reversal.pk", read_only=True, allow_null=True)
@@ -261,6 +273,8 @@ class ReceivableRead(serializers.ModelSerializer):
             "target_invoice_id",
             "bank_account",
             "bank_account_id",
+            "service_account",
+            "service_account_id",
             "journal_id",
             "currency",
             "decimal_places",
@@ -402,7 +416,12 @@ def entry_rows(company_id):
         ReceivableEntry.objects.filter(
             company_id=company_id, journal__status="posted"
         ).select_related(
-            "reversal", "journal__ledger", "fulfillment__order", "customer", "bank_account"
+            "reversal",
+            "journal__ledger",
+            "fulfillment__order",
+            "customer",
+            "bank_account",
+            "service_account",
         )
     )
 
@@ -702,6 +721,26 @@ class CustomerRefund(TenantAPIView):
             "refund",
             record_id,
             **validate(ReceivableCollectionInput, request.data),
+        )
+        return respond(company_id, row, created)
+
+
+class ServiceCredit(TenantAPIView):
+    @extend_schema(
+        operation_id="receivables_service_credit",
+        request=ServiceCreditInput,
+        responses={201: ReceivableRead, 200: ReceivableRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        authorize(request.user, company_id)
+        require_permission(request.user, company_id, SERVICE_CREDIT_GRANT)
+        values = validate(ServiceCreditInput, request.data)
+        row, created = post_service_credit(
+            request.user,
+            company_id,
+            values.pop("invoice_id"),
+            values.pop("client_token"),
+            **values,
         )
         return respond(company_id, row, created)
 

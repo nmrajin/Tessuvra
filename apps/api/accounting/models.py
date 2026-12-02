@@ -609,6 +609,7 @@ class ReceivableEntry(TenantOwned):
         CREDIT = "credit", "Customer credit note"
         REFUND = "refund", "Customer refund"
         APPLICATION = "apply_credit", "Customer credit application"
+        SERVICE_CREDIT = "service_credit", "Customer service credit"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
@@ -637,6 +638,9 @@ class ReceivableEntry(TenantOwned):
     bank_account = models.ForeignKey(
         Account, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
+    service_account = models.ForeignKey(
+        Account, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
     stock_return = models.ForeignKey(
         "purchasing.StockDocument", null=True, blank=True, on_delete=models.PROTECT
     )
@@ -646,7 +650,7 @@ class ReceivableEntry(TenantOwned):
     journal = models.OneToOneField(
         JournalEntry, on_delete=models.PROTECT, related_name="receivable_entry"
     )
-    kind = models.CharField(max_length=12, choices=Kind.choices)
+    kind = models.CharField(max_length=16, choices=Kind.choices)
     reference = models.CharField(max_length=100)
     note = models.CharField(max_length=1000, blank=True)
     amount = models.DecimalField(max_digits=24, decimal_places=4)
@@ -685,6 +689,10 @@ class ReceivableEntry(TenantOwned):
                 name="receivable_bank_account_kind",
             ),
             models.CheckConstraint(
+                condition=Q(service_account__isnull=True) | Q(kind="service_credit"),
+                name="receivable_service_account_kind",
+            ),
+            models.CheckConstraint(
                 condition=(
                     Q(
                         fulfillment__isnull=False,
@@ -705,7 +713,7 @@ class ReceivableEntry(TenantOwned):
                         opening__isnull=True,
                         customer__isnull=False,
                         document_date__isnull=True,
-                        kind__in=["collection", "refund", "apply_credit"],
+                        kind__in=["collection", "refund", "apply_credit", "service_credit"],
                     )
                 ),
                 name="receivable_origin_scope",
@@ -757,6 +765,15 @@ class ReceivableEntry(TenantOwned):
                         target_invoice__isnull=False,
                     )
                     & ~Q(target_invoice=models.F("invoice"))
+                )
+                | Q(
+                    kind="service_credit",
+                    invoice__isnull=False,
+                    due_date__isnull=True,
+                    stock_return__isnull=True,
+                    target_invoice__isnull=True,
+                    opening__isnull=True,
+                    service_account__isnull=False,
                 ),
                 name="receivable_source_kind",
             ),

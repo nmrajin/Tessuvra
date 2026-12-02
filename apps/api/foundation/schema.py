@@ -72,6 +72,7 @@ BOOTSTRAP_GRANTS = {
     "return_customers": "receivables.return",
     "refund_customers": "receivables.refund",
     "apply_customer_credit": "receivables.apply_credit",
+    "service_credit_customers": "receivables.service_credit",
     "reverse_receivables": "receivables.reverse",
     "configure_finance": "finance.configure",
     "manage_accounts": "finance.accounts",

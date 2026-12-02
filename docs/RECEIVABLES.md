@@ -41,6 +41,14 @@ Choose **Apply credit to another invoice** to move some or all of the credit to 
 
 Each settlement needs an open accounting period and is limited to the credit available when posted. An application is also limited by the destination invoice's outstanding balance. Correct a mistaken settlement using its reversal. Reverse a refund or application before removing a collection or credit note that it still relies on.
 
+## Service credits
+
+A service credit is a credit note against one posted, active customer invoice (fulfillment or opening invoice) with no stock return, for example a late-delivery allowance or a price correction. It needs the separate **Post customer service credits** grant (`receivables.service_credit`, MFA-privileged where administrator MFA is required) in addition to the receivables and finance read grants, General ledger enabled and an open accounting period.
+
+`POST receivables/service-credits/` (`receivables_service_credit`) takes `client_token`, `invoice_id`, a positive `amount` at ledger precision, an `account_id` and a required `note` (the reason). The account must be an active revenue or expense account of the company that is not mapped as a payable, receivable control or stock valuation account; the receivables revenue mapping itself is allowed, for example for a price allowance. The amount cannot exceed the invoice's outstanding balance when posted, so a service credit never creates a free-floating customer credit. It posts a `CN-` number on the company-local business date, debiting the chosen account and crediting receivables control, and stores the account on the entry. The invoice's outstanding balance, customer aging and the receivables reconciliation fall by the amount like any other credit note applied to its invoice, and later collections are limited to what remains.
+
+Retries are bound to the actor and content: the same token and details replay with 200, changed details return 409. Reverse a service credit with the normal reversal, which appends a linked entry with the exact opposite journal and the same account. An invoice with an active service credit cannot be reversed (nor its fulfillment corrected) until the service credit is reversed. PostgreSQL guards validate the account, the same-company active source invoice, the balance limit, the reason and the exact debit-account and receivables-control journal.
+
 ## Opening customer invoices and credits
 
 Use the opening import before the company starts customer posting. The receivables control account must have no posted activity and the company must have no customer transactions. Set an opening date that is today or earlier in an open period, choose an active equity offset account, and enter the reconciled receivables control total from the previous system. The company role needs the **Import customer opening balances** grant (`receivables.import_opening`), alongside finance and receivables read access. Production requires MFA for it.
@@ -57,8 +65,8 @@ Reverse an opening invoice or credit through the normal reversal, but only after
 
 ## Access and integrity
 
-Reads require finance and receivables access. Finance configurators can set accounts for their company. Separate grants control opening-balance import, invoice posting, collection, customer returns, refunds, credit applications and reversal. Production requires MFA for each. Customer returns also require inventory read access and an enabled Inventory module. Reversing a return and credit note requires inventory reversal access. Disabled finance preserves read and correction access.
+Reads require finance and receivables access. Finance configurators can set accounts for their company. Separate grants control opening-balance import, invoice posting, collection, customer returns, service credits, refunds, credit applications and reversal. Production requires MFA for each. Customer returns also require inventory read access and an enabled Inventory module. Reversing a return and credit note requires inventory reversal access. Disabled finance preserves read and correction access.
 
 Commands lock the company and bind retries to actor, source and content. PostgreSQL applies company and tenant relationships and forced row security to setup and documents. It validates source quantities and prices, locks collection balances, checks journal postings and blocks dispatch reversal while an invoice remains active.
 
-Returns of damaged goods, returns without a positive credit, service credits, tax, invoice document delivery and foreign currency remain open. See [bank reconciliation](BANK_RECONCILIATION.md) for posted bank movements.
+Returns of damaged goods, returns without a positive credit, tax, invoice document delivery and foreign currency remain open. See [bank reconciliation](BANK_RECONCILIATION.md) for posted bank movements.

@@ -917,6 +917,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/service-credits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["receivables_service_credit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/summary/": {
         parameters: {
             query?: never;
@@ -2459,6 +2475,9 @@ export interface components {
             readonly reversal_id: string | null;
             /** Format: uuid */
             readonly reverses_id: string | null;
+            readonly service_account: components["schemas"]["AccountRead"] | null;
+            /** Format: uuid */
+            readonly service_account_id: string | null;
             /** Format: uuid */
             readonly stock_return_id: string | null;
             readonly stock_return_number: string | null;
@@ -2479,9 +2498,10 @@ export interface components {
          *     * `credit` - Customer credit note
          *     * `refund` - Customer refund
          *     * `apply_credit` - Customer credit application
+         *     * `service_credit` - Customer service credit
          * @enum {string}
          */
-        ReceivableKindEnum: "invoice" | "collection" | "credit" | "refund" | "apply_credit";
+        ReceivableKindEnum: "invoice" | "collection" | "credit" | "refund" | "apply_credit" | "service_credit";
         ReceivableOpeningInputRequest: {
             /** Format: uuid */
             client_token: string;
@@ -2564,6 +2584,9 @@ export interface components {
             readonly reversal_id: string | null;
             /** Format: uuid */
             readonly reverses_id: string | null;
+            readonly service_account: components["schemas"]["AccountRead"] | null;
+            /** Format: uuid */
+            readonly service_account_id: string | null;
             /** Format: uuid */
             readonly target_invoice_id: string | null;
         };
@@ -2611,6 +2634,17 @@ export interface components {
             entry_date: string;
             note: string;
             version: number;
+        };
+        ServiceCreditInputRequest: {
+            /** Format: uuid */
+            account_id: string;
+            /** Format: decimal */
+            amount: string;
+            /** Format: uuid */
+            client_token: string;
+            /** Format: uuid */
+            invoice_id: string;
+            note: string;
         };
         SetupEnvelope: {
             /** Format: date */
@@ -7462,6 +7496,74 @@ export interface operations {
                 };
             };
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    receivables_service_credit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceCreditInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ServiceCreditInputRequest"];
+                "multipart/form-data": components["schemas"]["ServiceCreditInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivableRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivableRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

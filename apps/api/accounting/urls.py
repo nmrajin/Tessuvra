@@ -64,6 +64,7 @@ from .receivables_api import (
     ReceivableReverse,
     ReceivableSetupView,
     ReceivableSummary,
+    ServiceCredit,
 )
 from .report_exports import CustomerAgingExport, SupplierAgingExport, TrialBalanceExport
 from .statement_api import FinancialStatements
@@ -107,6 +108,7 @@ urlpatterns = [
     path(prefix + "receivables/fulfillments/", BillableFulfillments.as_view()),
     path(prefix + "receivables/fulfillments/<uuid:record_id>/", ReceivableInvoice.as_view()),
     path(prefix + "receivables/collections/allocated/", AllocatedCollection.as_view()),
+    path(prefix + "receivables/service-credits/", ServiceCredit.as_view()),
     path(prefix + "receivables/<uuid:record_id>/", ReceivableDetail.as_view()),
     path(prefix + "receivables/<uuid:record_id>/collections/", ReceivableCollection.as_view()),
     path(prefix + "receivables/<uuid:record_id>/returns/", CustomerReturn.as_view()),
