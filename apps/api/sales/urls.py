@@ -10,10 +10,12 @@ from .api import (
     SalesReservationList,
     SalesReservationRelease,
 )
+from .exports import SalesOrdersExport
 
 prefix = "tenants/<uuid:tenant_id>/companies/<uuid:company_id>/sales-orders/"
 urlpatterns = [
     path(prefix, SalesOrderList.as_view()),
+    path(prefix + "export/", SalesOrdersExport.as_view()),
     path(prefix + "<uuid:record_id>/", SalesOrderDetail.as_view()),
     path(prefix + "<uuid:record_id>/cancel/", SalesOrderCancel.as_view()),
     path(prefix + "<uuid:record_id>/fulfillments/", SalesFulfillmentList.as_view()),

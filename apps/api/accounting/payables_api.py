@@ -416,6 +416,31 @@ class PayableSetupView(TenantAPIView):
         return Response(PayableSetupRead(setup).data, status=201 if created else 200)
 
 
+def payable_list_rows(company_id, query):
+    """Shared by the JSON list and its CSV export so the two cannot drift."""
+    rows = payable_rows(company_id)
+    if search := query.get("search"):
+        matching_receipts = PayableMatch.objects.filter(
+            company_id=company_id,
+            bill_id=OuterRef("pk"),
+            receipt_line__receipt__number__icontains=search,
+        )
+        rows = rows.filter(
+            Q(reference__icontains=search)
+            | Q(supplier_name__icontains=search)
+            | Q(journal__number__icontains=search)
+            | Q(receipt__number__icontains=search)
+            | Exists(matching_receipts)
+        )
+    if kind := query.get("kind"):
+        rows = rows.filter(kind=kind)
+    if bill_id := query.get("bill_id"):
+        rows = rows.filter(Q(bill_id=bill_id) | Q(target_bill_id=bill_id) | Q(pk=bill_id))
+    if opening_id := query.get("opening_id"):
+        rows = rows.filter(opening_id=opening_id)
+    return rows
+
+
 class PayableList(TenantAPIView):
     @extend_schema(
         operation_id="payables_list",
@@ -425,26 +450,7 @@ class PayableList(TenantAPIView):
     def get(self, request, company_id):
         authorize(request.user, company_id)
         query = validate(PayableQuery, request.query_params.dict())
-        rows = payable_rows(company_id)
-        if search := query.get("search"):
-            matching_receipts = PayableMatch.objects.filter(
-                company_id=company_id,
-                bill_id=OuterRef("pk"),
-                receipt_line__receipt__number__icontains=search,
-            )
-            rows = rows.filter(
-                Q(reference__icontains=search)
-                | Q(supplier_name__icontains=search)
-                | Q(journal__number__icontains=search)
-                | Q(receipt__number__icontains=search)
-                | Exists(matching_receipts)
-            )
-        if kind := query.get("kind"):
-            rows = rows.filter(kind=kind)
-        if bill_id := query.get("bill_id"):
-            rows = rows.filter(Q(bill_id=bill_id) | Q(target_bill_id=bill_id) | Q(pk=bill_id))
-        if opening_id := query.get("opening_id"):
-            rows = rows.filter(opening_id=opening_id)
+        rows = payable_list_rows(company_id, query)
         pager = PageNumberPagination()
         ids = pager.paginate_queryset(rows.values_list("pk", flat=True), request)
         return pager.get_paginated_response(

@@ -317,6 +317,24 @@ class ReceivableSetupView(TenantAPIView):
         return Response(ReceivableSetupRead(row).data, status=201 if created else 200)
 
 
+def receivable_list_rows(company_id, values):
+    """Shared by the JSON list and its CSV export so the two cannot drift."""
+    rows = entry_rows(company_id)
+    if invoice_id := values.get("invoice_id"):
+        rows = rows.filter(Q(invoice_id=invoice_id) | Q(target_invoice_id=invoice_id))
+    if values.get("open_only"):
+        rows = rows.filter(outstanding__gt=0)
+    if values.get("credit_only"):
+        rows = rows.filter(outstanding__lt=0)
+    if search := values.get("search"):
+        rows = rows.filter(
+            Q(reference__icontains=search)
+            | Q(fulfillment__number__icontains=search)
+            | Q(fulfillment__order__customer_snapshot__name__icontains=search)
+        )
+    return rows
+
+
 class ReceivableList(TenantAPIView):
     @extend_schema(
         operation_id="receivable_list",
@@ -326,19 +344,7 @@ class ReceivableList(TenantAPIView):
     def get(self, request, company_id):
         authorize(request.user, company_id)
         values = validate(ReceivableQuery, request.query_params.dict())
-        rows = entry_rows(company_id)
-        if invoice_id := values.get("invoice_id"):
-            rows = rows.filter(Q(invoice_id=invoice_id) | Q(target_invoice_id=invoice_id))
-        if values.get("open_only"):
-            rows = rows.filter(outstanding__gt=0)
-        if values.get("credit_only"):
-            rows = rows.filter(outstanding__lt=0)
-        if search := values.get("search"):
-            rows = rows.filter(
-                Q(reference__icontains=search)
-                | Q(fulfillment__number__icontains=search)
-                | Q(fulfillment__order__customer_snapshot__name__icontains=search)
-            )
+        rows = receivable_list_rows(company_id, values)
         pager = PageNumberPagination()
         page = pager.paginate_queryset(rows, request)
         return pager.get_paginated_response(ReceivableRead(page, many=True).data)

@@ -514,6 +514,20 @@ class PeriodCloseReview(TenantAPIView):
             )
 
 
+def journal_list_rows(company_id, query):
+    """Shared by the JSON list and its CSV export so the two cannot drift."""
+    rows = JournalEntry.objects.filter(company_id=company_id).order_by("-created_at", "id")
+    if "status" in query:
+        rows = rows.filter(status=query["status"])
+    if search := query.get("search"):
+        rows = rows.filter(
+            Q(number__icontains=search)
+            | Q(description__icontains=search)
+            | Q(reference__icontains=search)
+        )
+    return rows
+
+
 class JournalList(TenantAPIView):
     @extend_schema(
         operation_id="journals_list",
@@ -523,15 +537,7 @@ class JournalList(TenantAPIView):
     def get(self, request, company_id):
         require_permission(request.user, company_id, "finance.read")
         query = validate(JournalQuery, request.query_params.dict())
-        rows = JournalEntry.objects.filter(company_id=company_id).order_by("-created_at", "id")
-        if "status" in query:
-            rows = rows.filter(status=query["status"])
-        if search := query.get("search"):
-            rows = rows.filter(
-                Q(number__icontains=search)
-                | Q(description__icontains=search)
-                | Q(reference__icontains=search)
-            )
+        rows = journal_list_rows(company_id, query)
         paginator = PageNumberPagination()
         ids = list(paginator.paginate_queryset(rows.values_list("pk", flat=True), request))
         indexed = {row.pk: row for row in journals(company_id).filter(pk__in=ids)}

@@ -7,6 +7,7 @@ from foundation.csv_export import (
     csv_response,
     export_filename,
     fetch_rows,
+    flag,
     reject_page,
 )
 from foundation.services import audit
@@ -28,10 +29,6 @@ BUCKETS = {
     "Credits": "",
     "Net": "net",
 }
-
-
-def flag(value):
-    return "true" if value else "false"
 
 
 def record(member, request, report, meta, rows):

@@ -2,6 +2,8 @@
 
 The shared SaaS/standalone application now carries an approved requisition through purchase-order issue, partial receipt and a permanent receipt stock ledger. This is a procurement and quantity-tracking slice; it does not implement a complete inventory, accounting or statutory invoicing system.
 
+`GET purchase-orders/export/` downloads the purchase order list as CSV (`tessuvra-purchase-orders-{company}-{date}.csv`) with number, created time, requisition, supplier, currency, total and status. It accepts the list's `search` filter without `page`, needs `purchasing.read`, is limited to 5,000 rows, quotes every field, prefixes spreadsheet formula starters and records the report name, filters and row count in company activity as `purchasing.report_exported`.
+
 ## Supported workflow
 
 1. Enable **Purchasing** in published Company settings. Maintain the catalog and active supplier records, submit a requisition and obtain independent approval.

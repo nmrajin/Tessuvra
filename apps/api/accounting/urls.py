@@ -29,6 +29,7 @@ from .bank_api import (
     BankStatementResolve,
 )
 from .cash_flow_api import CashFlow
+from .document_exports import CustomerDocumentsExport, JournalsExport, SupplierDocumentsExport
 from .payables_api import (
     BillableReceipts,
     MatchedBillView,
@@ -93,6 +94,7 @@ urlpatterns = [
     path(prefix + "bank-statements/<uuid:record_id>/split-match/clear/", BankSplitClear.as_view()),
     path(prefix + "receivable-setup/", ReceivableSetupView.as_view()),
     path(prefix + "receivables/", ReceivableList.as_view()),
+    path(prefix + "receivables/export/", CustomerDocumentsExport.as_view()),
     path(prefix + "receivables/summary/", ReceivableSummary.as_view()),
     path(prefix + "receivables/aging/", CustomerAging.as_view()),
     path(prefix + "receivables/aging/export/", CustomerAgingExport.as_view()),
@@ -109,6 +111,7 @@ urlpatterns = [
     path(prefix + "receivables/<uuid:record_id>/reverse/", ReceivableReverse.as_view()),
     path(prefix + "payable-setup/", PayableSetupView.as_view()),
     path(prefix + "payables/", PayableList.as_view()),
+    path(prefix + "payables/export/", SupplierDocumentsExport.as_view()),
     path(prefix + "payables/matched-bills/", MatchedBillView.as_view()),
     path(prefix + "payables/unmatched-bills/", UnmatchedBillView.as_view()),
     path(prefix + "payables/opening/", PayableOpeningView.as_view()),
@@ -139,6 +142,7 @@ urlpatterns = [
     path(prefix + "accounting-periods/<uuid:record_id>/state/", PeriodState.as_view()),
     path(prefix + "accounting-periods/<uuid:record_id>/close-review/", PeriodCloseReview.as_view()),
     path(prefix + "journals/", JournalList.as_view()),
+    path(prefix + "journals/export/", JournalsExport.as_view()),
     path(prefix + "journals/<uuid:record_id>/", JournalDetail.as_view()),
     path(prefix + "journals/<uuid:record_id>/post/", JournalPost.as_view()),
     path(prefix + "journals/<uuid:record_id>/cancel/", JournalCancel.as_view()),

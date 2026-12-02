@@ -19,6 +19,8 @@ Open **Customer accounting → Customer aging report** to review balances for an
 
 `GET receivables/aging/export/?as_of=YYYY-MM-DD` downloads the aging report as CSV (`tessuvra-customer-aging-{company}-{date}.csv`): one row per customer with the five buckets, credits and net, then `Total`, `Ledger control total` and `Difference` rows. The attachment is UTF-8, quotes every field, prefixes spreadsheet formula starters in text cells, is limited to 5,000 rows (a larger result asks the user to narrow the filters) and records the report name and filters, not row data, in company activity as `accounting.report_exported`. It needs the same grants as the on-screen report and, like it, stays readable when the module is later disabled.
 
+`GET receivables/export/` downloads the customer documents list (invoices, collections, returns, refunds and credit applications) as CSV (`tessuvra-customer-documents-{company}-{date}.csv`) with the list's columns, including outstanding. It accepts the list's `search`, `invoice_id`, `open_only` and `credit_only` filters without `page`, needs the same grants as the list, is limited to 5,000 rows and records the report name, filters and row count in company activity as `accounting.report_exported`.
+
 ## Return saleable goods
 
 Open the invoice and choose **Record customer return**. Enter quantities from the original stock dispatch and a reason. Each selected quantity must fit within the original dispatch after earlier returns. The command restocks the original warehouse and posts a numbered pre-tax credit note in one transaction.

@@ -326,6 +326,14 @@ class WarehouseDetail(TenantAPIView):
         )
 
 
+def order_list_rows(company_id, query):
+    """Shared by the JSON list and its CSV export so the two cannot drift."""
+    rows = orders(company_id)
+    if search := query.get("search"):
+        rows = rows.filter(Q(number__icontains=search) | Q(requisition__title__icontains=search))
+    return rows
+
+
 class OrderList(TenantAPIView):
     @extend_schema(
         operation_id="purchase_orders_list",
@@ -335,12 +343,7 @@ class OrderList(TenantAPIView):
     def get(self, request, company_id):
         require_permission(request.user, company_id, "purchasing.read")
         query = params(ListQuery, request)
-        rows = orders(company_id)
-        if search := query.get("search"):
-            rows = rows.filter(
-                Q(number__icontains=search) | Q(requisition__title__icontains=search)
-            )
-        return paginate(request, rows, OrderSummary)
+        return paginate(request, order_list_rows(company_id, query), OrderSummary)
 
     @extend_schema(
         operation_id="purchase_orders_issue",

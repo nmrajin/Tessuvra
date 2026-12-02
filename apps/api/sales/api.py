@@ -179,6 +179,22 @@ def details(company_id, record_id):
     return SalesOrderRead(order).data
 
 
+def order_list_rows(company_id, search):
+    """Shared by the JSON list and its CSV export so the two cannot drift."""
+    orders = rows(company_id)
+    if search:
+        orders = orders.filter(
+            Q(number__icontains=search)
+            | Q(reference__icontains=search)
+            | Q(customer_snapshot__name__icontains=search)
+        )
+    return orders
+
+
+def list_search(request):
+    return request.query_params.get("search", "").strip()[:100]
+
+
 class SalesOrderList(TenantAPIView):
     @extend_schema(
         operation_id="sales_orders_list",
@@ -187,13 +203,7 @@ class SalesOrderList(TenantAPIView):
     )
     def get(self, request, company_id):
         require_permission(request.user, company_id, "sales.read")
-        orders = rows(company_id)
-        if search := request.query_params.get("search", "").strip()[:100]:
-            orders = orders.filter(
-                Q(number__icontains=search)
-                | Q(reference__icontains=search)
-                | Q(customer_snapshot__name__icontains=search)
-            )
+        orders = order_list_rows(company_id, list_search(request))
         pager = PageNumberPagination()
         page = pager.paginate_queryset(orders, request)
         return pager.get_paginated_response(SalesOrderSummary(page, many=True).data)

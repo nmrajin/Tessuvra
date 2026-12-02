@@ -45,6 +45,10 @@ def fetch_rows(rows, limit=None, error=ExportLimit):
     return result
 
 
+def flag(value):
+    return "true" if value else "false"
+
+
 def export_filename(report, company, day):
     return f"tessuvra-{report}-{company.slug}-{day.isoformat()}.csv"
 
