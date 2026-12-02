@@ -42,6 +42,7 @@ from .services import (
     ledger_for,
     lock,
     money,
+    reject_used_settlement_accounts,
     text,
 )
 from .settlements import (
@@ -95,6 +96,9 @@ def configure(actor, company_id, values):
         if any(getattr(existing, f"{key}_id") != account.pk for key, account in accounts.items()):
             raise LedgerConflict("Supplier accounting mappings are fixed after setup.")
         return existing, False
+    reject_used_settlement_accounts(
+        company, [account for key, account in accounts.items() if key != "bank_account"]
+    )
     setup = PayableSetup.objects.create(company=company, created_by=actor, **accounts)
     audit(
         company,

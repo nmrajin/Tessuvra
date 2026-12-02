@@ -28,7 +28,17 @@ from .models import (
     StockValuationSetup,
     StockValue,
 )
-from .services import LedgerConflict, _post, digest, enabled, ledger_for, lock, money, period_for
+from .services import (
+    LedgerConflict,
+    _post,
+    digest,
+    enabled,
+    ledger_for,
+    lock,
+    money,
+    period_for,
+    reject_used_settlement_accounts,
+)
 
 ACCOUNT_KINDS = {
     "inventory_account": "asset",
@@ -96,6 +106,7 @@ def activate_setup(actor, company_id, values, *, historical=False):
         raise ValidationError(
             "Use separate accounts for inventory, receivables and settlement cash."
         )
+    reject_used_settlement_accounts(company, accounts.values())
     row = StockValuationSetup.objects.create(
         company=company, ledger=ledger, created_by=actor, historical=historical, **accounts
     )

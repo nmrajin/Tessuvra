@@ -5,12 +5,13 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 
 from accounting import payables as payable_commands
 from accounting import receivables as receivable_commands
 from accounting.banking import import_statement, match_group, match_line
-from accounting.models import Account, JournalLine, PayableEntry, ReceivableEntry
+from accounting.models import Account, JournalLine, PayableEntry, ReceivableEntry, ReceivableSetup
 from accounting.services import LedgerConflict, save_account
 from accounting.valuation import company_day
 from foundation.tenancy import runtime_role_is_safe, tenant_scope
@@ -217,6 +218,7 @@ def build(world, name):
         company=company,
         call=call,
         api=api,
+        client=client,
         sign=sign,
         model=model,
         default=default,
@@ -489,3 +491,94 @@ def test_postgres_receivable_journal_must_use_the_stored_account(world, runtime_
             transaction.atomic(),
         ):
             collect.call(uuid.uuid4(), other.pk)
+
+
+@pytest.mark.parametrize("name", ["supplier_payment", "customer_collection"])
+def test_document_exports_show_the_settlement_account(world, name):
+    import csv
+    from io import StringIO
+
+    flow = build(world, name)
+    alternate = cash_account(flow.actor, flow.company, "ALT-CASH")
+    assert flow.api(uuid.uuid4(), alternate.pk, "EXPORT-ALT").status_code == 201
+    flow.call(uuid.uuid4(), None, "EXPORT-DEFAULT")
+    if name.startswith("supplier"):
+        url = prefix_for(flow.company) + "export/"
+    else:
+        url = prefix(flow.company) + "receivables/export/"
+    response = flow.client.get(url)
+    assert response.status_code == 200
+    rows = list(csv.DictReader(StringIO(response.content.decode("utf-8-sig"))))
+    codes = {row["Reference"]: row["Cash or bank account code"] for row in rows}
+    assert codes["EXPORT-ALT"] == "ALT-CASH"
+    default_code = Account.objects.get(pk=flow.default).code
+    assert codes["EXPORT-DEFAULT"] == default_code
+    assert all(row["Service credit account code"] == "" for row in rows)
+    assert any(code == "" for code in codes.values()) or len(rows) >= 2
+
+
+def used_alternate(world):
+    """A supplier payment settled through an alternate account; no customer setup exists yet."""
+    flow = build(world, "supplier_payment")
+    alternate = cash_account(flow.actor, flow.company, "ALT-CASH")
+    flow.call(uuid.uuid4(), alternate.pk)
+    income = save_account(
+        flow.actor,
+        flow.company.pk,
+        {"code": "REV", "name": "Revenue", "kind": "income", "is_active": True},
+    )
+    other = cash_account(flow.actor, flow.company, "OTHER-CASH")
+    return flow, alternate, income, other
+
+
+def test_a_used_settlement_account_cannot_become_a_control_mapping(world):
+    flow, alternate, income, other = used_alternate(world)
+    assert ReceivableSetup.objects.count() == 0
+    with pytest.raises(ValidationError, match="already carries"):
+        receivable_commands.configure(
+            flow.actor,
+            flow.company.pk,
+            {
+                "receivable_account_id": alternate.pk,
+                "revenue_account_id": income.pk,
+                "bank_account_id": other.pk,
+            },
+        )
+    assert ReceivableSetup.objects.count() == 0
+    setup, created = receivable_commands.configure(
+        flow.actor,
+        flow.company.pk,
+        {
+            "receivable_account_id": other.pk,
+            "revenue_account_id": income.pk,
+            "bank_account_id": alternate.pk,
+        },
+    )
+    assert created and setup.bank_account_id == alternate.pk
+
+
+@pytest.mark.django_db(transaction=True)
+def test_postgres_guard_rejects_a_forged_used_settlement_control_mapping(world, runtime_role):
+    if connection.vendor != "postgresql":
+        pytest.skip("PostgreSQL guards only.")
+    flow, alternate, income, other = used_alternate(world)
+    with runtime_role(), tenant_scope(flow.actor, flow.company.tenant_id):
+        with (
+            pytest.raises(IntegrityError, match="Settlement accounts cannot be control"),
+            transaction.atomic(),
+        ):
+            ReceivableSetup.objects.create(
+                company=flow.company,
+                created_by=flow.actor,
+                receivable_account=alternate,
+                revenue_account=income,
+                bank_account=other,
+            )
+        assert not ReceivableSetup.objects.exists()
+        ReceivableSetup.objects.create(
+            company=flow.company,
+            created_by=flow.actor,
+            receivable_account=other,
+            revenue_account=income,
+            bank_account=alternate,
+        )

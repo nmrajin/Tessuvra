@@ -141,6 +141,8 @@ class SupplierDocumentsExport(CsvExportView):
         body = []
         for row in data:
             account = row["expense_account"] or {}
+            bank = row["bank_account"] or {}
+            service = row["service_account"] or {}
             body.append(
                 [
                     row["entry_date"],
@@ -151,6 +153,8 @@ class SupplierDocumentsExport(CsvExportView):
                     blank(row["receipt_number"]),
                     blank(account.get("code")),
                     blank(account.get("name")),
+                    blank(bank.get("code")),
+                    blank(service.get("code")),
                     row["currency"],
                     row["amount"],
                     row["accrual"],
@@ -175,6 +179,8 @@ class SupplierDocumentsExport(CsvExportView):
                 "Receipt",
                 "Expense account code",
                 "Expense account name",
+                "Cash or bank account code",
+                "Service credit account code",
                 "Currency",
                 "Amount",
                 "Accrual",
@@ -217,6 +223,8 @@ class CustomerDocumentsExport(CsvExportView):
                 blank(row["fulfillment_number"]),
                 blank(row["order_number"]),
                 blank(row["due_date"]),
+                blank((row["bank_account"] or {}).get("code")),
+                blank((row["service_account"] or {}).get("code")),
                 row["currency"],
                 row["amount"],
                 blank(row["outstanding"]),
@@ -237,6 +245,8 @@ class CustomerDocumentsExport(CsvExportView):
                 "Fulfillment",
                 "Sales order",
                 "Due date",
+                "Cash or bank account code",
+                "Service credit account code",
                 "Currency",
                 "Amount",
                 "Outstanding",

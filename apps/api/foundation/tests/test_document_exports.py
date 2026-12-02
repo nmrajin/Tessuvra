@@ -197,6 +197,12 @@ def test_supplier_documents_export_matches_json_filters_scope_and_formula_protec
             assert row["Service cost"] == expected["service_cost"]
             assert row["Outstanding"] == (expected["outstanding"] or "")
             assert row["Due date"] == (expected["due_date"] or "")
+            assert row["Cash or bank account code"] == (expected["bank_account"] or {}).get(
+                "code", ""
+            )
+            assert row["Service credit account code"] == (expected["service_account"] or {}).get(
+                "code", ""
+            )
             assert row["Receipt"] == (expected["receipt_number"] or "")
             assert row["Matched to receipts"] == ("true" if expected["has_matches"] else "false")
         event = last_event(company, ACCOUNTING)
@@ -253,6 +259,12 @@ def test_customer_documents_export_matches_json_filters_scope_and_formula_protec
             assert row["Amount"] == expected["amount"] and row["Currency"] == expected["currency"]
             assert row["Outstanding"] == (expected["outstanding"] or "")
             assert row["Due date"] == (expected["due_date"] or "")
+            assert row["Cash or bank account code"] == (expected["bank_account"] or {}).get(
+                "code", ""
+            )
+            assert row["Service credit account code"] == (expected["service_account"] or {}).get(
+                "code", ""
+            )
         event = last_event(company, ACCOUNTING)
         assert event.metadata == {
             "report": "customer_documents",

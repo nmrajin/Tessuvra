@@ -23,7 +23,17 @@ from purchasing.inventory import (
 from sales.models import SalesFulfillment
 
 from .models import Account, PayableSetup, ReceivableEntry, ReceivableSetup, StockValuationSetup
-from .services import LedgerConflict, day, digest, enabled, ledger_for, lock, money, text
+from .services import (
+    LedgerConflict,
+    day,
+    digest,
+    enabled,
+    ledger_for,
+    lock,
+    money,
+    reject_used_settlement_accounts,
+    text,
+)
 from .settlements import (
     active,
     settlement_bank_account,
@@ -152,6 +162,9 @@ def configure(actor, company_id, values):
         if any(getattr(existing, f"{key}_id") != account.pk for key, account in accounts.items()):
             raise LedgerConflict("Customer accounting mappings are fixed after setup.")
         return existing, False
+    reject_used_settlement_accounts(
+        company, [accounts["receivable_account"], accounts["revenue_account"]]
+    )
     setup = ReceivableSetup.objects.create(company=company, created_by=actor, **accounts)
     audit(
         company,

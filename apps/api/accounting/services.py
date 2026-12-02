@@ -27,6 +27,8 @@ from .models import (
     JournalEntry,
     JournalLine,
     LedgerSetup,
+    PayableEntry,
+    ReceivableEntry,
 )
 
 
@@ -34,6 +36,19 @@ class LedgerConflict(APIException):
     status_code = 409
     default_code = "ledger_conflict"
     default_detail = "The ledger record changed. Reload before continuing."
+
+
+def reject_used_settlement_accounts(company, accounts):
+    """Control and stock mappings cannot take an account that already received settlements."""
+    ids = [account.pk for account in accounts]
+    if (
+        PayableEntry.objects.filter(company=company, bank_account_id__in=ids).exists()
+        or ReceivableEntry.objects.filter(company=company, bank_account_id__in=ids).exists()
+    ):
+        raise ValidationError(
+            "An account that already carries supplier or customer settlements "
+            "cannot also be a control, inventory, accrual or revenue account."
+        )
 
 
 def lock(actor, company_id, grant):
