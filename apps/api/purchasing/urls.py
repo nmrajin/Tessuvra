@@ -29,12 +29,15 @@ from .inventory_api import (
     StockDocumentReverse,
 )
 from .order_export import PurchaseOrdersExport
+from .requisition_import_api import RequisitionCsv, RequisitionImport
 from .stock_export import StockBalancesExport
 
 prefix = "tenants/<uuid:tenant_id>/companies/<uuid:company_id>/"
 urlpatterns = [
     path(prefix + "requisition-policy/", PolicyView.as_view()),
     path(prefix + "requisitions/", RequisitionList.as_view()),
+    path(prefix + "requisitions/csv/", RequisitionCsv.as_view()),
+    path(prefix + "requisitions/import/", RequisitionImport.as_view()),
     path(prefix + "requisitions/<uuid:record_id>/", RequisitionDetail.as_view()),
     path(prefix + "requisitions/<uuid:record_id>/submit/", SubmitView.as_view()),
     path(prefix + "requisitions/<uuid:record_id>/decide/", DecisionView.as_view()),

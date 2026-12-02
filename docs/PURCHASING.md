@@ -29,6 +29,10 @@ Creating a draft requires a client UUID token. Identical retries return the orig
 
 Django admin edits approval policy through the same service. Requisition records are read-only there and link to their operational workspace, preserving the shared command path and decision history. Lists return document summaries; lines, snapshots and decisions load on the detail endpoint. Lists and selectors have server pagination and search; no first-page-only selector truncation.
 
+## CSV draft import
+
+`GET requisitions/csv/` returns the template (`item_code`, `quantity`, `note`). `POST requisitions/csv/` (multipart: `file` plus optional `supplier_id` and `work_reference_id`) previews up to 50 rows without writing: item codes match active items with active units in the company case-insensitively, quantities must be positive, at most six decimals and within the unit's precision, duplicate items are flagged, and the response lists per-row errors and header issues. `POST requisitions/import/` takes JSON `client_token`, the ordinary header fields (`title`, `purpose`, `needed_by`, `supplier_id`, `work_reference_id`) and `lines` of `item_code`, `quantity`, `note`. It resolves the codes and creates one draft through `save_requisition`, so the grants (`purchasing.create`, `purchasing.read`, `catalog.read`, plus `partners.read` or `work.read` when selected), module check, audit event and retry semantics are identical: a replay returns the original draft with 200, changed content conflicts with 409. Bad rows return 400 with `fields.rows` messages of the form `Row N: ...` and nothing is written. The imported draft is submitted and approved through the normal workflow. No tables or migrations are added.
+
 ## Isolation and contracts
 
 Five purchasing tables extend `TenantOwned`. Migration 0002 forces PostgreSQL tenant policies and composite company/document/item-unit/actor/reference relationships. The production runtime-role check now requires all 48 protected business tables. Apply migrations using the separate owner role, grant runtime access to newly created tables/sequences, then check with the restricted runtime role.

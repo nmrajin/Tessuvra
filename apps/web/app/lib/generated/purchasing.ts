@@ -148,6 +148,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/requisitions/csv/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["requisitions_csv_template"];
+        put?: never;
+        post: operations["requisitions_csv_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/requisitions/import/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requisitions_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/requisitions/{record_id}/": {
         parameters: {
             query?: never;
@@ -725,6 +757,40 @@ export interface components {
             /** Format: uuid */
             readonly warehouse_id: string | null;
         };
+        RequisitionCsvPreview: {
+            header_errors: string[];
+            issues: components["schemas"]["ImportIssue"][];
+            lines: components["schemas"]["RequisitionPreviewLine"][];
+            rows: number;
+            valid: boolean;
+        };
+        RequisitionCsvRowRequest: {
+            item_code: string;
+            note?: string;
+            quantity: string;
+        };
+        RequisitionCsvUploadRequest: {
+            /** Format: binary */
+            file: string;
+            /** Format: uuid */
+            supplier_id?: string;
+            /** Format: uuid */
+            work_reference_id?: string;
+        };
+        RequisitionImportInputRequest: {
+            /** Format: uuid */
+            client_token: string;
+            lines: components["schemas"]["RequisitionCsvRowRequest"][];
+            /** Format: date */
+            needed_by?: string | null;
+            /** @default  */
+            purpose: string;
+            /** Format: uuid */
+            supplier_id?: string | null;
+            title: string;
+            /** Format: uuid */
+            work_reference_id?: string | null;
+        };
         RequisitionPage: {
             count: number;
             /** Format: uri */
@@ -732,6 +798,15 @@ export interface components {
             /** Format: uri */
             previous: string | null;
             results: components["schemas"]["RequisitionSummary"][];
+        };
+        RequisitionPreviewLine: {
+            errors: string[];
+            item_code: string;
+            item_name: string;
+            line: number;
+            note: string;
+            quantity: string | null;
+            unit_code: string;
         };
         RequisitionRead: {
             readonly can_cancel: boolean;
@@ -1788,6 +1863,194 @@ export interface operations {
                 "application/json": components["schemas"]["CreateInputRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["CreateInputRequest"];
                 "multipart/form-data": components["schemas"]["CreateInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequisitionRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequisitionRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    requisitions_csv_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    requisitions_csv_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequisitionCsvUploadRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequisitionCsvPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    requisitions_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequisitionImportInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RequisitionImportInputRequest"];
+                "multipart/form-data": components["schemas"]["RequisitionImportInputRequest"];
             };
         };
         responses: {
