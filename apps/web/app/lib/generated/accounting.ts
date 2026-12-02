@@ -1234,6 +1234,8 @@ export interface components {
         AllocatedCollectionInputRequest: {
             allocations: components["schemas"]["CollectionAllocationInputRequest"][];
             /** Format: uuid */
+            bank_account_id?: string;
+            /** Format: uuid */
             client_token: string;
             /** Format: uuid */
             customer_id: string;
@@ -2036,6 +2038,9 @@ export interface components {
             readonly accrual: string;
             /** Format: decimal */
             readonly amount: string;
+            readonly bank_account: components["schemas"]["AccountRead"] | null;
+            /** Format: uuid */
+            readonly bank_account_id: string | null;
             /** Format: uuid */
             readonly bill_id: string | null;
             readonly currency: string;
@@ -2075,6 +2080,8 @@ export interface components {
         PayableInputRequest: {
             /** Format: decimal */
             amount: string;
+            /** Format: uuid */
+            bank_account_id?: string;
             /** Format: uuid */
             client_token: string;
             /** Format: date */
@@ -2166,6 +2173,9 @@ export interface components {
             readonly accrual: string;
             /** Format: decimal */
             readonly amount: string;
+            readonly bank_account: components["schemas"]["AccountRead"] | null;
+            /** Format: uuid */
+            readonly bank_account_id: string | null;
             /** Format: uuid */
             readonly bill_id: string | null;
             readonly currency: string;
@@ -2399,6 +2409,8 @@ export interface components {
             /** Format: decimal */
             amount: string;
             /** Format: uuid */
+            bank_account_id?: string;
+            /** Format: uuid */
             client_token: string;
             /** @default  */
             note: string;
@@ -2409,6 +2421,9 @@ export interface components {
             readonly allocation_token: string | null;
             /** Format: decimal */
             readonly amount: string;
+            readonly bank_account: components["schemas"]["AccountRead"] | null;
+            /** Format: uuid */
+            readonly bank_account_id: string | null;
             readonly currency: string;
             readonly customer_address: string;
             readonly customer_name: string;
@@ -2516,6 +2531,9 @@ export interface components {
             readonly allocation_token: string | null;
             /** Format: decimal */
             readonly amount: string;
+            readonly bank_account: components["schemas"]["AccountRead"] | null;
+            /** Format: uuid */
+            readonly bank_account_id: string | null;
             readonly currency: string;
             readonly customer_name: string;
             readonly decimal_places: number;
@@ -2692,6 +2710,8 @@ export interface components {
         SupplierRefundInputRequest: {
             /** Format: decimal */
             amount: string;
+            /** Format: uuid */
+            bank_account_id?: string;
             /** Format: uuid */
             client_token: string;
             /** @default  */

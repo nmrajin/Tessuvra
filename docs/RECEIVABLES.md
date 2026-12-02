@@ -2,6 +2,8 @@
 
 Enable General ledger and configure three distinct active accounts in **Customer accounting** or Django admin. Select an asset account for customer receivables, an income account for sales, and an asset account for bank or cash. Supplier and customer settlement may use the same bank account. Keep the receivable control account separate from bank and inventory. The company mappings stay fixed after setup.
 
+**Cash or bank account choice.** A customer collection, an allocated collection (one account for the whole payment) and a customer refund accept an optional `bank_account_id`. Omitted, the posting uses the configured bank account, so existing clients behave as before. A chosen account must be an active asset account of the same company and not a mapped receivable, revenue, payable, expense or stock valuation account (the configured bank account and other plain asset accounts qualify). The entry stores the account it used (legacy rows keep it empty and use the configured account), a reversal posts to the same account, and the retry fingerprint includes the choice, so reusing a token with a different account returns a conflict. PostgreSQL rejects an entry whose stored account is not a valid asset or whose journal uses another account. Posted lines then appear on the chosen account's bank statements.
+
 ## Invoice and collect
 
 1. Open a posted fulfillment from Sales orders or choose **New customer invoice** from Customer accounting. One active invoice can cover each fulfillment, so separate partial deliveries can be billed separately.

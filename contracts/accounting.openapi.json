@@ -339,6 +339,10 @@
             },
             "type": "array"
           },
+          "bank_account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "client_token": {
             "format": "uuid",
             "type": "string"
@@ -3153,6 +3157,21 @@
             "readOnly": true,
             "type": "string"
           },
+          "bank_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountRead"
+              }
+            ],
+            "nullable": true,
+            "readOnly": true
+          },
+          "bank_account_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "bill_id": {
             "format": "uuid",
             "nullable": true,
@@ -3284,6 +3303,8 @@
         "required": [
           "accrual",
           "amount",
+          "bank_account",
+          "bank_account_id",
           "bill_id",
           "currency",
           "decimal_places",
@@ -3316,6 +3337,10 @@
           "amount": {
             "format": "decimal",
             "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "bank_account_id": {
+            "format": "uuid",
             "type": "string"
           },
           "client_token": {
@@ -3611,6 +3636,21 @@
             "readOnly": true,
             "type": "string"
           },
+          "bank_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountRead"
+              }
+            ],
+            "nullable": true,
+            "readOnly": true
+          },
+          "bank_account_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "bill_id": {
             "format": "uuid",
             "nullable": true,
@@ -3735,6 +3775,8 @@
         "required": [
           "accrual",
           "amount",
+          "bank_account",
+          "bank_account_id",
           "bill_id",
           "currency",
           "decimal_places",
@@ -4501,6 +4543,10 @@
             "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
             "type": "string"
           },
+          "bank_account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
           "client_token": {
             "format": "uuid",
             "type": "string"
@@ -4534,6 +4580,21 @@
           "amount": {
             "format": "decimal",
             "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "bank_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountRead"
+              }
+            ],
+            "nullable": true,
+            "readOnly": true
+          },
+          "bank_account_id": {
+            "format": "uuid",
+            "nullable": true,
             "readOnly": true,
             "type": "string"
           },
@@ -4683,6 +4744,8 @@
         "required": [
           "allocation_token",
           "amount",
+          "bank_account",
+          "bank_account_id",
           "currency",
           "customer_address",
           "customer_name",
@@ -4929,6 +4992,21 @@
             "readOnly": true,
             "type": "string"
           },
+          "bank_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountRead"
+              }
+            ],
+            "nullable": true,
+            "readOnly": true
+          },
+          "bank_account_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "currency": {
             "readOnly": true,
             "type": "string"
@@ -5041,6 +5119,8 @@
         "required": [
           "allocation_token",
           "amount",
+          "bank_account",
+          "bank_account_id",
           "currency",
           "customer_name",
           "decimal_places",
@@ -5579,6 +5659,10 @@
           "amount": {
             "format": "decimal",
             "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "bank_account_id": {
+            "format": "uuid",
             "type": "string"
           },
           "client_token": {

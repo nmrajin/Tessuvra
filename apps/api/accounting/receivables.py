@@ -24,7 +24,13 @@ from sales.models import SalesFulfillment
 
 from .models import Account, PayableSetup, ReceivableEntry, ReceivableSetup, StockValuationSetup
 from .services import LedgerConflict, day, digest, enabled, ledger_for, lock, money, text
-from .settlements import active, settlement_effect, settlement_total, write_journal
+from .settlements import (
+    active,
+    settlement_bank_account,
+    settlement_effect,
+    settlement_total,
+    write_journal,
+)
 from .valuation import company_day, cumulative_share, rounded
 
 ACCOUNT_KINDS = {
@@ -185,7 +191,8 @@ def write_entry(actor, company, ledger, posting_date, row, source=None):
     if row.kind == ReceivableEntry.Kind.INVOICE:
         signed = [(setup.receivable_account_id, row.amount), (income, -row.amount)]
     elif row.kind == ReceivableEntry.Kind.REFUND:
-        signed = [(setup.receivable_account_id, row.amount), (setup.bank_account_id, -row.amount)]
+        cash = row.bank_account_id or setup.bank_account_id
+        signed = [(setup.receivable_account_id, row.amount), (cash, -row.amount)]
     elif row.kind == ReceivableEntry.Kind.APPLICATION:
         signed = [
             (setup.receivable_account_id, row.amount),
@@ -193,7 +200,11 @@ def write_entry(actor, company, ledger, posting_date, row, source=None):
         ]
         line_memos = (row.invoice.reference, row.target_invoice.reference)
     else:
-        debit = income if row.kind == ReceivableEntry.Kind.CREDIT else setup.bank_account_id
+        debit = (
+            income
+            if row.kind == ReceivableEntry.Kind.CREDIT
+            else row.bank_account_id or setup.bank_account_id
+        )
         signed = [(debit, row.amount), (setup.receivable_account_id, -row.amount)]
     customer_name = row.party_name
     journal = write_journal(
@@ -267,6 +278,7 @@ def collection_entry(
     note,
     *,
     unique_reference=True,
+    bank_account_id=None,
 ):
     """Validate one collection against its open invoice and return the unsaved entry."""
     invoice = get_object_or_404(
@@ -288,6 +300,7 @@ def collection_entry(
         reference=reference,
         note=note,
         amount=amount,
+        bank_account_id=settlement_bank_account(company, setup.bank_account_id, bank_account_id),
         created_by=actor,
     )
 
@@ -303,9 +316,12 @@ def post(
     due_date=None,
     reference="",
     amount=None,
+    bank_account_id=None,
 ):
     if kind not in GRANTS:
         raise ValidationError("Choose a supported customer transaction.")
+    if bank_account_id is not None and kind != ReceivableEntry.Kind.COLLECTION:
+        raise ValidationError("Only customer collections take a cash or bank account.")
     company = lock(actor, company_id, GRANTS[kind])
     require_permission(actor, company_id, "receivables.read")
     ledger = ledger_for(company)
@@ -330,6 +346,7 @@ def post(
             "due": due_date,
             "reference": reference,
             "amount": format(amount, ".4f") if amount is not None else None,
+            **({"bank": str(bank_account_id)} if bank_account_id is not None else {}),
         },
     )
     rows = ReceivableEntry.objects.filter(company=company)
@@ -361,7 +378,17 @@ def post(
         reference = number(company, "CI")
     else:
         row = collection_entry(
-            actor, company, ledger, setup, rows, posting_date, source_id, reference, amount, note
+            actor,
+            company,
+            ledger,
+            setup,
+            rows,
+            posting_date,
+            source_id,
+            reference,
+            amount,
+            note,
+            bank_account_id=bank_account_id,
         )
         row.client_token, row.creation_hash = client_token, creation_hash
         return write_entry(actor, company, ledger, posting_date, row), True
@@ -388,7 +415,16 @@ def post(
 
 
 @transaction.atomic
-def collect_many(actor, company_id, client_token, customer_id, reference, allocations, note=""):
+def collect_many(
+    actor,
+    company_id,
+    client_token,
+    customer_id,
+    reference,
+    allocations,
+    note="",
+    bank_account_id=None,
+):
     """Record one customer payment split across 2-50 open invoices of one customer."""
     company = lock(actor, company_id, GRANTS["collection"])
     require_permission(actor, company_id, "receivables.read")
@@ -427,6 +463,7 @@ def collect_many(actor, company_id, client_token, customer_id, reference, alloca
             "allocations": sorted(
                 (invoice_id, format(amount, ".4f")) for invoice_id, amount in split
             ),
+            **({"bank": str(bank_account_id)} if bank_account_id is not None else {}),
         },
     )
     rows = ReceivableEntry.objects.filter(company=company)
@@ -460,6 +497,7 @@ def collect_many(actor, company_id, client_token, customer_id, reference, alloca
             amount,
             note,
             unique_reference=False,
+            bank_account_id=bank_account_id,
         )
         if str(party_id(row)) != customer_id:
             raise ValidationError("Every invoice must belong to the selected customer.")
@@ -604,9 +642,12 @@ def settle_credit(
     note="",
     reference="",
     target_id=None,
+    bank_account_id=None,
 ):
     if kind not in CREDIT_GRANTS:
         raise ValidationError("Choose a supported customer credit settlement.")
+    if bank_account_id is not None and kind != ReceivableEntry.Kind.REFUND:
+        raise ValidationError("Only customer refunds take a cash or bank account.")
     company = lock(actor, company_id, CREDIT_GRANTS[kind])
     require_permission(actor, company_id, "receivables.read")
     ledger = ledger_for(company)
@@ -630,6 +671,7 @@ def settle_credit(
             "note": note,
             "amount": format(amount, ".4f"),
             "reference": reference,
+            **({"bank": str(bank_account_id)} if bank_account_id is not None else {}),
         },
     )
     rows = ReceivableEntry.objects.filter(company=company)
@@ -665,6 +707,11 @@ def settle_credit(
         reference=reference,
         note=note,
         amount=amount,
+        bank_account_id=(
+            settlement_bank_account(company, invoice.setup.bank_account_id, bank_account_id)
+            if kind == ReceivableEntry.Kind.REFUND
+            else None
+        ),
         client_token=client_token,
         creation_hash=creation_hash,
         created_by=actor,
@@ -740,6 +787,7 @@ def reverse(actor, company_id, record_id, client_token, note):
         invoice_id=source.invoice_id,
         target_invoice_id=source.target_invoice_id,
         stock_return_id=source.stock_return_id,
+        bank_account_id=source.bank_account_id,
         kind=source.kind,
         reference=source.reference,
         note=note,

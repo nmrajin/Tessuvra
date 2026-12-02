@@ -82,6 +82,7 @@ class ReceivableAmountInput(StrictInput, serializers.Serializer):
 
 class ReceivableCollectionInput(ReceivableAmountInput):
     reference = serializers.CharField(max_length=100)
+    bank_account_id = serializers.UUIDField(required=False)
 
 
 class CollectionAllocationInput(StrictInput, serializers.Serializer):
@@ -94,6 +95,7 @@ class AllocatedCollectionInput(StrictInput, serializers.Serializer):
     customer_id = serializers.UUIDField()
     reference = serializers.CharField(max_length=100)
     note = serializers.CharField(max_length=1000, default="", allow_blank=True)
+    bank_account_id = serializers.UUIDField(required=False)
     allocations = CollectionAllocationInput(many=True, min_length=2, max_length=50)
 
 
@@ -232,6 +234,8 @@ class ReceivableRead(serializers.ModelSerializer):
     opening_id = serializers.UUIDField(read_only=True, allow_null=True)
     invoice_id = serializers.UUIDField(read_only=True, allow_null=True)
     target_invoice_id = serializers.UUIDField(read_only=True, allow_null=True)
+    bank_account = AccountRead(read_only=True, allow_null=True)
+    bank_account_id = serializers.UUIDField(read_only=True, allow_null=True)
     journal_id = serializers.UUIDField(read_only=True)
     reverses_id = serializers.UUIDField(read_only=True, allow_null=True)
     reversal_id = serializers.UUIDField(source="reversal.pk", read_only=True, allow_null=True)
@@ -255,6 +259,8 @@ class ReceivableRead(serializers.ModelSerializer):
             "due_date",
             "invoice_id",
             "target_invoice_id",
+            "bank_account",
+            "bank_account_id",
             "journal_id",
             "currency",
             "decimal_places",
@@ -395,7 +401,9 @@ def entry_rows(company_id):
     return with_outstanding(
         ReceivableEntry.objects.filter(
             company_id=company_id, journal__status="posted"
-        ).select_related("reversal", "journal__ledger", "fulfillment__order", "customer")
+        ).select_related(
+            "reversal", "journal__ledger", "fulfillment__order", "customer", "bank_account"
+        )
     )
 
 

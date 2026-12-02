@@ -44,7 +44,13 @@ from .services import (
     money,
     text,
 )
-from .settlements import active, settlement_effect, settlement_total, write_journal
+from .settlements import (
+    active,
+    settlement_bank_account,
+    settlement_effect,
+    settlement_total,
+    write_journal,
+)
 from .valuation import company_day, cumulative_share, rounded
 
 ACCOUNT_KINDS = {
@@ -335,7 +341,7 @@ def journal_lines(row, clearing):
         ]
     if row.kind == "refund":
         return [
-            (row.setup.bank_account_id, row.amount),
+            (row.bank_account_id or row.setup.bank_account_id, row.amount),
             (row.setup.payable_account_id, -row.amount),
         ]
     if row.kind == "apply_credit":
@@ -343,7 +349,10 @@ def journal_lines(row, clearing):
             (row.setup.payable_account_id, row.amount),
             (row.setup.payable_account_id, -row.amount),
         ]
-    return [(row.setup.payable_account_id, row.amount), (row.setup.bank_account_id, -row.amount)]
+    return [
+        (row.setup.payable_account_id, row.amount),
+        (row.bank_account_id or row.setup.bank_account_id, -row.amount),
+    ]
 
 
 def write_entry(actor, company, ledger, posting_date, row, clearing=None, source=None, matches=()):
@@ -389,10 +398,21 @@ def write_entry(actor, company, ledger, posting_date, row, clearing=None, source
 
 @transaction.atomic
 def post(
-    actor, company_id, kind, source_id, client_token, reference, amount, note="", due_date=None
+    actor,
+    company_id,
+    kind,
+    source_id,
+    client_token,
+    reference,
+    amount,
+    note="",
+    due_date=None,
+    bank_account_id=None,
 ):
     if kind not in GRANTS:
         raise ValidationError("Choose a supported supplier transaction.")
+    if bank_account_id is not None and kind != "payment":
+        raise ValidationError("Only supplier payments take a cash or bank account.")
     company = lock(actor, company_id, GRANTS[kind])
     require_permission(actor, company_id, "payables.read")
     ledger = ledger_for(company)
@@ -411,6 +431,7 @@ def post(
             "amount": format(amount, ".4f"),
             "note": note,
             "due": due_date,
+            **({"bank": str(bank_account_id)} if bank_account_id is not None else {}),
         },
     )
     rows = PayableEntry.objects.filter(company=company)
@@ -499,6 +520,11 @@ def post(
             accrual=accrual,
             service_cost=service,
             due_date=due_date,
+            bank_account_id=(
+                settlement_bank_account(company, setup.bank_account_id, bank_account_id)
+                if kind == "payment"
+                else None
+            ),
             client_token=client_token,
             creation_hash=creation_hash,
             created_by=actor,
@@ -770,11 +796,14 @@ def settle_credit(
     note="",
     reference="",
     target_id=None,
+    bank_account_id=None,
 ):
     from purchasing.fulfillment import number
 
     if kind not in CREDIT_GRANTS or bool(target_id) != (kind == "apply_credit"):
         raise ValidationError("Select a supported supplier credit settlement.")
+    if bank_account_id is not None and kind != "refund":
+        raise ValidationError("Only supplier refunds take a cash or bank account.")
     company = lock(actor, company_id, CREDIT_GRANTS[kind])
     require_permission(actor, company_id, "payables.read")
     ledger = ledger_for(company)
@@ -792,6 +821,7 @@ def settle_credit(
             "amount": format(amount, ".4f"),
             "reference": reference,
             "note": note,
+            **({"bank": str(bank_account_id)} if bank_account_id is not None else {}),
         },
     )
     rows = PayableEntry.objects.filter(company=company)
@@ -833,6 +863,11 @@ def settle_credit(
         reference=reference,
         amount=amount,
         note=note,
+        bank_account_id=(
+            settlement_bank_account(company, setup.bank_account_id, bank_account_id)
+            if kind == "refund"
+            else None
+        ),
         client_token=client_token,
         creation_hash=fingerprint,
         created_by=actor,
@@ -898,6 +933,7 @@ def reverse(actor, company_id, record_id, client_token, note):
         receipt_id=source.receipt_id,
         opening_id=source.opening_id,
         expense_account_id=source.expense_account_id,
+        bank_account_id=source.bank_account_id,
         has_matches=source.has_matches,
         bill_id=source.bill_id,
         target_bill_id=source.target_bill_id,

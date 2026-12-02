@@ -101,6 +101,7 @@ class PayableInput(StrictInput, serializers.Serializer):
     amount = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(".0001"))
     note = serializers.CharField(max_length=1000, default="", allow_blank=True)
     due_date = serializers.DateField(required=False)
+    bank_account_id = serializers.UUIDField(required=False)
 
 
 class PayableReverseInput(StrictInput, serializers.Serializer):
@@ -116,6 +117,7 @@ class SupplierSettlementInput(StrictInput, serializers.Serializer):
 
 class SupplierRefundInput(SupplierSettlementInput):
     reference = serializers.CharField(max_length=100)
+    bank_account_id = serializers.UUIDField(required=False)
 
 
 class SupplierCreditInput(SupplierSettlementInput):
@@ -245,6 +247,8 @@ class PayableRead(serializers.ModelSerializer):
     number = serializers.CharField(source="journal.number", read_only=True)
     receipt_number = serializers.CharField(source="receipt.number", read_only=True, allow_null=True)
     expense_account = AccountRead(read_only=True, allow_null=True)
+    bank_account = AccountRead(read_only=True, allow_null=True)
+    bank_account_id = serializers.UUIDField(read_only=True, allow_null=True)
     journal_id = serializers.UUIDField(read_only=True)
     receipt_id = serializers.UUIDField(read_only=True, allow_null=True)
     opening_id = serializers.UUIDField(read_only=True, allow_null=True)
@@ -271,6 +275,8 @@ class PayableRead(serializers.ModelSerializer):
             "receipt_number",
             "opening_id",
             "expense_account",
+            "bank_account",
+            "bank_account_id",
             "has_matches",
             "bill_id",
             "target_bill_id",
@@ -370,7 +376,7 @@ def setup_rows(company_id):
 
 def details(rows, company_id):
     return rows.select_related(
-        "journal__ledger", "reversal", "receipt", "expense_account"
+        "journal__ledger", "reversal", "receipt", "expense_account", "bank_account"
     ).annotate(
         outstanding=Case(
             When(

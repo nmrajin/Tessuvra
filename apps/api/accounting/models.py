@@ -394,6 +394,9 @@ class PayableEntry(TenantOwned):
     expense_account = models.ForeignKey(
         Account, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
+    bank_account = models.ForeignKey(
+        Account, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
     bill = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="settlements"
     )
@@ -434,6 +437,10 @@ class PayableEntry(TenantOwned):
             models.UniqueConstraint(fields=["company", "client_token"], name="payable_retry"),
             models.CheckConstraint(
                 condition=Q(has_matches=False) | Q(kind="bill"), name="payable_matches_bill_only"
+            ),
+            models.CheckConstraint(
+                condition=Q(bank_account__isnull=True) | Q(kind__in=["payment", "refund"]),
+                name="payable_bank_account_kind",
             ),
             models.CheckConstraint(
                 condition=(
@@ -627,6 +634,9 @@ class ReceivableEntry(TenantOwned):
     target_invoice = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="credit_applications"
     )
+    bank_account = models.ForeignKey(
+        Account, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
     stock_return = models.ForeignKey(
         "purchasing.StockDocument", null=True, blank=True, on_delete=models.PROTECT
     )
@@ -670,6 +680,10 @@ class ReceivableEntry(TenantOwned):
             ),
             models.UniqueConstraint(fields=["company", "client_token"], name="receivable_retry"),
             models.CheckConstraint(condition=Q(amount__gt=0), name="receivable_positive_amount"),
+            models.CheckConstraint(
+                condition=Q(bank_account__isnull=True) | Q(kind__in=["collection", "refund"]),
+                name="receivable_bank_account_kind",
+            ),
             models.CheckConstraint(
                 condition=(
                     Q(
