@@ -55,4 +55,4 @@ Hosted subscriptions/entitlements, standalone offline distribution and live upgr
 2. Add people, projects and payroll, manufacturing, and company configuration for supported rules, reports and industry presets.
 3. Complete entitlements, SaaS billing and live hosted and dedicated installation, monitoring, upgrade and recovery acceptance.
 
-See [requisition rules](PURCHASING.md), [web audit](WEB_AUDIT.md), [master data](MASTER_DATA.md), [access](ACCESS.md), [tenancy](TENANCY.md) and [product direction](SAAS_DIRECTION.md). Source belongs in the private [GitHub](https://github.com/nmrajin/Tessuvra) and [GitLab](https://gitlab.com/nmrajin/Tessuvra) repositories.
+See [requisition rules](PURCHASING.md), [web audit](WEB_AUDIT.md), [master data](MASTER_DATA.md), [access](ACCESS.md), [tenancy](TENANCY.md) and [product direction](SAAS_DIRECTION.md). Source is hosted in the [GitHub](https://github.com/nmrajin/Tessuvra) and [GitLab](https://gitlab.com/nmrajin/Tessuvra) repositories under the [Apache License 2.0](../LICENSE).

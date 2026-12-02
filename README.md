@@ -1,5 +1,7 @@
 # Tessuvra ERP — foundation
 
+**By Omilique IT** · One core. Every company. · Licensed under [Apache-2.0](LICENSE)
+
 An independent Django/DRF backend and React Router/Vite staff workspace. The foundation has explicit customer accounts, company access, PostgreSQL row policies, company roles/invitations, authenticator MFA, shared item/unit/partner masters and Django-admin-driven configuration. Purchase requisitions now support versioned drafts, company numbering, independent approvals and historical snapshots. Purchase orders, partial stock/service receipts, warehouse balances and compensating receipt reversals now build on approved requests. Stock control adds warehouse transfers, company-use issues and physical supplier returns. A manual general ledger now supports scoped accounts, periods, independent posting, exact reversals and trial balance. Clean-history companies can opt into per-warehouse weighted-average stock valuation, linked receipt/issue/return journals and inventory/ledger reconciliation.
 
 Omilique IT is building one complete ERP for both hosted SaaS and standalone/dedicated installation, using the same business code, APIs, schema and migrations. Customer tenancy and standalone account selection are implemented; a dedicated HTTPS installer is available, and commercial entitlements and additional ERP modules remain in development. Supplier accounting adds receipt-matched bills, credits and payment records. Sales fulfillment supports customer invoices, collections and ledger reconciliation. See [customer accounting](docs/RECEIVABLES.md). See [dedicated installation](docs/STANDALONE.md), [sales orders](docs/SALES_ORDERS.md), [recovery and readiness](docs/RECOVERY.md), [supplier accounting](docs/PAYABLES.md), [stock valuation](docs/STOCK_VALUATION.md), [manual accounting](docs/ACCOUNTING.md), [stock control](docs/STOCK_CONTROL.md), [orders and receipt stock](docs/FULFILLMENT.md), [purchase requisitions](docs/PURCHASING.md), [web audit](docs/WEB_AUDIT.md), [shared master data](docs/MASTER_DATA.md), [access management](docs/ACCESS.md), [tenancy and deployment modes](docs/TENANCY.md) and [product direction](docs/SAAS_DIRECTION.md). The studio portfolio repositories are separate from this product.
@@ -98,9 +100,16 @@ Compose is development integration only and was not executed in the initial work
 
 This project is a standalone repository. Its root contains `apps/`, `infra/`, `scripts/` and the CI configuration. All commands above run from this repository root.
 
-The private [GitHub](https://github.com/nmrajin/Tessuvra) and [GitLab](https://gitlab.com/nmrajin/Tessuvra) repositories hold the product source. Keep changes in the new repositories; the legacy DMA ERP repository is a requirements reference and has no runtime dependency on this application. Do not commit environment files, development databases or browser traces.
+The [GitHub](https://github.com/nmrajin/Tessuvra) and [GitLab](https://gitlab.com/nmrajin/Tessuvra) repositories hold the open-source product codebase. Keep changes in these repositories; the legacy DMA ERP repository is a requirements reference and has no runtime dependency on this application. Do not commit environment files, development databases or browser traces.
 
 Hosted CI is paused on the review branch. GitHub push and pull request triggers are disabled, and the GitLab configuration prevents pipeline creation. Run the checks locally and include `[skip ci]` in the head commit while the pause is in effect. Keep the hosted job definitions available for resumption.
+
+## Community & License
+
+- **License:** [Apache License 2.0](LICENSE) — Copyright 2026 Omilique IT
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, contract checks and pull request guidelines
+- **Security:** See [SECURITY.md](SECURITY.md) for private vulnerability reporting
+- **Code of Conduct:** See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 
 See [foundation status](docs/FOUNDATION_STATUS.md) and [agent conventions](AGENTS.md) for current limits and next steps.
 
