@@ -15,6 +15,8 @@ The standalone Compose stack runs an HTTPS web edge, a private API, and a dedica
 
 For invitation email and password reset, configure SMTP and the public HTTPS origin in the standalone environment file. Add `--profile email` before `up` when starting the dedicated installation. The email worker uses the same restricted runtime database role. See [email setup](ACCESS.md#email-configuration).
 
+The `maintenance` service runs `run_maintenance --watch` daily with the restricted runtime role to remove inactive login records, old account events and expired sessions. It needs no profile or email settings.
+
 The migration password is used exclusively by PostgreSQL initialization and the two migration/grant jobs. The runtime user receives table access and sequence usage, plus read access to migration history. Keep PostgreSQL and the API off public host ports. Terminate TLS at the included edge or handle a custom reverse proxy as a separate reviewed deployment. The included edge accepts HTTPS directly.
 
 For planned upgrades, stop application traffic, take a restorable database backup, build the target revision under a new image tag, and start the stack with the same project and volumes. Check readiness and the critical workflows again. Keep the old images and data archive available. Rehearse rollback with a separate recovery environment before serving traffic from an older revision. See [database recovery](RECOVERY.md).

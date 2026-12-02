@@ -46,6 +46,12 @@ services:
     command: [uv, run, --no-dev, python, manage.py, deliver_password_resets, --watch]
     depends_on:
       db: {condition: service_healthy}
+  maintenance:
+    build: *api-build
+    environment: *api-environment
+    command: [uv, run, --no-dev, python, manage.py, run_maintenance, --watch]
+    depends_on:
+      db: {condition: service_healthy}
   web:
     build:
       context: .

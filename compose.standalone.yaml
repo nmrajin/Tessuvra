@@ -107,6 +107,17 @@ services:
     networks: [database, application]
     restart: unless-stopped
 
+  maintenance:
+    <<: *app
+    environment:
+      <<: *django
+      DATABASE_URL: ${TESSUVRA_RUNTIME_DATABASE_URL:?Set the restricted runtime database URL}
+    command: [uv, run, --no-dev, python, manage.py, run_maintenance, --watch]
+    depends_on:
+      runtime-grants: {condition: service_completed_successfully}
+    networks: [database]
+    restart: unless-stopped
+
   web:
     image: tessuvra-web:${TESSUVRA_IMAGE_TAG:-standalone}
     build:

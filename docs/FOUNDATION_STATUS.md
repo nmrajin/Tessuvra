@@ -47,7 +47,7 @@ This increment covers procurement, stock control, ledger, valuation, supplier ac
 
 Customer signup, live SMTP acceptance, operator recovery for lost MFA, passkeys, and company-level authentication-event reporting remain follow-ups. CSV exports exist for master data and for the trial balance, supplier and customer aging and stock balances reports (see the report documents); file storage, imports and exports for other modules, external workers/search and tenant quotas need scoped implementations.
 
-Hosted subscriptions/entitlements, standalone offline distribution and live upgrade rollback, production TLS/proxy acceptance, monitoring/alerts, scheduled cleanup, live backup scheduling, off-host retention, and key recovery remain release gates. Core standalone operations do not require hosted billing; licensing and fully offline operation are not established.
+Hosted subscriptions/entitlements, standalone offline distribution and live upgrade rollback, production TLS/proxy acceptance, monitoring/alerts, live backup scheduling, off-host retention, and key recovery remain release gates. In-app cleanup is scheduled by the maintenance service; backup scheduling and off-host retention remain open. Core standalone operations do not require hosted billing; licensing and fully offline operation are not established.
 
 ## Next implementation sequence
 
