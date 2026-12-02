@@ -12,12 +12,13 @@ from django.utils import timezone
 
 from foundation.services import audit
 
-from .models import Account, BankStatement, BankStatementLine, JournalLine
+from .models import Account, BankLineMatch, BankStatement, BankStatementLine, JournalLine
 from .services import LedgerConflict, day, digest, enabled, ledger_for, lock, money, text, version
 from .valuation import company_day
 
 GRANT = "finance.reconcile"
 MAX_LINES = 500
+MIN_GROUP, MAX_GROUP = 2, 50
 
 
 def statements(company_id):
@@ -173,6 +174,7 @@ def unmatched_book_lines(statement):
     return book_period(statement).filter(
         journal__entry_date__gte=first_date(statement),
         statement_match__isnull=True,
+        statement_group_match__isnull=True,
     )
 
 
@@ -206,9 +208,85 @@ def match_line(actor, company_id, statement_id, line_id, *, expected_version, jo
     if journal_line_id == before:
         return line
     if journal_line_id is not None:
+        if line.group_matches.exists():
+            raise LedgerConflict("Clear the grouped match before matching a single ledger line.")
         if not candidates(line).filter(pk=journal_line_id).exists():
             raise LedgerConflict("Choose an unmatched posted ledger line with the same amount.")
     return _save_match(actor, company, line, journal_line_id)
+
+
+def group_lines(line):
+    return JournalLine.objects.filter(statement_group_match__statement_line=line)
+
+
+@transaction.atomic
+def match_group(actor, company_id, statement_id, line_id, *, expected_version, journal_line_ids):
+    company = lock(actor, company_id, GRANT)
+    enabled(company)
+    statement = get_object_or_404(statements(company_id), pk=statement_id)
+    if statement.status != "open":
+        raise LedgerConflict("Only open statements can be matched.")
+    line = get_object_or_404(statement.lines, pk=line_id)
+    version(line, expected_version)
+    ids = list(journal_line_ids) if isinstance(journal_line_ids, (list, tuple)) else []
+    if len(set(ids)) != len(ids) or not MIN_GROUP <= len(ids) <= MAX_GROUP:
+        raise ValidationError(
+            f"Choose {MIN_GROUP} to {MAX_GROUP} different ledger lines for a grouped match."
+        )
+    if line.journal_line_id is not None or line.group_matches.exists():
+        raise LedgerConflict("Clear the existing match before matching this transaction again.")
+    rows = list(unmatched_book_lines(statement).filter(pk__in=ids))
+    if len(rows) != len(ids):
+        raise LedgerConflict("Choose unmatched posted ledger lines from this account and period.")
+    with localcontext() as context:
+        context.prec = 48
+        if sum((row.debit - row.credit for row in rows), Decimal(0)) != line.amount:
+            raise LedgerConflict("The grouped ledger lines must add up exactly to the transaction.")
+    BankLineMatch.objects.bulk_create(
+        [
+            BankLineMatch(company=company, statement_line=line, journal_line=row, created_by=actor)
+            for row in rows
+        ]
+    )
+    line.version += 1
+    line.save(update_fields=["version"])
+    audit(
+        company,
+        actor,
+        "accounting.bank_group_matched",
+        line,
+        statement=str(statement.pk),
+        journal_lines=sorted(str(row.pk) for row in rows),
+    )
+    return line
+
+
+@transaction.atomic
+def clear_group(actor, company_id, statement_id, line_id, *, expected_version):
+    company = lock(actor, company_id, GRANT)
+    enabled(company)
+    statement = get_object_or_404(statements(company_id), pk=statement_id)
+    if statement.status != "open":
+        raise LedgerConflict("Only open statements can be matched.")
+    line = get_object_or_404(statement.lines, pk=line_id)
+    version(line, expected_version)
+    released = sorted(
+        str(pk) for pk in line.group_matches.values_list("journal_line_id", flat=True)
+    )
+    if not released:
+        raise LedgerConflict("This transaction has no grouped match to clear.")
+    line.group_matches.all().delete()
+    line.version += 1
+    line.save(update_fields=["version"])
+    audit(
+        company,
+        actor,
+        "accounting.bank_group_cleared",
+        line,
+        statement=str(statement.pk),
+        journal_lines=released,
+    )
+    return line
 
 
 def _save_match(actor, company, line, journal_line_id):
@@ -237,7 +315,7 @@ def match_exact(actor, company_id, statement_id):
         raise LedgerConflict("Only open statements can be matched.")
 
     bank_groups = defaultdict(list)
-    for line in statement.lines.filter(journal_line__isnull=True):
+    for line in statement.lines.filter(journal_line__isnull=True, group_matches__isnull=True):
         bank_groups[line.entry_date, line.reference, line.amount].append(line)
 
     unique_bank = {key: rows[0] for key, rows in bank_groups.items() if len(rows) == 1}
@@ -276,7 +354,7 @@ def resolve(actor, company_id, record_id, *, void_reason=None):
     if statement.status != "open":
         raise LedgerConflict("Only open statements can be reconciled or voided.")
     if status == "closed":
-        if statement.lines.filter(journal_line__isnull=True).exists():
+        if statement.lines.filter(journal_line__isnull=True, group_matches__isnull=True).exists():
             raise LedgerConflict("Match every statement transaction before closing.")
         book, outstanding = balances(statement)
         with localcontext() as context:
@@ -291,6 +369,10 @@ def resolve(actor, company_id, record_id, *, void_reason=None):
         statement.lines.exclude(journal_line__isnull=True).update(
             journal_line=None, version=F("version") + 1
         )
+        groups = BankLineMatch.objects.filter(statement_line__statement=statement)
+        grouped = list(groups.values_list("statement_line_id", flat=True).distinct())
+        groups.delete()
+        statement.lines.filter(pk__in=grouped).update(version=F("version") + 1)
     statement.status, statement.resolved_by, statement.resolved_at = status, actor, timezone.now()
     statement.save(
         update_fields=[

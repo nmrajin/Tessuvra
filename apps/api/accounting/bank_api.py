@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework import serializers
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import MultiPartParser
@@ -18,11 +18,15 @@ from masters.api import ERRORS, page_schema
 from .api import AccountRead, ListQuery, validate
 from .banking import (
     GRANT,
+    MAX_GROUP,
     MAX_LINES,
+    MIN_GROUP,
     balances,
     candidates,
+    clear_group,
     import_statement,
     match_exact,
+    match_group,
     match_line,
     normalized_movement,
     resolve,
@@ -97,7 +101,17 @@ class BankStatementDetailRead(serializers.Serializer):
     difference = serializers.DecimalField(max_digits=38, decimal_places=4, allow_null=True)
 
 
+class BankGroupMatchRead(serializers.Serializer):
+    journal_line_id = serializers.UUIDField()
+    journal_id = serializers.UUIDField()
+    journal_number = serializers.CharField()
+    entry_date = serializers.DateField()
+    amount = serializers.DecimalField(max_digits=38, decimal_places=4)
+
+
 class BankLineRead(serializers.ModelSerializer):
+    match_kind = serializers.SerializerMethodField()
+    group_matches = serializers.SerializerMethodField()
     journal_line_id = serializers.UUIDField(read_only=True, allow_null=True)
     journal_id = serializers.UUIDField(
         source="journal_line.journal_id", allow_null=True, read_only=True
@@ -118,8 +132,40 @@ class BankLineRead(serializers.ModelSerializer):
             "journal_line_id",
             "journal_id",
             "journal_number",
+            "match_kind",
+            "group_matches",
         ]
         read_only_fields = fields
+
+    @extend_schema_field(serializers.ChoiceField(choices=["none", "single", "group"]))
+    def get_match_kind(self, obj):
+        if obj.journal_line_id:
+            return "single"
+        return "group" if obj.group_matches.all() else "none"
+
+    @extend_schema_field(BankGroupMatchRead(many=True))
+    def get_group_matches(self, obj):
+        rows = sorted(
+            obj.group_matches.all(),
+            key=lambda row: (
+                row.journal_line.journal.entry_date,
+                row.journal_line.journal.number,
+                row.journal_line.position,
+            ),
+        )
+        return BankGroupMatchRead(
+            [
+                {
+                    "journal_line_id": row.journal_line_id,
+                    "journal_id": row.journal_line.journal_id,
+                    "journal_number": row.journal_line.journal.number,
+                    "entry_date": row.journal_line.journal.entry_date,
+                    "amount": row.journal_line.debit - row.journal_line.credit,
+                }
+                for row in rows
+            ],
+            many=True,
+        ).data
 
 
 class BankCandidateRead(serializers.ModelSerializer):
@@ -149,6 +195,17 @@ class BankMatchInput(StrictInput, serializers.Serializer):
     journal_line_id = serializers.UUIDField(allow_null=True)
 
 
+class BankGroupInput(StrictInput, serializers.Serializer):
+    expected_version = serializers.IntegerField(min_value=1)
+    journal_line_ids = serializers.ListField(
+        child=serializers.UUIDField(), min_length=MIN_GROUP, max_length=MAX_GROUP
+    )
+
+
+class BankGroupClearInput(StrictInput, serializers.Serializer):
+    expected_version = serializers.IntegerField(min_value=1)
+
+
 class BankExactMatchRead(serializers.Serializer):
     matched = serializers.IntegerField()
     remaining = serializers.IntegerField()
@@ -174,7 +231,13 @@ def statement_rows(company_id):
     return (
         statements(company_id)
         .select_related("account")
-        .annotate(matched_count=Count("lines", filter=Q(lines__journal_line__isnull=False)))
+        .annotate(
+            matched_count=Count(
+                "lines",
+                filter=Q(lines__journal_line__isnull=False) | Q(lines__group_matches__isnull=False),
+                distinct=True,
+            )
+        )
         .order_by("-ends_on", "id")
     )
 
@@ -319,7 +382,9 @@ class BankLines(TenantAPIView):
         require_permission(request.user, company_id, "finance.read")
         query = validate(ListQuery, request.query_params.dict())
         statement = get_object_or_404(statements(company_id), pk=record_id)
-        lines = statement.lines.select_related("journal_line__journal")
+        lines = statement.lines.select_related("journal_line__journal").prefetch_related(
+            "group_matches__journal_line__journal"
+        )
         if search := query.get("search"):
             lines = lines.filter(reference__icontains=search)
         return paginate(request, lines, BankLineRead)
@@ -354,5 +419,37 @@ class BankMatch(TenantAPIView):
         require_permission(request.user, company_id, "finance.read")
         row = match_line(
             request.user, company_id, record_id, line_id, **validate(BankMatchInput, request.data)
+        )
+        return Response(BankLineRead(row).data)
+
+
+class BankGroupMatch(TenantAPIView):
+    @extend_schema(
+        operation_id="bank_statement_group_match",
+        request=BankGroupInput,
+        responses={200: BankLineRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id, line_id):
+        require_permission(request.user, company_id, "finance.read")
+        row = match_group(
+            request.user, company_id, record_id, line_id, **validate(BankGroupInput, request.data)
+        )
+        return Response(BankLineRead(row).data)
+
+
+class BankGroupClear(TenantAPIView):
+    @extend_schema(
+        operation_id="bank_statement_group_clear",
+        request=BankGroupClearInput,
+        responses={200: BankLineRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id, line_id):
+        require_permission(request.user, company_id, "finance.read")
+        row = clear_group(
+            request.user,
+            company_id,
+            record_id,
+            line_id,
+            **validate(BankGroupClearInput, request.data),
         )
         return Response(BankLineRead(row).data)

@@ -180,6 +180,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/bank-statements/{record_id}/lines/{line_id}/group-match/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bank_statement_group_match"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/bank-statements/{record_id}/lines/{line_id}/group-match/clear/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bank_statement_group_clear"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/bank-statements/{record_id}/match-exact/": {
         parameters: {
             query?: never;
@@ -979,6 +1011,24 @@ export interface components {
             matched: number;
             remaining: number;
         };
+        BankGroupClearInputRequest: {
+            expected_version: number;
+        };
+        BankGroupInputRequest: {
+            expected_version: number;
+            journal_line_ids: string[];
+        };
+        BankGroupMatchRead: {
+            /** Format: decimal */
+            amount: string;
+            /** Format: date */
+            entry_date: string;
+            /** Format: uuid */
+            journal_id: string;
+            /** Format: uuid */
+            journal_line_id: string;
+            journal_number: string;
+        };
         BankLinePage: {
             count: number;
             /** Format: uri */
@@ -992,6 +1042,7 @@ export interface components {
             readonly amount: string;
             /** Format: date */
             readonly entry_date: string;
+            readonly group_matches: components["schemas"]["BankGroupMatchRead"][];
             /** Format: uuid */
             readonly id: string;
             /** Format: uuid */
@@ -999,6 +1050,7 @@ export interface components {
             /** Format: uuid */
             readonly journal_line_id: string | null;
             readonly journal_number: string | null;
+            readonly match_kind: components["schemas"]["MatchKindEnum"];
             readonly position: number;
             readonly reference: string;
             readonly version: number;
@@ -1501,6 +1553,13 @@ export interface components {
         JournalVersionInputRequest: {
             version: number;
         };
+        /**
+         * @description * `none` - none
+         *     * `single` - single
+         *     * `group` - group
+         * @enum {string}
+         */
+        MatchKindEnum: "none" | "single" | "group";
         MatchedBillInputRequest: {
             /** Format: decimal */
             amount: string;
@@ -3231,6 +3290,130 @@ export interface operations {
                 "application/json": components["schemas"]["BankMatchInputRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["BankMatchInputRequest"];
                 "multipart/form-data": components["schemas"]["BankMatchInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankLineRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    bank_statement_group_match: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                line_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankGroupInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BankGroupInputRequest"];
+                "multipart/form-data": components["schemas"]["BankGroupInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankLineRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    bank_statement_group_clear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                line_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankGroupClearInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BankGroupClearInputRequest"];
+                "multipart/form-data": components["schemas"]["BankGroupClearInputRequest"];
             };
         };
         responses: {

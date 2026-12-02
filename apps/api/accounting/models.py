@@ -755,8 +755,29 @@ class BankStatementLine(TenantOwned):
             models.UniqueConstraint(
                 fields=["statement", "position"], name="bank_statement_position"
             ),
+            models.UniqueConstraint(
+                fields=["id", "company", "tenant"], name="bank_statement_line_scope"
+            ),
             models.CheckConstraint(
                 condition=Q(position__gt=0, version__gt=0) & ~Q(amount=0),
                 name="bank_statement_line_values",
             ),
         ]
+
+
+class BankLineMatch(TenantOwned):
+    """One posted ledger line in a group that together equals a single bank transaction."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.PROTECT)
+    statement_line = models.ForeignKey(
+        BankStatementLine, on_delete=models.PROTECT, related_name="group_matches"
+    )
+    journal_line = models.OneToOneField(
+        JournalLine, on_delete=models.PROTECT, related_name="statement_group_match"
+    )
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]

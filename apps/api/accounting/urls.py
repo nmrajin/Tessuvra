@@ -16,6 +16,8 @@ from .api import (
     TrialBalance,
 )
 from .bank_api import (
+    BankGroupClear,
+    BankGroupMatch,
     BankLines,
     BankMatch,
     BankStatementCsv,
@@ -76,6 +78,14 @@ urlpatterns = [
     ),
     path(prefix + "bank-statements/<uuid:record_id>/lines/", BankLines.as_view()),
     path(prefix + "bank-statements/<uuid:record_id>/lines/<uuid:line_id>/", BankMatch.as_view()),
+    path(
+        prefix + "bank-statements/<uuid:record_id>/lines/<uuid:line_id>/group-match/",
+        BankGroupMatch.as_view(),
+    ),
+    path(
+        prefix + "bank-statements/<uuid:record_id>/lines/<uuid:line_id>/group-match/clear/",
+        BankGroupClear.as_view(),
+    ),
     path(prefix + "receivable-setup/", ReceivableSetupView.as_view()),
     path(prefix + "receivables/", ReceivableList.as_view()),
     path(prefix + "receivables/summary/", ReceivableSummary.as_view()),

@@ -19,8 +19,8 @@ We will acknowledge receipt promptly, investigate, and coordinate disclosure onc
 
 Tessuvra enforces defense-in-depth across the application and database layers:
 
-- **Tenant isolation:** 46 business tables with forced PostgreSQL Row-Level Security (RLS) policies and composite tenant/company foreign keys; production rejects privileged/owner database roles.
-- **Financial & inventory integrity:** 48 PostgreSQL triggers and immutability/balance guards protecting posted journals, stock movements, valuations, payables, and receivables.
+- **Tenant isolation:** 47 business tables with forced PostgreSQL Row-Level Security (RLS) policies and composite tenant/company foreign keys; production rejects privileged/owner database roles.
+- **Financial & inventory integrity:** 49 PostgreSQL triggers and immutability/balance guards protecting posted journals, stock movements, valuations, payables, and receivables.
 - **Authentication & access control:** Session-based authentication with CSRF protection, encrypted TOTP MFA, single-use recovery codes, dual-control configuration publication in production, and explicit company role grants.
 - **Web hardening:** Hash-based Content Security Policy (CSP), `no-store` / `X-Frame-Options: DENY` headers, and Nginx edge rate limits.
 
