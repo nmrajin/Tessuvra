@@ -1,3 +1,5 @@
+import re
+
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 
@@ -18,6 +20,13 @@ from .api import TrialRead, trial_report
 from .payables_api import SupplierAgingRead, supplier_aging_report
 from .receivables_api import CustomerAgingRead, customer_aging_report
 from .services import report_scope
+from .statements import (
+    CustomerStatementRead,
+    SupplierStatementRead,
+    customer_statement_report,
+    query_parameters,
+    supplier_statement_report,
+)
 
 AS_OF = OpenApiParameter("as_of", OpenApiTypes.DATE, required=True)
 RESPONSES = {(200, "text/csv"): OpenApiTypes.BINARY, **ERRORS}
@@ -151,3 +160,80 @@ class CustomerAgingExport(CsvExportView):
                 CustomerAgingRead,
                 "customer",
             )
+
+
+def statement_csv(request, member, partner, payload, read_class, party):
+    data = read_class(payload).data
+    lead = [partner.code, partner.name, data["currency"]]
+    day_from, day_to = data["from"], data["to"]
+    body = [[*lead, day_from, "Opening balance", "", "", "", "", "", data["opening_balance"]]]
+    body += [
+        [
+            *lead,
+            line["date"],
+            line["kind"],
+            line["reference"],
+            line["applies_to"],
+            line["due_date"] or "",
+            line["increase"],
+            line["decrease"],
+            line["balance"],
+        ]
+        for line in data["lines"]
+    ]
+    body.append([*lead, day_to, "Closing balance", "", "", "", "", "", data["closing_balance"]])
+    audit(
+        member.company,
+        request.user,
+        "accounting.report_exported",
+        member.company,
+        report=f"{party}_statement",
+        **{f"{party}_id": str(partner.pk)},
+        date_from=day_from,
+        date_to=day_to,
+        rows=len(data["lines"]),
+    )
+    header = [
+        f"{party.title()} code",
+        f"{party.title()} name",
+        "Currency",
+        "Date",
+        "Document",
+        "Reference",
+        "Applies to",
+        "Due date",
+        "Increase",
+        "Decrease",
+        "Balance",
+    ]
+    return csv_response(
+        f"tessuvra-{party}-statement-{re.sub(r'[^A-Za-z0-9._-]', '-', partner.code)}-{day_to}.csv",
+        header,
+        body,
+    )
+
+
+class CustomerStatementExport(CsvExportView):
+    @extend_schema(
+        operation_id="receivables_statement_export",
+        parameters=query_parameters("customer_id"),
+        responses=RESPONSES,
+    )
+    def get(self, request, company_id):
+        raw = request.query_params.dict()
+        require_permission(request.user, company_id, "finance.export")
+        with customer_statement_report(request.user, company_id, raw) as (member, customer, data):
+            return statement_csv(request, member, customer, data, CustomerStatementRead, "customer")
+
+
+class SupplierStatementExport(CsvExportView):
+    @extend_schema(
+        operation_id="payables_statement_export",
+        parameters=query_parameters("supplier_id"),
+        responses=RESPONSES,
+    )
+    def get(self, request, company_id):
+        raw = request.query_params.dict()
+        require_permission(request.user, company_id, "finance.export")
+        with supplier_statement_report(request.user, company_id, raw) as (member, supplier, data):
+            return statement_csv(request, member, supplier, data, SupplierStatementRead, "supplier")

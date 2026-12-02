@@ -661,6 +661,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/statement/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["payables_statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/statement/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["payables_statement_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/summary/": {
         parameters: {
             query?: never;
@@ -943,6 +975,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["receivables_service_credit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/statement/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["receivables_statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/statement/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["receivables_statement_export"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1689,6 +1753,20 @@ export interface components {
         CustomerReturnSource: {
             lines: components["schemas"]["CustomerReturnOption"][];
             warehouse: string;
+        };
+        CustomerStatementRead: {
+            /** Format: decimal */
+            closing_balance: string;
+            currency: string;
+            decimal_places: number;
+            /** Format: date */
+            from: string;
+            lines: components["schemas"]["StatementLine"][];
+            /** Format: decimal */
+            opening_balance: string;
+            partner: components["schemas"]["StatementPartner"];
+            /** Format: date */
+            to: string;
         };
         CutoverBucketInputRequest: {
             /** Format: uuid */
@@ -2701,6 +2779,29 @@ export interface components {
             /** Format: decimal */
             total: string;
         };
+        StatementLine: {
+            applies_to: string;
+            /** Format: decimal */
+            balance: string;
+            /** Format: date */
+            date: string;
+            /** Format: decimal */
+            decrease: string;
+            /** Format: date */
+            due_date: string | null;
+            /** Format: uuid */
+            entry_id: string;
+            /** Format: decimal */
+            increase: string;
+            kind: string;
+            reference: string;
+        };
+        StatementPartner: {
+            code: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         StockPostingPage: {
             count: number;
             /** Format: uri */
@@ -2786,6 +2887,20 @@ export interface components {
             client_token: string;
             note: string;
             reference: string;
+        };
+        SupplierStatementRead: {
+            /** Format: decimal */
+            closing_balance: string;
+            currency: string;
+            decimal_places: number;
+            /** Format: date */
+            from: string;
+            lines: components["schemas"]["StatementLine"][];
+            /** Format: decimal */
+            opening_balance: string;
+            partner: components["schemas"]["StatementPartner"];
+            /** Format: date */
+            to: string;
         };
         TrialRead: {
             /** Format: date */
@@ -6264,6 +6379,122 @@ export interface operations {
             };
         };
     };
+    payables_statement: {
+        parameters: {
+            query: {
+                from: string;
+                supplier_id: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierStatementRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payables_statement_export: {
+        parameters: {
+            query: {
+                from: string;
+                supplier_id: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     payables_reconciliation: {
         parameters: {
             query?: never;
@@ -7641,6 +7872,122 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReceivableRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    receivables_statement: {
+        parameters: {
+            query: {
+                customer_id: string;
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerStatementRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    receivables_statement_export: {
+        parameters: {
+            query: {
+                customer_id: string;
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             400: {

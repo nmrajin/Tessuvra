@@ -67,8 +67,15 @@ from .receivables_api import (
     ReceivableSummary,
     ServiceCredit,
 )
-from .report_exports import CustomerAgingExport, SupplierAgingExport, TrialBalanceExport
+from .report_exports import (
+    CustomerAgingExport,
+    CustomerStatementExport,
+    SupplierAgingExport,
+    SupplierStatementExport,
+    TrialBalanceExport,
+)
 from .statement_api import FinancialStatements
+from .statements import CustomerStatement, SupplierStatement
 from .valuation_api import (
     PostingDetail,
     PostingList,
@@ -106,6 +113,8 @@ urlpatterns = [
     path(prefix + "receivables/summary/", ReceivableSummary.as_view()),
     path(prefix + "receivables/aging/", CustomerAging.as_view()),
     path(prefix + "receivables/aging/export/", CustomerAgingExport.as_view()),
+    path(prefix + "receivables/statement/", CustomerStatement.as_view()),
+    path(prefix + "receivables/statement/export/", CustomerStatementExport.as_view()),
     path(prefix + "receivables/fulfillments/", BillableFulfillments.as_view()),
     path(prefix + "receivables/fulfillments/<uuid:record_id>/", ReceivableInvoice.as_view()),
     path(prefix + "receivables/collections/allocated/", AllocatedCollection.as_view()),
@@ -131,6 +140,8 @@ urlpatterns = [
     path(prefix + "payables/summary/", PayableSummary.as_view()),
     path(prefix + "payables/aging/", SupplierAging.as_view()),
     path(prefix + "payables/aging/export/", SupplierAgingExport.as_view()),
+    path(prefix + "payables/statement/", SupplierStatement.as_view()),
+    path(prefix + "payables/statement/export/", SupplierStatementExport.as_view()),
     path(prefix + "payables/receipts/<uuid:record_id>/", PayableReceipt.as_view()),
     path(prefix + "payables/<uuid:record_id>/", PayableDetail.as_view()),
     path(prefix + "payables/<uuid:record_id>/reverse/", PayableReverse.as_view()),
