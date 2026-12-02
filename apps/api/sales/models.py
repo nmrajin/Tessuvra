@@ -103,6 +103,7 @@ class SalesReservation(TenantOwned):
     warehouse = models.ForeignKey("purchasing.Warehouse", on_delete=models.PROTECT)
     quantity = models.DecimalField(max_digits=18, decimal_places=6)
     client_token = models.UUIDField()
+    allocation_token = models.UUIDField(null=True, blank=True)
     creation_hash = models.CharField(max_length=64)
     expires_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
@@ -113,6 +114,7 @@ class SalesReservation(TenantOwned):
 
     class Meta:
         ordering = ["-created_at", "id"]
+        indexes = [models.Index(fields=["company", "allocation_token"], name="sale_resv_alloc")]
         constraints = [
             models.UniqueConstraint(
                 fields=["id", "order_line", "company", "tenant"], name="sale_reservation_scope"

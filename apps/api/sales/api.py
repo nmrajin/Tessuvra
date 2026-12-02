@@ -19,7 +19,13 @@ from .models import (
     SalesOrderLine,
     SalesReservation,
 )
-from .reservations import active_holds_q, release, reservation_quantities, reserve
+from .reservations import (
+    active_holds_q,
+    allocate,
+    release,
+    reservation_quantities,
+    reserve,
+)
 from .services import cancel, confirm, fulfill, fulfilled_quantities, reverse_fulfillment
 
 
@@ -66,6 +72,15 @@ class FulfillmentReverseInput(StrictInput, serializers.Serializer):
 class ReservationInput(FulfillmentLineInput):
     warehouse_id = serializers.UUIDField()
     client_token = serializers.UUIDField()
+    expires_at = serializers.DateTimeField(required=False, allow_null=True)
+
+
+class AllocationInput(StrictInput, serializers.Serializer):
+    order_line_id = serializers.UUIDField()
+    quantity = serializers.DecimalField(
+        max_digits=18, decimal_places=6, min_value=Decimal(".000001")
+    )
+    allocation_token = serializers.UUIDField()
     expires_at = serializers.DateTimeField(required=False, allow_null=True)
 
 
@@ -339,6 +354,7 @@ class ReservationRead(serializers.ModelSerializer):
             "item_code",
             "unit_code",
             "quantity",
+            "allocation_token",
             "consumed_quantity",
             "held_quantity",
             "expires_at",
@@ -397,6 +413,30 @@ class SalesReservationList(TenantAPIView):
         row, created = reserve(request.user, company_id, record_id, **data.validated_data)
         payload = ReservationRead(reservations(company_id, record_id).get(pk=row.pk)).data
         return Response(payload, status=201 if created else 200)
+
+
+class AllocationRead(serializers.Serializer):
+    results = ReservationRead(many=True, read_only=True)
+
+
+class SalesReservationAllocate(TenantAPIView):
+    @extend_schema(
+        operation_id="sales_reservations_allocate",
+        request=AllocationInput,
+        responses={201: AllocationRead, 200: AllocationRead, **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        data = AllocationInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        created, fresh = allocate(request.user, company_id, record_id, **data.validated_data)
+        found = {
+            row.pk: row
+            for row in reservations(company_id, record_id).filter(
+                pk__in=[row.pk for row in created]
+            )
+        }
+        payload = {"results": ReservationRead([found[row.pk] for row in created], many=True).data}
+        return Response(payload, status=201 if fresh else 200)
 
 
 class SalesReservationRelease(TenantAPIView):

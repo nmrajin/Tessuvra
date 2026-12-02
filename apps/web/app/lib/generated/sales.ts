@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/sales-orders/{record_id}/reservations/allocate/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sales_reservations_allocate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/sales-orders/{record_id}/reservations/{reservation_id}/release/": {
         parameters: {
             query?: never;
@@ -120,6 +136,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AllocationInputRequest: {
+            /** Format: uuid */
+            allocation_token: string;
+            /** Format: date-time */
+            expires_at?: string | null;
+            /** Format: uuid */
+            order_line_id: string;
+            /** Format: decimal */
+            quantity: string;
+        };
+        AllocationRead: {
+            readonly results: components["schemas"]["ReservationRead"][];
+        };
         CustomerSnapshot: {
             address: string;
             code: string;
@@ -200,6 +229,8 @@ export interface components {
             warehouse_id: string;
         };
         ReservationRead: {
+            /** Format: uuid */
+            readonly allocation_token: string | null;
             /** Format: decimal */
             readonly consumed_quantity: string;
             /** Format: date-time */
@@ -932,6 +963,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReservationRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+        };
+    };
+    sales_reservations_allocate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllocationInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AllocationInputRequest"];
+                "multipart/form-data": components["schemas"]["AllocationInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationRead"];
                 };
             };
             400: {
