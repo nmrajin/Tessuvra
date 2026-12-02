@@ -645,6 +645,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/service-credits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["payables_service_credit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/summary/": {
         parameters: {
             query?: never;
@@ -2087,6 +2103,9 @@ export interface components {
             readonly reversal_id: string | null;
             /** Format: uuid */
             readonly reverses_id: string | null;
+            readonly service_account: components["schemas"]["AccountRead"] | null;
+            /** Format: uuid */
+            readonly service_account_id: string | null;
             /** Format: decimal */
             readonly service_cost: string;
             readonly supplier_name: string;
@@ -2115,9 +2134,10 @@ export interface components {
          *     * `payment` - Supplier payment
          *     * `refund` - Supplier refund
          *     * `apply_credit` - Supplier credit application
+         *     * `service_credit` - Supplier service credit
          * @enum {string}
          */
-        PayableKindEnum: "bill" | "credit" | "payment" | "refund" | "apply_credit";
+        PayableKindEnum: "bill" | "credit" | "payment" | "refund" | "apply_credit" | "service_credit";
         PayableMatchRead: {
             /** Format: decimal */
             readonly accrual: string;
@@ -2221,6 +2241,9 @@ export interface components {
             readonly reversal_id: string | null;
             /** Format: uuid */
             readonly reverses_id: string | null;
+            readonly service_account: components["schemas"]["AccountRead"] | null;
+            /** Format: uuid */
+            readonly service_account_id: string | null;
             /** Format: decimal */
             readonly service_cost: string;
             readonly supplier_name: string;
@@ -2749,6 +2772,18 @@ export interface components {
             /** Format: uuid */
             client_token: string;
             /** @default  */
+            note: string;
+            reference: string;
+        };
+        SupplierServiceCreditInputRequest: {
+            /** Format: uuid */
+            account_id: string;
+            /** Format: decimal */
+            amount: string;
+            /** Format: uuid */
+            bill_id: string;
+            /** Format: uuid */
+            client_token: string;
             note: string;
             reference: string;
         };
@@ -5439,8 +5474,9 @@ export interface operations {
                  *     * `payment` - Supplier payment
                  *     * `refund` - Supplier refund
                  *     * `apply_credit` - Supplier credit application
+                 *     * `service_credit` - Supplier service credit
                  */
-                kind?: "bill" | "credit" | "payment" | "refund" | "apply_credit";
+                kind?: "bill" | "credit" | "payment" | "refund" | "apply_credit" | "service_credit";
                 opening_id?: string;
                 page?: number;
                 search?: string;
@@ -6124,6 +6160,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReceiptMatchRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payables_service_credit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierServiceCreditInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SupplierServiceCreditInputRequest"];
+                "multipart/form-data": components["schemas"]["SupplierServiceCreditInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayableRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayableRead"];
                 };
             };
             400: {

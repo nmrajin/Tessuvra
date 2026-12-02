@@ -39,6 +39,7 @@ from .models import (
 )
 from .payables import (
     CREDIT_GRANTS,
+    SERVICE_CREDIT_GRANT,
     active_bills,
     bill_balance,
     configure,
@@ -49,6 +50,7 @@ from .payables import (
     pending_returns,
     post,
     post_matched_bill,
+    post_service_credit,
     post_unmatched_bill,
     reverse,
     settle_credit,
@@ -150,6 +152,15 @@ class UnmatchedBillInput(StrictInput, serializers.Serializer):
     note = serializers.CharField(max_length=1000, default="", allow_blank=True)
 
 
+class SupplierServiceCreditInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    bill_id = serializers.UUIDField()
+    reference = serializers.CharField(max_length=100)
+    amount = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(".0001"))
+    account_id = serializers.UUIDField()
+    note = serializers.CharField(max_length=1000)
+
+
 class OpeningInvoiceInput(StrictInput, serializers.Serializer):
     """One opening row: an unpaid invoice (due date required) or a supplier credit (none)."""
 
@@ -249,6 +260,8 @@ class PayableRead(serializers.ModelSerializer):
     expense_account = AccountRead(read_only=True, allow_null=True)
     bank_account = AccountRead(read_only=True, allow_null=True)
     bank_account_id = serializers.UUIDField(read_only=True, allow_null=True)
+    service_account = AccountRead(read_only=True, allow_null=True)
+    service_account_id = serializers.UUIDField(read_only=True, allow_null=True)
     journal_id = serializers.UUIDField(read_only=True)
     receipt_id = serializers.UUIDField(read_only=True, allow_null=True)
     opening_id = serializers.UUIDField(read_only=True, allow_null=True)
@@ -277,6 +290,8 @@ class PayableRead(serializers.ModelSerializer):
             "expense_account",
             "bank_account",
             "bank_account_id",
+            "service_account",
+            "service_account_id",
             "has_matches",
             "bill_id",
             "target_bill_id",
@@ -376,7 +391,12 @@ def setup_rows(company_id):
 
 def details(rows, company_id):
     return rows.select_related(
-        "journal__ledger", "reversal", "receipt", "expense_account", "bank_account"
+        "journal__ledger",
+        "reversal",
+        "receipt",
+        "expense_account",
+        "bank_account",
+        "service_account",
     ).annotate(
         outstanding=Case(
             When(
@@ -484,6 +504,22 @@ class MatchedBillView(TenantAPIView):
         authorize(request.user, company_id)
         row, created = post_matched_bill(
             request.user, company_id, **validate(MatchedBillInput, request.data)
+        )
+        return posting_response(company_id, row, created)
+
+
+class SupplierServiceCreditView(TenantAPIView):
+    @extend_schema(
+        operation_id="payables_service_credit",
+        request=SupplierServiceCreditInput,
+        responses={200: PayableRead, 201: PayableRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        authorize(request.user, company_id)
+        require_permission(request.user, company_id, SERVICE_CREDIT_GRANT)
+        values = validate(SupplierServiceCreditInput, request.data)
+        row, created = post_service_credit(
+            request.user, company_id, values.pop("bill_id"), values.pop("client_token"), **values
         )
         return posting_response(company_id, row, created)
 
@@ -743,7 +779,10 @@ class PayableSummary(TenantAPIView):
                         When(kind="apply_credit", then=Value(0)),
                         When(
                             Q(kind__in=["bill", "refund"], reverses__isnull=True)
-                            | (Q(kind__in=["credit", "payment"]) & Q(reverses__isnull=False)),
+                            | (
+                                Q(kind__in=["credit", "payment", "service_credit"])
+                                & Q(reverses__isnull=False)
+                            ),
                             then=F("amount"),
                         ),
                         default=-F("amount"),

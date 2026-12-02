@@ -227,6 +227,7 @@ SPECTACULAR_SETTINGS = {
             ("payment", "Supplier payment"),
             ("refund", "Supplier refund"),
             ("apply_credit", "Supplier credit application"),
+            ("service_credit", "Supplier service credit"),
         ],
         "PayablePostKindEnum": [
             ("bill", "Supplier bill"),

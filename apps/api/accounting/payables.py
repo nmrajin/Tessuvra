@@ -349,6 +349,11 @@ def journal_lines(row, clearing):
             (row.setup.payable_account_id, row.amount),
             (row.setup.payable_account_id, -row.amount),
         ]
+    if row.kind == "service_credit":
+        return [
+            (row.setup.payable_account_id, row.amount),
+            (row.service_account_id, -row.amount),
+        ]
     return [
         (row.setup.payable_account_id, row.amount),
         (row.bank_account_id or row.setup.bank_account_id, -row.amount),
@@ -875,8 +880,121 @@ def settle_credit(
     return write_entry(actor, company, ledger, posting_date, row), True
 
 
+SERVICE_CREDIT_GRANT = "payables.service_credit"
+
+
+def service_credit_account(company, account_id):
+    """An active expense or revenue account that is not a payable, receivable or stock control."""
+    account = Account.objects.filter(company=company, pk=account_id).first()
+    reserved = set()
+    if payable := PayableSetup.objects.filter(company=company).first():
+        reserved.add(payable.payable_account_id)
+    if receivable := ReceivableSetup.objects.filter(company=company).first():
+        reserved.add(receivable.receivable_account_id)
+    if stock := StockValuationSetup.objects.filter(company=company).first():
+        reserved |= {
+            stock.inventory_account_id,
+            stock.clearing_account_id,
+            stock.issue_account_id,
+            stock.variance_account_id,
+        }
+    if (
+        not account
+        or not account.is_active
+        or account.kind not in ("income", "expense")
+        or account.pk in reserved
+    ):
+        raise ValidationError(
+            "Select an active revenue or expense account that is not a control account."
+        )
+    return account
+
+
+@transaction.atomic
+def post_service_credit(
+    actor, company_id, bill_id, client_token, *, reference, amount, account_id, note
+):
+    """Credit one open supplier bill without a stock return: credit the chosen account."""
+    company = lock(actor, company_id, SERVICE_CREDIT_GRANT)
+    require_permission(actor, company_id, "payables.read")
+    ledger = ledger_for(company)
+    reference = payable_reference(reference)
+    note = text(note, 1000, "Service credit reason")
+    amount = money(amount, ledger.decimal_places)
+    if not amount:
+        raise ValidationError("Enter a positive amount.")
+    creation_hash = digest(
+        actor,
+        {
+            "kind": "service_credit",
+            "bill": str(bill_id),
+            "account": str(account_id),
+            "reference": reference,
+            "amount": format(amount, ".4f"),
+            "note": note,
+        },
+    )
+    rows = PayableEntry.objects.filter(company=company)
+    if repeat := repeated_entry(rows, client_token, creation_hash):
+        return repeat, False
+    setup = company_setup(company)
+    with localcontext() as context:
+        context.prec = 48
+        bill = get_object_or_404(
+            bills_with_balance(company_id).select_related("receipt__order"),
+            pk=bill_id,
+            setup=setup,
+            journal__ledger=ledger,
+        )
+        account = service_credit_account(company, account_id)
+        if amount > bill.outstanding:
+            raise LedgerConflict(
+                "The service credit exceeds the outstanding supplier bill balance."
+            )
+        if pending_returns(bill).exists():
+            raise LedgerConflict(
+                "Record the credit notes for active supplier returns before a service credit."
+            )
+        if ledger.currency != company.currency or (
+            bill.receipt_id and ledger.currency != bill.receipt.order.currency
+        ):
+            raise ValidationError(
+                "Supplier accounting requires a matching order and ledger currency."
+            )
+        if (
+            active(rows)
+            .filter(supplier_id=bill.supplier_id, kind="service_credit", reference=reference)
+            .exists()
+        ):
+            raise LedgerConflict("This supplier reference has already been recorded.")
+        posting_date = company_day(company)
+        check_bill_dates(rows, [bill.pk], posting_date)
+        if receipt_dates(rows, bill_receipt_ids(bill), posting_date).exists():
+            raise LedgerConflict("Supplier posting dates cannot move backwards for this receipt.")
+        row = PayableEntry(
+            company=company,
+            setup=setup,
+            bill=bill,
+            receipt_id=bill.receipt_id,
+            supplier_id=bill.supplier_id,
+            supplier_name=bill.supplier_name,
+            service_account=account,
+            kind="service_credit",
+            reference=reference,
+            note=note,
+            amount=amount,
+            client_token=client_token,
+            creation_hash=creation_hash,
+            created_by=actor,
+        )
+        return write_entry(actor, company, ledger, posting_date, row), True
+
+
 def check_credit_funding_reversal(company_id, source):
-    if source.kind not in ("credit", "payment", "apply_credit") or source.opening_id:
+    if (
+        source.kind not in ("credit", "payment", "apply_credit", "service_credit")
+        or source.opening_id
+    ):
         return
     funded = source.target_bill_id if source.kind == "apply_credit" else source.bill_id
     if active(posted_entries(company_id).filter(bill_id=funded, kind__in=CREDIT_GRANTS)).exists():
@@ -934,6 +1052,7 @@ def reverse(actor, company_id, record_id, client_token, note):
         opening_id=source.opening_id,
         expense_account_id=source.expense_account_id,
         bank_account_id=source.bank_account_id,
+        service_account_id=source.service_account_id,
         has_matches=source.has_matches,
         bill_id=source.bill_id,
         target_bill_id=source.target_bill_id,

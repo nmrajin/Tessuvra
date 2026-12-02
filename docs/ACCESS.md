@@ -16,6 +16,7 @@ Company administrators have all current company actions plus access management. 
 | audit.read | Read company activity |
 | receivables.import_opening | Import the customer opening-balance batch and its CSV template/preview (MFA-privileged in production) |
 | receivables.service_credit | Post customer service credits against an open invoice (MFA-privileged in production) |
+| payables.service_credit | Post supplier service credits against an open supplier bill (MFA-privileged in production) |
 | finance.export | Export trial balance, supplier/customer aging, journals, supplier documents and customer documents as CSV (with the matching read grants) |
 | inventory.export | Export stock balances as CSV (with inventory.read) |
 | orders.export | Export sales and purchase orders as CSV (with sales.read or purchasing.read) |

@@ -378,6 +378,7 @@ class PayableEntry(TenantOwned):
         PAYMENT = "payment", "Supplier payment"
         REFUND = "refund", "Supplier refund"
         APPLICATION = "apply_credit", "Supplier credit application"
+        SERVICE_CREDIT = "service_credit", "Supplier service credit"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
@@ -397,6 +398,9 @@ class PayableEntry(TenantOwned):
     bank_account = models.ForeignKey(
         Account, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
+    service_account = models.ForeignKey(
+        Account, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
     bill = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="settlements"
     )
@@ -412,7 +416,7 @@ class PayableEntry(TenantOwned):
     journal = models.OneToOneField(
         JournalEntry, on_delete=models.PROTECT, related_name="payable_entry"
     )
-    kind = models.CharField(max_length=12, choices=Kind.choices)
+    kind = models.CharField(max_length=16, choices=Kind.choices)
     reference = models.CharField(max_length=100)
     note = models.CharField(max_length=1000, blank=True)
     amount = models.DecimalField(max_digits=24, decimal_places=4)
@@ -441,6 +445,10 @@ class PayableEntry(TenantOwned):
             models.CheckConstraint(
                 condition=Q(bank_account__isnull=True) | Q(kind__in=["payment", "refund"]),
                 name="payable_bank_account_kind",
+            ),
+            models.CheckConstraint(
+                condition=Q(service_account__isnull=True) | Q(kind="service_credit"),
+                name="payable_service_account_kind",
             ),
             models.CheckConstraint(
                 condition=(
@@ -476,7 +484,7 @@ class PayableEntry(TenantOwned):
                         expense_account__isnull=True,
                     )
                     | Q(
-                        kind__in=["payment", "refund", "apply_credit"],
+                        kind__in=["payment", "refund", "apply_credit", "service_credit"],
                         opening__isnull=True,
                         receipt__isnull=True,
                         expense_account__isnull=True,
@@ -526,7 +534,15 @@ class PayableEntry(TenantOwned):
                     stock_return__isnull=True,
                     due_date__isnull=True,
                 )
-                & ~Q(bill=models.F("target_bill")),
+                & ~Q(bill=models.F("target_bill"))
+                | Q(
+                    kind="service_credit",
+                    bill__isnull=False,
+                    target_bill__isnull=True,
+                    stock_return__isnull=True,
+                    due_date__isnull=True,
+                    service_account__isnull=False,
+                ),
                 name="payable_source_kind",
             ),
         ]

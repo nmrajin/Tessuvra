@@ -19,6 +19,7 @@ const labels = {
   payment: "Payment",
   refund: "Supplier refund",
   apply_credit: "Credit application",
+  service_credit: "Service credit",
 } as const;
 type Entry = S["PayableRead"];
 type Match = S["MatchedLineInputRequest"];
