@@ -604,7 +604,7 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
                     )}
                     {line.match_kind === "group" && (
                       <span>
-                        Grouped match � {line.group_matches.length} ledger lines
+                        Grouped match · {line.group_matches.length} ledger lines
                         {" ("}
                         {line.group_matches
                           .map(
