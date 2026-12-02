@@ -485,6 +485,7 @@ export interface components {
         CompanyAccessRoleEnum: "admin" | "member";
         /**
          * @description * `sales.read` - sales.read
+         *     * `orders.export` - orders.export
          *     * `sales.order` - sales.order
          *     * `sales.cancel` - sales.cancel
          *     * `sales.fulfill` - sales.fulfill
@@ -507,6 +508,7 @@ export interface components {
          *     * `receivables.reverse` - receivables.reverse
          *     * `finance.read` - finance.read
          *     * `finance.reconcile` - finance.reconcile
+         *     * `finance.export` - finance.export
          *     * `finance.configure` - finance.configure
          *     * `finance.accounts` - finance.accounts
          *     * `finance.periods` - finance.periods
@@ -524,6 +526,7 @@ export interface components {
          *     * `purchasing.reverse` - purchasing.reverse
          *     * `inventory.read` - inventory.read
          *     * `inventory.manage` - inventory.manage
+         *     * `inventory.export` - inventory.export
          *     * `purchasing.read` - purchasing.read
          *     * `purchasing.create` - purchasing.create
          *     * `purchasing.manage` - purchasing.manage
@@ -545,7 +548,7 @@ export interface components {
          *     * `audit.read` - audit.read
          * @enum {string}
          */
-        CompanyPermissionEnum: "sales.read" | "sales.order" | "sales.cancel" | "sales.fulfill" | "sales.reserve" | "sales.reverse" | "payables.read" | "payables.post" | "payables.post_unmatched" | "payables.opening" | "payables.pay" | "payables.refund" | "payables.apply_credit" | "payables.reverse" | "receivables.read" | "receivables.invoice" | "receivables.collect" | "receivables.return" | "receivables.refund" | "receivables.apply_credit" | "receivables.reverse" | "finance.read" | "finance.reconcile" | "finance.configure" | "finance.accounts" | "finance.periods" | "finance.draft" | "finance.post" | "finance.reverse" | "inventory.transfer" | "inventory.issue" | "inventory.opening" | "inventory.count" | "inventory.reverse" | "purchasing.return" | "purchasing.order" | "purchasing.receive" | "purchasing.reverse" | "inventory.read" | "inventory.manage" | "purchasing.read" | "purchasing.create" | "purchasing.manage" | "purchasing.approve" | "purchasing.configure" | "catalog.read" | "catalog.export" | "catalog.import" | "catalog.manage" | "partners.read" | "partners.export" | "partners.import" | "partners.manage" | "configuration.read" | "configuration.draft" | "configuration.publish" | "work.read" | "work.create" | "audit.read";
+        CompanyPermissionEnum: "sales.read" | "orders.export" | "sales.order" | "sales.cancel" | "sales.fulfill" | "sales.reserve" | "sales.reverse" | "payables.read" | "payables.post" | "payables.post_unmatched" | "payables.opening" | "payables.pay" | "payables.refund" | "payables.apply_credit" | "payables.reverse" | "receivables.read" | "receivables.invoice" | "receivables.collect" | "receivables.return" | "receivables.refund" | "receivables.apply_credit" | "receivables.reverse" | "finance.read" | "finance.reconcile" | "finance.export" | "finance.configure" | "finance.accounts" | "finance.periods" | "finance.draft" | "finance.post" | "finance.reverse" | "inventory.transfer" | "inventory.issue" | "inventory.opening" | "inventory.count" | "inventory.reverse" | "purchasing.return" | "purchasing.order" | "purchasing.receive" | "purchasing.reverse" | "inventory.read" | "inventory.manage" | "inventory.export" | "purchasing.read" | "purchasing.create" | "purchasing.manage" | "purchasing.approve" | "purchasing.configure" | "catalog.read" | "catalog.export" | "catalog.import" | "catalog.manage" | "partners.read" | "partners.export" | "partners.import" | "partners.manage" | "configuration.read" | "configuration.draft" | "configuration.publish" | "work.read" | "work.create" | "audit.read";
         CompanyRead: {
             currency: string;
             /** Format: uuid */
@@ -839,7 +842,10 @@ export interface components {
             draft_configuration: boolean;
             draft_journals: boolean;
             export_catalog: boolean;
+            export_finance: boolean;
+            export_orders: boolean;
             export_partners: boolean;
+            export_stock: boolean;
             fulfill_sales_orders: boolean;
             import_catalog: boolean;
             import_partners: boolean;

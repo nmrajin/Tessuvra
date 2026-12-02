@@ -38,6 +38,7 @@ class PurchaseOrdersExport(CsvExportView):
         from accounting.valuation import company_day
 
         member = require_permission(request.user, company_id, "purchasing.read")
+        require_permission(request.user, company_id, "orders.export")
         reject_page(request.query_params.dict())
         query = params(ListQuery, request)
         rows = fetch_rows(order_list_rows(company_id, query), error=ReportExportLimit)

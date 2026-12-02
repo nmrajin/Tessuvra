@@ -1,6 +1,7 @@
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 
+from foundation.access import require_permission
 from foundation.csv_export import (
     CsvExportView,
     ReportExportLimit,
@@ -52,6 +53,7 @@ class TrialBalanceExport(CsvExportView):
     def get(self, request, company_id):
         raw = request.query_params.dict()
         reject_page(raw)
+        require_permission(request.user, company_id, "finance.export")
         with report_scope(request.user, company_id) as member:
             rows, meta = trial_report(member, company_id, raw)
             rows = fetch_rows(rows, error=ReportExportLimit)
@@ -122,6 +124,7 @@ class SupplierAgingExport(CsvExportView):
     def get(self, request, company_id):
         raw = request.query_params.dict()
         reject_page(raw)
+        require_permission(request.user, company_id, "finance.export")
         with supplier_aging_report(request.user, company_id, raw) as (member, grouped, meta):
             return aging_csv(
                 request,
@@ -138,6 +141,7 @@ class CustomerAgingExport(CsvExportView):
     def get(self, request, company_id):
         raw = request.query_params.dict()
         reject_page(raw)
+        require_permission(request.user, company_id, "finance.export")
         with customer_aging_report(request.user, company_id, raw) as (member, grouped, meta):
             return aging_csv(
                 request,

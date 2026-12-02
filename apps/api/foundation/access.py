@@ -30,6 +30,7 @@ from .tenancy import _database_scope, authorized_tenant, current_tenant_id, runt
 
 PERMISSIONS = {
     "sales.read": "Read sales orders",
+    "orders.export": "Export sales and purchase orders",
     "sales.order": "Confirm sales orders",
     "sales.cancel": "Cancel sales orders",
     "sales.fulfill": "Post sales fulfillment",
@@ -52,6 +53,7 @@ PERMISSIONS = {
     "receivables.reverse": "Reverse customer accounting documents",
     "finance.read": "Read ledger and reports",
     "finance.reconcile": "Reconcile bank statements",
+    "finance.export": "Export finance reports and documents",
     "finance.configure": "Configure ledger policy",
     "finance.accounts": "Maintain chart of accounts",
     "finance.periods": "Maintain and close accounting periods",
@@ -69,6 +71,7 @@ PERMISSIONS = {
     "purchasing.reverse": "Reverse purchase receipts",
     "inventory.read": "Read warehouses and stock ledger",
     "inventory.manage": "Maintain warehouses",
+    "inventory.export": "Export stock balances",
     "purchasing.read": "Read purchasing documents",
     "purchasing.create": "Create and submit own requisitions",
     "purchasing.manage": "Manage company requisition drafts and cancellations",
@@ -112,6 +115,9 @@ def require_permission(actor, company_id, permission):
         "access.manage",
         "finance.configure",
         "finance.reconcile",
+        "finance.export",
+        "inventory.export",
+        "orders.export",
         "catalog.export",
         "catalog.import",
         "partners.export",

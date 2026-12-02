@@ -14,6 +14,7 @@ from .test_receivables import prefix as company_prefix
 from .test_receivables import prepared
 from .test_report_exports import (
     INJECTION,
+    assert_export_grants,
     audit_events,
     disable_modules,
     finance_state,
@@ -359,3 +360,29 @@ def test_purchase_orders_export_matches_json_filters_scope_and_formula_protectio
     disable_modules(owner, company)
     assert client.get(base + "export/").status_code == client.get(base).status_code == 200
     over_limit(client, base, company, "purchasing.report_exported", monkeypatch)
+
+
+def test_document_exports_need_a_dedicated_export_grant(world):
+    owner, company, *_, client, _, _ = finance_state(world)
+    base = company_prefix(company)
+    cases = [
+        (base + "journals/export/", {}, ["finance.read"], "finance.export"),
+        (base + "payables/export/", {}, ["finance.read", "payables.read"], "finance.export"),
+        (base + "purchase-orders/export/", {}, ["purchasing.read"], "orders.export"),
+    ]
+    assert_export_grants(world, owner, company, client, cases)
+
+
+def test_customer_document_and_sales_order_exports_need_export_grants(world):
+    owner, company, _, _, client = prepared(world, stock=False)
+    base = company_prefix(company)
+    cases = [
+        (
+            base + "receivables/export/",
+            {},
+            ["finance.read", "receivables.read"],
+            "finance.export",
+        ),
+        (base + "sales-orders/export/", {}, ["sales.read"], "orders.export"),
+    ]
+    assert_export_grants(world, owner, company, client, cases)

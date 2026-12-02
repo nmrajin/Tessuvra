@@ -9,7 +9,7 @@ from accounting.models import Account
 from accounting.receivables import post as post_receivable
 from accounting.services import save_account, save_setup
 from accounting.valuation import company_day
-from foundation.models import AuditEvent
+from foundation.models import AuditEvent, CompanyRole, Membership
 from foundation.services import create_draft, current_revision, publish_revision
 from masters.models import Item, Partner
 
@@ -40,6 +40,27 @@ def disable_modules(owner, company):
     publish_revision(
         owner, company.pk, create_draft(owner, company.pk, payload, revision.version).pk
     )
+
+
+def assert_export_grants(world, owner, company, client, cases):
+    """Each export needs its read grants plus a dedicated export grant; admins have both."""
+    reader = world[1]
+    member = Membership.objects.get(user=reader, company=company)
+    previous = member.custom_role_id
+    for path, params, reads, export in cases:
+        for grants, expected in [(reads, 403), ([*reads, export], 200)]:
+            role, _ = CompanyRole.objects.update_or_create(
+                company=company, name="Export check", defaults={"permissions": grants}
+            )
+            Membership.objects.filter(pk=member.pk).update(custom_role=role)
+            client.force_login(reader)
+            response = client.get(path, params)
+            assert response.status_code == expected, (path, grants, response.status_code)
+            assert response.has_header("Content-Disposition") is (expected == 200)
+            assert client.get(path.removesuffix("export/"), params).status_code == 200
+        client.force_login(owner)
+        assert client.get(path, params).status_code == 200, path
+    Membership.objects.filter(pk=member.pk).update(custom_role=previous)
 
 
 def finance_state(world):
@@ -298,3 +319,28 @@ def test_stock_balances_export_matches_json_filters_scope_and_limit(world, monke
     assert limited.status_code == 409 and limited.data["code"] == "report_export_limit"
     assert not limited.has_header("Content-Disposition")
     assert len(audit_events(company, "inventory.report_exported")) == count
+
+
+def test_report_exports_need_a_dedicated_export_grant(world):
+    owner, company, *_, client, _, _ = finance_state(world)
+    base = company_prefix(company)
+    day = {"as_of": company_day(company)}
+    cases = [
+        (base + "trial-balance/export/", day, ["finance.read"], "finance.export"),
+        (
+            base + "payables/aging/export/",
+            day,
+            ["finance.read", "payables.read"],
+            "finance.export",
+        ),
+        (base + "stock-balances/export/", {}, ["inventory.read"], "inventory.export"),
+    ]
+    assert_export_grants(world, owner, company, client, cases)
+
+
+def test_customer_aging_export_needs_a_dedicated_export_grant(world):
+    owner, company, _, _, client = prepared(world, stock=False)
+    path = company_prefix(company) + "receivables/aging/export/"
+    reads = ["finance.read", "receivables.read"]
+    day = {"as_of": company_day(company)}
+    assert_export_grants(world, owner, company, client, [(path, day, reads, "finance.export")])

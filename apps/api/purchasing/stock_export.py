@@ -40,6 +40,7 @@ class StockBalancesExport(CsvExportView):
         from accounting.valuation import company_day
 
         member = require_permission(request.user, company_id, "inventory.read")
+        require_permission(request.user, company_id, "inventory.export")
         reject_page(request.query_params.dict())
         query = params(StockQuery, request)
         rows = fetch_rows(stock_balance_rows(company_id, query), error=ReportExportLimit)

@@ -51,6 +51,7 @@ class JournalsExport(CsvExportView):
     )
     def get(self, request, company_id):
         member = require_permission(request.user, company_id, "finance.read")
+        require_permission(request.user, company_id, "finance.export")
         raw = request.query_params.dict()
         reject_page(raw)
         query = validate(JournalQuery, raw)
@@ -130,6 +131,7 @@ class SupplierDocumentsExport(CsvExportView):
     def get(self, request, company_id):
         authorize_payables(request.user, company_id)
         member = require_permission(request.user, company_id, "payables.read")
+        require_permission(request.user, company_id, "finance.export")
         raw = request.query_params.dict()
         reject_page(raw)
         query = validate(PayableQuery, raw)
@@ -201,6 +203,7 @@ class CustomerDocumentsExport(CsvExportView):
     )
     def get(self, request, company_id):
         company = authorize_receivables(request.user, company_id)
+        require_permission(request.user, company_id, "finance.export")
         raw = request.query_params.dict()
         reject_page(raw)
         query = validate(ReceivableQuery, raw)

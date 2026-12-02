@@ -14,6 +14,11 @@ Company administrators have all current company actions plus access management. 
 | work.read | Read historical work references, including when new creation is disabled |
 | work.create | Register work when the module is enabled |
 | audit.read | Read company activity |
+| finance.export | Export trial balance, supplier/customer aging, journals, supplier documents and customer documents as CSV (with the matching read grants) |
+| inventory.export | Export stock balances as CSV (with inventory.read) |
+| orders.export | Export sales and purchase orders as CSV (with sales.read or purchasing.read) |
+
+Report and document CSV exports follow master-data exports: they need their read grants plus the dedicated export grant above, and are MFA-privileged when administrator MFA is required. Built-in administrators have them automatically. Custom roles do not; administrators must add these grants to every role that should keep exporting. JSON reports and lists need only read grants.
 
 Select configuration.read alongside configuration drafting/publication when the role needs the settings UI. Select work.read alongside work.create for the work-entry UI. An empty role grants no actions. Access management cannot be delegated through custom roles. Global identity/platform permissions remain separate.
 
