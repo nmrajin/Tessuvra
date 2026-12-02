@@ -545,7 +545,7 @@ function EntryDetail({
         {row.reverses_id ? " reversal" : ""}
       </h1>
       <p>
-        {row.customer_name} · {row.fulfillment_number}
+        {row.customer_name} · {row.fulfillment_number ?? "Opening balance"}
       </p>
       {row.customer_address && (
         <p className="preserve-text">{row.customer_address}</p>
@@ -598,7 +598,7 @@ function EntryDetail({
           Open journal
         </Link>
       </p>
-      {company.permissions.read_sales && (
+      {company.permissions.read_sales && row.order_id && (
         <p>
           <Link to={`../sales-orders?order=${row.order_id}`} relative="path">
             Open sales order {row.order_number}
