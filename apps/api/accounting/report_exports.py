@@ -1,0 +1,152 @@
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+
+from foundation.csv_export import (
+    CsvExportView,
+    ReportExportLimit,
+    csv_response,
+    export_filename,
+    fetch_rows,
+    reject_page,
+)
+from foundation.services import audit
+from masters.api import ERRORS
+
+from .api import TrialRead, trial_report
+from .payables_api import SupplierAgingRead, supplier_aging_report
+from .receivables_api import CustomerAgingRead, customer_aging_report
+from .services import report_scope
+
+AS_OF = OpenApiParameter("as_of", OpenApiTypes.DATE, required=True)
+RESPONSES = {(200, "text/csv"): OpenApiTypes.BINARY, **ERRORS}
+BUCKETS = {
+    "Current": "current",
+    "Overdue 1-30 days": "overdue_1_30",
+    "Overdue 31-60 days": "overdue_31_60",
+    "Overdue 61-90 days": "overdue_61_90",
+    "Overdue 91+ days": "overdue_91_plus",
+    "Credits": "",
+    "Net": "net",
+}
+
+
+def flag(value):
+    return "true" if value else "false"
+
+
+def record(member, request, report, meta, rows):
+    audit(
+        member.company,
+        request.user,
+        "accounting.report_exported",
+        member.company,
+        report=report,
+        as_of=meta["as_of"].isoformat(),
+        rows=len(rows),
+    )
+
+
+class TrialBalanceExport(CsvExportView):
+    @extend_schema(
+        operation_id="trial_balance_export",
+        parameters=[AS_OF],
+        responses=RESPONSES,
+    )
+    def get(self, request, company_id):
+        raw = request.query_params.dict()
+        reject_page(raw)
+        with report_scope(request.user, company_id) as member:
+            rows, meta = trial_report(member, company_id, raw)
+            rows = fetch_rows(rows, error=ReportExportLimit)
+            data = TrialRead(
+                {"count": len(rows), "next": None, "previous": None, "results": rows, **meta}
+            ).data
+            lead = [meta["as_of"].isoformat(), data["currency"]]
+            keys = ["debit_total", "credit_total", "balance_debit", "balance_credit"]
+            body = [
+                [
+                    *lead,
+                    row["code"],
+                    row["name"],
+                    row["kind"],
+                    flag(row["is_active"]),
+                    *(row[k] for k in keys),
+                ]
+                for row in data["results"]
+            ]
+            totals = [data[k] for k in ["total_debits", "total_credits"]] + [
+                data[k] for k in ["total_balance_debits", "total_balance_credits"]
+            ]
+            body.append([*lead, "Total", "", "", "", *totals])
+            record(member, request, "trial_balance", meta, rows)
+            return csv_response(
+                export_filename("trial-balance", member.company, meta["as_of"]),
+                [
+                    "As of",
+                    "Currency",
+                    "Account code",
+                    "Account name",
+                    "Account type",
+                    "Active",
+                    "Debit total",
+                    "Credit total",
+                    "Balance debit",
+                    "Balance credit",
+                ],
+                body,
+            )
+
+
+def aging_csv(request, member, grouped, meta, read_class, party):
+    rows = fetch_rows(grouped, error=ReportExportLimit)
+    data = read_class(
+        {**meta, "count": len(rows), "next": None, "previous": None, "results": rows}
+    ).data
+    keys = [*BUCKETS.values()]
+    keys[5] = f"{party}_credits"
+    lead = [data["as_of"], data["currency"]]
+    body = [
+        [*lead, row[f"{party}_code"], row[f"{party}_name"], *(row[key] for key in keys)]
+        for row in data["results"]
+    ]
+    body.append([*lead, "Total", "", *(data["totals"][key] for key in keys)])
+    blanks = [""] * (len(keys) - 1)
+    body.append([*lead, "Ledger control total", "", *blanks, data["ledger_total"]])
+    body.append([*lead, "Difference", "", *blanks, data["difference"]])
+    record(member, request, f"{party}_aging", meta, rows)
+    header = ["As of", "Currency", f"{party.title()} code", f"{party.title()} name", *BUCKETS]
+    return csv_response(
+        export_filename(f"{party}-aging", member.company, meta["as_of"]), header, body
+    )
+
+
+class SupplierAgingExport(CsvExportView):
+    @extend_schema(operation_id="payables_aging_export", parameters=[AS_OF], responses=RESPONSES)
+    def get(self, request, company_id):
+        raw = request.query_params.dict()
+        reject_page(raw)
+        with supplier_aging_report(request.user, company_id, raw) as (member, grouped, meta):
+            return aging_csv(
+                request,
+                member,
+                grouped,
+                meta,
+                SupplierAgingRead,
+                "supplier",
+            )
+
+
+class CustomerAgingExport(CsvExportView):
+    @extend_schema(operation_id="receivables_aging_export", parameters=[AS_OF], responses=RESPONSES)
+    def get(self, request, company_id):
+        raw = request.query_params.dict()
+        reject_page(raw)
+        with customer_aging_report(request.user, company_id, raw) as (member, grouped, meta):
+            return aging_csv(
+                request,
+                member,
+                grouped,
+                meta,
+                CustomerAgingRead,
+                "customer",
+            )

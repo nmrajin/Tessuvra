@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from decimal import Decimal, localcontext
 
 from django.db.models import (
@@ -866,6 +867,45 @@ def aging_bills(company_id, as_of):
     )
 
 
+@contextmanager
+def supplier_aging_report(user, company_id, raw):
+    """Shared by the JSON report and its CSV export so the two cannot drift."""
+    authorize(user, company_id)
+    as_of = validate(AgingQuery, raw)["as_of"]
+    with report_scope(user, company_id) as member, localcontext() as context:
+        context.prec = 48
+        setup = get_object_or_404(PayableSetup.objects, company_id=company_id)
+        ledger = ledger_for(member.company)
+        bills = aging_bills(company_id, as_of)
+        amounts = aging_buckets(as_of, balance="open_amount", credits="supplier_credits")
+        totals = bills.aggregate(**amounts)
+        grouped = (
+            bills.order_by()
+            .values(
+                "supplier_id",
+                directory_name=F("supplier__name"),
+                supplier_code=F("supplier__code"),
+            )
+            .annotate(**amounts)
+            .order_by("supplier_code", "supplier_id")
+        )
+        control = JournalLine.objects.filter(
+            company_id=company_id,
+            journal__status="posted",
+            journal__entry_date__lte=as_of,
+            account_id=setup.payable_account_id,
+        ).aggregate(total=Sum(F("credit") - F("debit"), default=0, output_field=TOTAL))["total"]
+        meta = {
+            "as_of": as_of,
+            "currency": ledger.currency,
+            "decimal_places": ledger.decimal_places,
+            "totals": totals,
+            "ledger_total": control,
+            "difference": totals["net"] - control,
+        }
+        yield member, grouped, meta
+
+
 class SupplierAging(TenantAPIView):
     @extend_schema(
         operation_id="payables_aging",
@@ -873,47 +913,18 @@ class SupplierAging(TenantAPIView):
         responses={200: SupplierAgingRead, **ERRORS},
     )
     def get(self, request, company_id):
-        authorize(request.user, company_id)
-        values = validate(AgingQuery, request.query_params.dict())
-        as_of = values["as_of"]
-        with report_scope(request.user, company_id) as member, localcontext() as context:
-            context.prec = 48
-            setup = get_object_or_404(PayableSetup.objects, company_id=company_id)
-            ledger = ledger_for(member.company)
-            bills = aging_bills(company_id, as_of)
-            amounts = aging_buckets(as_of, balance="open_amount", credits="supplier_credits")
-            totals = bills.aggregate(**amounts)
-            grouped = (
-                bills.order_by()
-                .values(
-                    "supplier_id",
-                    directory_name=F("supplier__name"),
-                    supplier_code=F("supplier__code"),
-                )
-                .annotate(**amounts)
-                .order_by("supplier_code", "supplier_id")
-            )
-            control = JournalLine.objects.filter(
-                company_id=company_id,
-                journal__status="posted",
-                journal__entry_date__lte=as_of,
-                account_id=setup.payable_account_id,
-            ).aggregate(total=Sum(F("credit") - F("debit"), default=0, output_field=TOTAL))["total"]
+        raw = request.query_params.dict()
+        with supplier_aging_report(request.user, company_id, raw) as (_, grouped, meta):
             pager = PageNumberPagination()
             page = pager.paginate_queryset(grouped, request)
             return Response(
                 SupplierAgingRead(
                     {
-                        "as_of": as_of,
-                        "currency": ledger.currency,
-                        "decimal_places": ledger.decimal_places,
+                        **meta,
                         "count": pager.page.paginator.count,
                         "next": pager.get_next_link(),
                         "previous": pager.get_previous_link(),
                         "results": page,
-                        "totals": totals,
-                        "ledger_total": control,
-                        "difference": totals["net"] - control,
                     }
                 ).data
             )

@@ -45,7 +45,7 @@
 
 This increment covers procurement, stock control, ledger, valuation, supplier accounting, sales order fulfillment, customer receivables, bank reconciliation, income statements, balance sheets and cash-flow reporting. Advanced payables, tax localization, foreign currency and statutory reporting remain open. People, attendance, payroll, project costing, manufacturing, batches, serial tracking and quality control are also pending.
 
-Customer signup, live SMTP acceptance, operator recovery for lost MFA, passkeys, and company-level authentication-event reporting remain follow-ups. File storage, imports and exports for additional modules, external workers/search and tenant quotas need scoped implementations.
+Customer signup, live SMTP acceptance, operator recovery for lost MFA, passkeys, and company-level authentication-event reporting remain follow-ups. CSV exports exist for master data and for the trial balance, supplier and customer aging and stock balances reports (see the report documents); file storage, imports and exports for other modules, external workers/search and tenant quotas need scoped implementations.
 
 Hosted subscriptions/entitlements, standalone offline distribution and live upgrade rollback, production TLS/proxy acceptance, monitoring/alerts, scheduled cleanup, live backup scheduling, off-host retention, and key recovery remain release gates. Core standalone operations do not require hosted billing; licensing and fully offline operation are not established.
 

@@ -26,6 +26,7 @@ from .inventory_api import (
     StockDocumentList,
     StockDocumentReverse,
 )
+from .stock_export import StockBalancesExport
 
 prefix = "tenants/<uuid:tenant_id>/companies/<uuid:company_id>/"
 urlpatterns = [
@@ -46,6 +47,7 @@ urlpatterns += [
     path(prefix + "purchase-orders/<uuid:record_id>/receipts/", ReceiptPost.as_view()),
     path(prefix + "purchase-receipts/<uuid:record_id>/reverse/", ReceiptReverse.as_view()),
     path(prefix + "stock-balances/", StockBalances.as_view()),
+    path(prefix + "stock-balances/export/", StockBalancesExport.as_view()),
     path(prefix + "stock-movements/", StockLedger.as_view()),
 ]
 

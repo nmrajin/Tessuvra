@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from decimal import Decimal, localcontext
 
 from django.db.models import Exists, F, OuterRef, Q, Sum
@@ -602,6 +603,53 @@ class ReceivableSummary(TenantAPIView):
             )
 
 
+@contextmanager
+def customer_aging_report(user, company_id, raw):
+    """Shared by the JSON report and its CSV export so the two cannot drift."""
+    authorize(user, company_id)
+    as_of = validate(AgingQuery, raw)["as_of"]
+    with report_scope(user, company_id) as member, localcontext() as context:
+        context.prec = 48
+        setup = get_object_or_404(ReceivableSetup.objects, company_id=company_id)
+        ledger = ledger_for(member.company)
+        invoices = with_outstanding(
+            ReceivableEntry.objects.filter(
+                company_id=company_id,
+                kind=ReceivableEntry.Kind.INVOICE,
+                journal__status="posted",
+                journal__entry_date__lte=as_of,
+            ),
+            as_of=as_of,
+        ).filter(Q(outstanding__gt=0) | Q(outstanding__lt=0))
+        amounts = aging_buckets(as_of, balance="outstanding", credits="customer_credits")
+        totals = invoices.aggregate(**amounts)
+        grouped = (
+            invoices.order_by()
+            .values(
+                customer_id=F("fulfillment__order__customer_id"),
+                customer_code=F("fulfillment__order__customer__code"),
+                customer_name=F("fulfillment__order__customer__name"),
+            )
+            .annotate(**amounts)
+            .order_by("customer_code", "customer_id")
+        )
+        control = JournalLine.objects.filter(
+            company_id=company_id,
+            journal__status="posted",
+            journal__entry_date__lte=as_of,
+            account_id=setup.receivable_account_id,
+        ).aggregate(total=Sum(F("debit") - F("credit"), default=0, output_field=MONEY))["total"]
+        meta = {
+            "as_of": as_of,
+            "currency": ledger.currency,
+            "decimal_places": ledger.decimal_places,
+            "totals": totals,
+            "ledger_total": control,
+            "difference": totals["net"] - control,
+        }
+        yield member, grouped, meta
+
+
 class CustomerAging(TenantAPIView):
     @extend_schema(
         operation_id="receivables_aging",
@@ -609,54 +657,18 @@ class CustomerAging(TenantAPIView):
         responses={200: CustomerAgingRead, **ERRORS},
     )
     def get(self, request, company_id):
-        authorize(request.user, company_id)
-        as_of = validate(AgingQuery, request.query_params.dict())["as_of"]
-        with report_scope(request.user, company_id) as member, localcontext() as context:
-            context.prec = 48
-            setup = get_object_or_404(ReceivableSetup.objects, company_id=company_id)
-            ledger = ledger_for(member.company)
-            invoices = with_outstanding(
-                ReceivableEntry.objects.filter(
-                    company_id=company_id,
-                    kind=ReceivableEntry.Kind.INVOICE,
-                    journal__status="posted",
-                    journal__entry_date__lte=as_of,
-                ),
-                as_of=as_of,
-            ).filter(Q(outstanding__gt=0) | Q(outstanding__lt=0))
-            amounts = aging_buckets(as_of, balance="outstanding", credits="customer_credits")
-            totals = invoices.aggregate(**amounts)
-            grouped = (
-                invoices.order_by()
-                .values(
-                    customer_id=F("fulfillment__order__customer_id"),
-                    customer_code=F("fulfillment__order__customer__code"),
-                    customer_name=F("fulfillment__order__customer__name"),
-                )
-                .annotate(**amounts)
-                .order_by("customer_code", "customer_id")
-            )
-            control = JournalLine.objects.filter(
-                company_id=company_id,
-                journal__status="posted",
-                journal__entry_date__lte=as_of,
-                account_id=setup.receivable_account_id,
-            ).aggregate(total=Sum(F("debit") - F("credit"), default=0, output_field=MONEY))["total"]
+        raw = request.query_params.dict()
+        with customer_aging_report(request.user, company_id, raw) as (_, grouped, meta):
             pager = PageNumberPagination()
             page = pager.paginate_queryset(grouped, request)
             return Response(
                 CustomerAgingRead(
                     {
-                        "as_of": as_of,
-                        "currency": ledger.currency,
-                        "decimal_places": ledger.decimal_places,
+                        **meta,
                         "count": pager.page.paginator.count,
                         "next": pager.get_next_link(),
                         "previous": pager.get_previous_link(),
                         "results": page,
-                        "totals": totals,
-                        "ledger_total": control,
-                        "difference": totals["net"] - control,
                     }
                 ).data
             )

@@ -60,6 +60,7 @@ from .receivables_api import (
     ReceivableSetupView,
     ReceivableSummary,
 )
+from .report_exports import CustomerAgingExport, SupplierAgingExport, TrialBalanceExport
 from .statement_api import FinancialStatements
 from .valuation_api import (
     PostingDetail,
@@ -94,6 +95,7 @@ urlpatterns = [
     path(prefix + "receivables/", ReceivableList.as_view()),
     path(prefix + "receivables/summary/", ReceivableSummary.as_view()),
     path(prefix + "receivables/aging/", CustomerAging.as_view()),
+    path(prefix + "receivables/aging/export/", CustomerAgingExport.as_view()),
     path(prefix + "receivables/fulfillments/", BillableFulfillments.as_view()),
     path(prefix + "receivables/fulfillments/<uuid:record_id>/", ReceivableInvoice.as_view()),
     path(prefix + "receivables/<uuid:record_id>/", ReceivableDetail.as_view()),
@@ -114,6 +116,7 @@ urlpatterns = [
     path(prefix + "payables/receipts/", BillableReceipts.as_view()),
     path(prefix + "payables/summary/", PayableSummary.as_view()),
     path(prefix + "payables/aging/", SupplierAging.as_view()),
+    path(prefix + "payables/aging/export/", SupplierAgingExport.as_view()),
     path(prefix + "payables/receipts/<uuid:record_id>/", PayableReceipt.as_view()),
     path(prefix + "payables/<uuid:record_id>/", PayableDetail.as_view()),
     path(prefix + "payables/<uuid:record_id>/reverse/", PayableReverse.as_view()),
@@ -141,6 +144,7 @@ urlpatterns = [
     path(prefix + "journals/<uuid:record_id>/cancel/", JournalCancel.as_view()),
     path(prefix + "journals/<uuid:record_id>/reverse/", JournalReverse.as_view()),
     path(prefix + "trial-balance/", TrialBalance.as_view()),
+    path(prefix + "trial-balance/export/", TrialBalanceExport.as_view()),
     path(prefix + "financial-statements/", FinancialStatements.as_view()),
     path(prefix + "financial-statements/cash-flow/", CashFlow.as_view()),
 ]

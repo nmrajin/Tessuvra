@@ -623,49 +623,57 @@ class JournalReverse(TenantAPIView):
         return journal_response(request, company_id, row, 201 if created else 200)
 
 
+def trial_report(member, company_id, raw):
+    """Shared by the JSON report and its CSV export so the two cannot drift."""
+    ledger = ledger_for(member.company)
+    query = validate(TrialQuery, raw)
+    posted = Q(
+        journal_lines__journal__status="posted",
+        journal_lines__journal__entry_date__lte=query["as_of"],
+    )
+    rows = (
+        Account.objects.filter(company_id=company_id)
+        .annotate(
+            debit_total=Sum("journal_lines__debit", filter=posted, default=0, output_field=MONEY),
+            credit_total=Sum("journal_lines__credit", filter=posted, default=0, output_field=MONEY),
+        )
+        .annotate(net=F("debit_total") - F("credit_total"))
+        .annotate(
+            balance_debit=Case(
+                When(net__gt=0, then=F("net")),
+                default=Value(Decimal(0)),
+                output_field=MONEY,
+            ),
+            balance_credit=Case(
+                When(net__lt=0, then=-F("net")),
+                default=Value(Decimal(0)),
+                output_field=MONEY,
+            ),
+        )
+    )
+    rows = rows.order_by("code", "id")
+    totals = rows.aggregate(
+        total_debits=Sum("debit_total", default=0),
+        total_credits=Sum("credit_total", default=0),
+        total_balance_debits=Sum("balance_debit", default=0),
+        total_balance_credits=Sum("balance_credit", default=0),
+    )
+    meta = {
+        "as_of": query["as_of"],
+        "currency": ledger.currency,
+        "decimal_places": ledger.decimal_places,
+        **totals,
+    }
+    return rows, meta
+
+
 class TrialBalance(TenantAPIView):
     @extend_schema(
         operation_id="trial_balance", parameters=[TrialQuery], responses={200: TrialRead, **ERRORS}
     )
     def get(self, request, company_id):
         with report_scope(request.user, company_id) as member:
-            ledger = ledger_for(member.company)
-            query = validate(TrialQuery, request.query_params.dict())
-            posted = Q(
-                journal_lines__journal__status="posted",
-                journal_lines__journal__entry_date__lte=query["as_of"],
-            )
-            rows = (
-                Account.objects.filter(company_id=company_id)
-                .annotate(
-                    debit_total=Sum(
-                        "journal_lines__debit", filter=posted, default=0, output_field=MONEY
-                    ),
-                    credit_total=Sum(
-                        "journal_lines__credit", filter=posted, default=0, output_field=MONEY
-                    ),
-                )
-                .annotate(net=F("debit_total") - F("credit_total"))
-                .annotate(
-                    balance_debit=Case(
-                        When(net__gt=0, then=F("net")),
-                        default=Value(Decimal(0)),
-                        output_field=MONEY,
-                    ),
-                    balance_credit=Case(
-                        When(net__lt=0, then=-F("net")),
-                        default=Value(Decimal(0)),
-                        output_field=MONEY,
-                    ),
-                )
-            )
-            rows = rows.order_by("code", "id")
-            totals = rows.aggregate(
-                total_debits=Sum("debit_total", default=0),
-                total_credits=Sum("credit_total", default=0),
-                total_balance_debits=Sum("balance_debit", default=0),
-                total_balance_credits=Sum("balance_credit", default=0),
-            )
+            rows, meta = trial_report(member, company_id, request.query_params.dict())
             paginator = PageNumberPagination()
             result = paginator.paginate_queryset(rows, request)
             content = {
@@ -673,9 +681,6 @@ class TrialBalance(TenantAPIView):
                 "next": paginator.get_next_link(),
                 "previous": paginator.get_previous_link(),
                 "results": result,
-                "as_of": query["as_of"],
-                "currency": ledger.currency,
-                "decimal_places": ledger.decimal_places,
-                **totals,
+                **meta,
             }
             return Response(TrialRead(content).data)

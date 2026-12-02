@@ -418,6 +418,64 @@ class ReceiptReverse(TenantAPIView):
         return Response(ReceiptRead(row).data)
 
 
+def stock_balance_rows(company_id, query):
+    """Shared by the JSON report and its CSV export so the two cannot drift."""
+    from sales.models import SalesFulfillmentLine, SalesReservation
+    from sales.reservations import active_holds_q
+
+    rows = StockMovement.objects.filter(company_id=company_id)
+    for field in ["warehouse_id", "item_id"]:
+        if field in query:
+            rows = rows.filter(**{field: query[field]})
+    if search := query.get("search"):
+        rows = rows.filter(Q(item__code__icontains=search) | Q(item__name__icontains=search))
+    reserved = (
+        SalesReservation.objects.filter(
+            company_id=company_id,
+            warehouse_id=OuterRef("warehouse_id"),
+            order_line__item_id=OuterRef("item_id"),
+        )
+        .filter(active_holds_q())
+        .order_by()
+        .values("warehouse_id")
+        .annotate(total=Sum("quantity"))
+        .values("total")
+    )
+    consumed = (
+        SalesFulfillmentLine.objects.filter(
+            company_id=company_id,
+            fulfillment__status="posted",
+            reservation__isnull=False,
+            reservation__warehouse_id=OuterRef("warehouse_id"),
+            order_line__item_id=OuterRef("item_id"),
+        )
+        .filter(active_holds_q("reservation__"))
+        .order_by()
+        .values("reservation__warehouse_id")
+        .annotate(total=Sum("reserved_quantity"))
+        .values("total")
+    )
+    rows = (
+        rows.order_by()
+        .values(
+            "warehouse_id",
+            "warehouse__code",
+            "item_id",
+            "item__code",
+            "item__name",
+            "unit__code",
+        )
+        .annotate(
+            quantity=Sum("quantity"),
+            reserved_quantity=Coalesce(Subquery(reserved), Decimal(0))
+            - Coalesce(Subquery(consumed), Decimal(0)),
+        )
+        .annotate(available_quantity=F("quantity") - F("reserved_quantity"))
+        .order_by("warehouse__code", "item__code", "item_id")
+    )
+    return rows
+
+
 class StockBalances(TenantAPIView):
     @extend_schema(
         operation_id="stock_balances_list",
@@ -425,62 +483,9 @@ class StockBalances(TenantAPIView):
         responses={200: page_schema("StockBalancePage", StockBalanceRead), **ERRORS},
     )
     def get(self, request, company_id):
-        from sales.models import SalesFulfillmentLine, SalesReservation
-        from sales.reservations import active_holds_q
-
         require_permission(request.user, company_id, "inventory.read")
         query = params(StockQuery, request)
-        rows = StockMovement.objects.filter(company_id=company_id)
-        for field in ["warehouse_id", "item_id"]:
-            if field in query:
-                rows = rows.filter(**{field: query[field]})
-        if search := query.get("search"):
-            rows = rows.filter(Q(item__code__icontains=search) | Q(item__name__icontains=search))
-        reserved = (
-            SalesReservation.objects.filter(
-                company_id=company_id,
-                warehouse_id=OuterRef("warehouse_id"),
-                order_line__item_id=OuterRef("item_id"),
-            )
-            .filter(active_holds_q())
-            .order_by()
-            .values("warehouse_id")
-            .annotate(total=Sum("quantity"))
-            .values("total")
-        )
-        consumed = (
-            SalesFulfillmentLine.objects.filter(
-                company_id=company_id,
-                fulfillment__status="posted",
-                reservation__isnull=False,
-                reservation__warehouse_id=OuterRef("warehouse_id"),
-                order_line__item_id=OuterRef("item_id"),
-            )
-            .filter(active_holds_q("reservation__"))
-            .order_by()
-            .values("reservation__warehouse_id")
-            .annotate(total=Sum("reserved_quantity"))
-            .values("total")
-        )
-        rows = (
-            rows.order_by()
-            .values(
-                "warehouse_id",
-                "warehouse__code",
-                "item_id",
-                "item__code",
-                "item__name",
-                "unit__code",
-            )
-            .annotate(
-                quantity=Sum("quantity"),
-                reserved_quantity=Coalesce(Subquery(reserved), Decimal(0))
-                - Coalesce(Subquery(consumed), Decimal(0)),
-            )
-            .annotate(available_quantity=F("quantity") - F("reserved_quantity"))
-            .order_by("warehouse__code", "item__code", "item_id")
-        )
-        return paginate(request, rows, StockBalanceRead)
+        return paginate(request, stock_balance_rows(company_id, query), StockBalanceRead)
 
 
 class StockLedger(TenantAPIView):

@@ -32,4 +32,6 @@ The workspace shows transaction history, per-bill balances, and a reconciliation
 
 The dated supplier aging report groups open bills into current, 1–30, 31–60, 61–90 and 91+ days overdue according to the invoice due date. Credits after settlement, including unapplied opening credits, are shown separately. It includes only postings made through the selected date and reconciles its all-page total with the payable control account at that date.
 
+`GET payables/aging/export/?as_of=YYYY-MM-DD` downloads the aging report as CSV (`tessuvra-supplier-aging-{company}-{date}.csv`): one row per supplier with the five buckets, credits and net, then `Total`, `Ledger control total` and `Difference` rows. The attachment is UTF-8, quotes every field, prefixes spreadsheet formula starters in text cells, is limited to 5,000 rows (a larger result asks the user to narrow the filters) and records the report name and filters, not row data, in company activity as `accounting.report_exported`. It needs the same grants as the on-screen report and, like it, stays readable when the module is later disabled.
+
 Tax and withholding and multiple cash or bank mappings remain open. For posted payments and refunds, see [bank reconciliation](BANK_RECONCILIATION.md).
