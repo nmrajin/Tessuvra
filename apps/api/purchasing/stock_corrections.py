@@ -453,3 +453,242 @@ def import_opening_stock(actor, company_id, client_token, rows, offset_account_i
             import_token=str(client_token),
         )
     return posted, created
+
+
+def plan_count_rows(company, rows, setup, *, check_state=True):
+    """Validate (line, row) pairs of a count sheet against current stock without writing.
+
+    Returns (results, plans): one result per row, and one plan per valid row, including
+    unchanged rows. A replay passes check_state=False so posted counts and later changes do
+    not hide the stored documents. Rows may carry expected_movement_id (import only).
+    """
+    from sales.reservations import stock_reservations
+
+    places = setup.ledger.decimal_places if setup else None
+    wanted = {str(row.get("warehouse_code", "")).strip().lower() for _, row in rows}
+    warehouses = {
+        found.code.lower(): found
+        for found in Warehouse.objects.annotate(folded=Lower("code")).filter(
+            company=company, folded__in=wanted, **({"is_active": True} if check_state else {})
+        )
+    }
+    wanted = {str(row.get("item_code", "")).strip().lower() for _, row in rows}
+    items = {
+        found.code.lower(): found
+        for found in Item.objects.annotate(folded=Lower("code"))
+        .filter(
+            company=company,
+            folded__in=wanted,
+            kind="stock",
+            **({"is_active": True, "base_unit__is_active": True} if check_state else {}),
+        )
+        .select_related("base_unit")
+    }
+    results, plans, seen = [], [], set()
+    for line, row in rows:
+        errors = []
+        warehouse = warehouses.get(str(row.get("warehouse_code", "")).strip().lower())
+        item = items.get(str(row.get("item_code", "")).strip().lower())
+        if not warehouse:
+            errors.append("Use an active warehouse code from this company.")
+        if not item:
+            errors.append("Use an active stock item code with an active base unit.")
+        counted = value = None
+        try:
+            with localcontext() as context:
+                context.prec = 50
+                counted = decimal_value(
+                    row.get("counted_quantity"), 6, Decimal("1e12"), positive=False
+                )
+                if item and counted != counted.quantize(
+                    Decimal(1).scaleb(-item.base_unit.decimal_places)
+                ):
+                    raise ValidationError(
+                        f"{item.code} allows {item.base_unit.decimal_places} decimal places."
+                    )
+        except ValidationError as error:
+            errors.extend(error.messages)
+        raw_value = row.get("value")
+        if raw_value is not None:
+            if setup is None:
+                errors.append("Leave the value empty when stock valuation is not active.")
+            else:
+                try:
+                    value = money(raw_value, places)
+                except ValidationError as error:
+                    errors.extend(error.messages)
+        last = before = reserved = delta = None
+        needs_value = False
+        if warehouse and item:
+            if (warehouse.pk, item.pk) in seen:
+                errors.append("This warehouse and item already appear earlier in the file.")
+            seen.add((warehouse.pk, item.pk))
+            if check_state:
+                movements = bucket_movements(company.pk, warehouse.pk, item.pk)
+                last, before = movement_snapshot(movements)
+                reserved = stock_reservations(company.pk, warehouse.pk, item.pk)
+                expected = row.get("expected_movement_id", "unset")
+                if expected != "unset" and (str(last) if last else None) != (
+                    str(expected) if expected else None
+                ):
+                    errors.append(
+                        f"Stock changed for {item.code} since the sheet was previewed. "
+                        "Preview and recount."
+                    )
+                if counted is not None:
+                    delta = counted - before
+                    if abs(delta) >= Decimal("1e12"):
+                        errors.append("The difference must be under one trillion units.")
+                    elif delta < 0 and before - reserved < -delta:
+                        errors.append(
+                            f"Counted {format(counted, 'f')} is below the {format(reserved, 'f')} "
+                            f"reserved for sales orders (on hand {format(before, 'f')})."
+                        )
+                    needs_value = setup is not None and delta > 0 and before == 0
+                    if needs_value and raw_value is None:
+                        errors.append("Enter the total value of the added units.")
+                    elif not needs_value and raw_value is not None and setup is not None:
+                        errors.append(
+                            "A value is only allowed when counting stock into an empty "
+                            "valued bucket."
+                        )
+        results.append(
+            {
+                "line": line,
+                "warehouse_code": warehouse.code if warehouse else str(row.get("warehouse_code")),
+                "item_code": item.code if item else str(row.get("item_code")),
+                "on_hand": format(before, ".6f") if before is not None else None,
+                "reserved": format(reserved, ".6f") if reserved is not None else None,
+                "counted": format(counted, ".6f") if counted is not None else None,
+                "difference": format(delta, ".6f") if delta is not None else None,
+                "no_change": delta == 0 if delta is not None else False,
+                "value_required": needs_value,
+                "value": format(value, f".{places}f") if value is not None else None,
+                "last_movement_id": last,
+                "errors": errors,
+            }
+        )
+        if not errors:
+            plans.append((warehouse, item, counted, value, last, delta))
+    return results, plans
+
+
+def preview_count_rows(actor, company_id, rows):
+    """Report per-row differences and problems for a physical count sheet."""
+    for permission in (GRANTS["count"], "inventory.read", "catalog.read"):
+        require_permission(actor, company_id, permission)
+    company = get_object_or_404(Company.objects, pk=company_id, is_active=True)
+    enabled(company, "inventory")
+    setup = valuation_setup(company_id)
+    if setup:
+        require_permission(actor, company_id, "finance.read")
+    results, _ = plan_count_rows(company, rows, setup)
+    return results, setup
+
+
+def count_document_token(client_token, warehouse, chunk=0):
+    return uuid5(client_token, f"{warehouse.pk}:{chunk}" if chunk else f"{warehouse.pk}")
+
+
+@transaction.atomic
+def import_count_sheet(actor, company_id, client_token, reason, rows):
+    """Post changed sheet rows as one count document per warehouse, or none, under one lock.
+
+    Returns (documents, created, posted_rows, skipped_rows).
+    """
+    from foundation.models import AuditEvent
+
+    company = lock_company(actor, company_id, GRANTS["count"])
+    for permission in ("inventory.read", "catalog.read"):
+        require_permission(actor, company_id, permission)
+    if not isinstance(rows, (list, tuple)) or not 1 <= len(rows) <= MAX_OPENING_IMPORT:
+        raise ValidationError(f"Import 1 to {MAX_OPENING_IMPORT} count rows.")
+    client_token = UUID(str(client_token))
+    reason = text(reason, 1000, "Reason")
+    numbered = list(enumerate(rows, 1))
+    docs = StockDocument.objects.filter(company=company, import_token=client_token)
+    replay = docs.exists()
+    enabled(company, "inventory")
+    setup = valuation_setup(company_id)
+    if setup:
+        require_permission(actor, company_id, "finance.read")
+    results, plans = plan_count_rows(company, numbered, setup, check_state=not replay)
+    failed = [result for result in results if result["errors"]]
+    if failed and replay:
+        raise RequisitionConflict("This import token was already used with different content.")
+    if failed:
+        messages = [f"Row {r['line']}: {message}" for r in failed for message in r["errors"]]
+        if len(messages) > 100:
+            messages = [*messages[:100], f"{len(messages) - 100} more problems not shown."]
+        raise ValidationError({"rows": messages})
+    sheet = fingerprint(
+        actor,
+        {
+            "reason": reason,
+            "rows": sorted(
+                [
+                    str(warehouse.pk),
+                    str(item.pk),
+                    format(counted, ".6f"),
+                    format(value, ".4f") if value is not None else None,
+                    str(row.get("expected_movement_id") or ""),
+                ]
+                for (warehouse, item, counted, value, *_), (_, row) in zip(
+                    plans, numbered, strict=True
+                )
+            ),
+        },
+    )
+    if replay:
+        event = AuditEvent.objects.filter(
+            company=company,
+            action="inventory.count_imported",
+            metadata__import_token=str(client_token),
+        ).first()
+        if not event or event.metadata.get("sheet") != sheet:
+            raise RequisitionConflict("This import token was already used with different content.")
+        stored = list(docs.order_by("number"))
+        return stored, False, event.metadata["rows_posted"], event.metadata["rows_skipped"]
+    changed = [plan for plan in plans if plan[5] != 0]
+    skipped = len(plans) - len(changed)
+    groups = {}
+    for plan in changed:
+        groups.setdefault(plan[0], []).append(plan)
+    posted = []
+    for warehouse, group in groups.items():
+        for chunk, start in enumerate(range(0, len(group), 50)):
+            lines = [
+                {
+                    "item_id": str(item.pk),
+                    "expected_movement_id": str(last) if last else None,
+                    "counted_quantity": format(counted, "f"),
+                    **({"entered_value": format(value, "f")} if value is not None else {}),
+                }
+                for _, item, counted, value, last, _ in group[start : start + 50]
+            ]
+            row, _ = post_correction(
+                actor,
+                company_id,
+                "count",
+                count_document_token(client_token, warehouse, chunk),
+                warehouse.pk,
+                lines,
+                reason,
+                f"Import {client_token}",
+                None,
+                import_token=client_token,
+            )
+            posted.append(row)
+    if posted:
+        audit(
+            company,
+            actor,
+            "inventory.count_imported",
+            company,
+            documents=len(posted),
+            rows_posted=len(changed),
+            rows_skipped=skipped,
+            import_token=str(client_token),
+            sheet=sheet,
+        )
+    return posted, bool(posted), len(changed), skipped

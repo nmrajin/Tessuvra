@@ -292,6 +292,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-corrections/count/csv/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stock_count_csv_template"];
+        put?: never;
+        post: operations["stock_count_csv_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-corrections/count/import/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stock_count_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-corrections/opening/csv/": {
         parameters: {
             query?: never;
@@ -446,6 +478,56 @@ export interface components {
             expected_movement_id: string | null;
             /** Format: uuid */
             item_id: string;
+        };
+        CountImportInputRequest: {
+            /** Format: uuid */
+            client_token: string;
+            reason: string;
+            rows: components["schemas"]["CountImportRowInputRequest"][];
+        };
+        CountImportRead: {
+            count: number;
+            documents: components["schemas"]["StockDocumentRead"][];
+            /** Format: uuid */
+            import_token: string;
+            rows_posted: number;
+            rows_skipped: number;
+        };
+        CountImportRowInputRequest: {
+            /** Format: decimal */
+            counted_quantity: string;
+            /** Format: uuid */
+            expected_movement_id: string | null;
+            item_code: string;
+            /** Format: decimal */
+            value?: string | null;
+            warehouse_code: string;
+        };
+        CountSheetCsvPreview: {
+            changes: number;
+            currency: string | null;
+            decimal_places: number | null;
+            issues: components["schemas"]["ImportIssue"][];
+            lines: components["schemas"]["CountSheetPreviewRow"][];
+            rows: number;
+            unchanged: number;
+            valid: boolean;
+            valuation_active: boolean;
+        };
+        CountSheetPreviewRow: {
+            counted: string | null;
+            difference: string | null;
+            errors: string[];
+            item_code: string;
+            /** Format: uuid */
+            last_movement_id: string | null;
+            line: number;
+            no_change: boolean;
+            on_hand: string | null;
+            reserved: string | null;
+            value: string | null;
+            value_required: boolean;
+            warehouse_code: string;
         };
         CreateInputRequest: {
             /** Format: uuid */
@@ -2609,6 +2691,194 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockDocumentRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_count_csv_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_count_csv_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["OpeningStockCsvUploadRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CountSheetCsvPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_count_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CountImportInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CountImportInputRequest"];
+                "multipart/form-data": components["schemas"]["CountImportInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CountImportRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CountImportRead"];
                 };
             };
             400: {

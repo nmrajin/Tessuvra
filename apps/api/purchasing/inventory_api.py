@@ -21,10 +21,12 @@ from .models import GoodsReceipt, StockDocument, StockDocumentLine, Warehouse
 from .stock_corrections import (
     MAX_OPENING_IMPORT,
     bucket_movements,
+    import_count_sheet,
     import_opening_stock,
     movement_snapshot,
     opening_allowed,
     post_correction,
+    preview_count_rows,
     preview_opening_rows,
     valuation_setup,
 )
@@ -371,6 +373,136 @@ class OpeningStockImport(TenantAPIView):
                 {
                     "import_token": data["client_token"],
                     "count": len(posted),
+                    "documents": rows,
+                }
+            ).data,
+            status=201 if created else 200,
+        )
+
+
+class CountSheetRowInput(StrictInput, serializers.Serializer):
+    warehouse_code = serializers.CharField(max_length=32)
+    item_code = serializers.CharField(max_length=32)
+    counted_quantity = serializers.DecimalField(
+        max_digits=38, decimal_places=6, min_value=Decimal(0)
+    )
+    value = serializers.DecimalField(
+        max_digits=24, decimal_places=4, min_value=Decimal(0), required=False, allow_null=True
+    )
+
+
+class CountImportRowInput(CountSheetRowInput):
+    expected_movement_id = serializers.UUIDField(allow_null=True)
+
+
+class CountImportInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    reason = serializers.CharField(max_length=1000)
+    rows = CountImportRowInput(many=True, min_length=1, max_length=MAX_OPENING_IMPORT)
+
+
+class CountSheetPreviewRow(serializers.Serializer):
+    line = serializers.IntegerField()
+    warehouse_code = serializers.CharField()
+    item_code = serializers.CharField()
+    on_hand = serializers.CharField(allow_null=True)
+    reserved = serializers.CharField(allow_null=True)
+    counted = serializers.CharField(allow_null=True)
+    difference = serializers.CharField(allow_null=True)
+    no_change = serializers.BooleanField()
+    value_required = serializers.BooleanField()
+    value = serializers.CharField(allow_null=True)
+    last_movement_id = serializers.UUIDField(allow_null=True)
+    errors = serializers.ListField(child=serializers.CharField())
+
+
+class CountSheetCsvPreview(serializers.Serializer):
+    rows = serializers.IntegerField()
+    valid = serializers.BooleanField()
+    changes = serializers.IntegerField()
+    unchanged = serializers.IntegerField()
+    valuation_active = serializers.BooleanField()
+    currency = serializers.CharField(allow_null=True)
+    decimal_places = serializers.IntegerField(allow_null=True)
+    lines = CountSheetPreviewRow(many=True)
+    issues = ImportIssue(many=True)
+
+
+class CountImportRead(serializers.Serializer):
+    import_token = serializers.UUIDField()
+    count = serializers.IntegerField()
+    rows_posted = serializers.IntegerField()
+    rows_skipped = serializers.IntegerField()
+    documents = StockDocumentRead(many=True)
+
+
+class CountSheetCsv(TenantAPIView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        operation_id="stock_count_csv_template",
+        responses={(200, "text/csv"): OpenApiTypes.BINARY, **ERRORS},
+    )
+    def get(self, request, company_id):
+        require_permission(request.user, company_id, "inventory.count")
+        return csv_template(CountSheetRowInput, "tessuvra-stock-count-template.csv")
+
+    @extend_schema(
+        operation_id="stock_count_csv_preview",
+        request=OpeningStockCsvUpload,
+        responses={200: CountSheetCsvPreview, 415: ERRORS[400], **ERRORS},
+    )
+    def post(self, request, company_id):
+        require_permission(request.user, company_id, "inventory.count")
+        upload = inputs(OpeningStockCsvUpload, request)
+        count, rows, issues = csv_rows(
+            upload["file"], CountSheetRowInput, max_rows=MAX_OPENING_IMPORT
+        )
+        lines, setup = preview_count_rows(request.user, company_id, rows)
+        issues.extend(
+            {"line": line["line"], "message": message}
+            for line in lines
+            for message in line["errors"]
+        )
+        result = {
+            "rows": count,
+            "valid": not issues,
+            "changes": sum(
+                1
+                for line in lines
+                if line["difference"] and not line["no_change"] and not line["errors"]
+            ),
+            "unchanged": sum(1 for line in lines if line["no_change"] and not line["errors"]),
+            "valuation_active": setup is not None,
+            "currency": setup.ledger.currency if setup else None,
+            "decimal_places": setup.ledger.decimal_places if setup else None,
+            "lines": lines,
+            "issues": sorted(issues, key=lambda issue: issue["line"]),
+        }
+        return Response(CountSheetCsvPreview(result).data)
+
+
+class CountSheetImport(TenantAPIView):
+    @extend_schema(
+        operation_id="stock_count_import",
+        request=CountImportInput,
+        responses={201: CountImportRead, 200: CountImportRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        require_permission(request.user, company_id, "inventory.read")
+        data = inputs(CountImportInput, request)
+        posted, created, rows_posted, rows_skipped = import_count_sheet(
+            request.user, company_id, data["client_token"], data["reason"], data["rows"]
+        )
+        rows = documents(company_id).prefetch_related("entries__warehouse")
+        rows = rows.filter(pk__in=[row.pk for row in posted]).order_by("number")
+        return Response(
+            CountImportRead(
+                {
+                    "import_token": data["client_token"],
+                    "count": len(posted),
+                    "rows_posted": rows_posted,
+                    "rows_skipped": rows_skipped,
                     "documents": rows,
                 }
             ).data,

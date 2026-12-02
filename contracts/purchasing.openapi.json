@@ -84,6 +84,217 @@
         ],
         "type": "object"
       },
+      "CountImportInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "client_token": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CountImportRowInputRequest"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "client_token",
+          "reason",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "CountImportRead": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/StockDocumentRead"
+            },
+            "type": "array"
+          },
+          "import_token": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "rows_posted": {
+            "type": "integer"
+          },
+          "rows_skipped": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "documents",
+          "import_token",
+          "rows_posted",
+          "rows_skipped"
+        ],
+        "type": "object"
+      },
+      "CountImportRowInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "counted_quantity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,32}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "expected_movement_id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "item_code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          },
+          "value": {
+            "format": "decimal",
+            "nullable": true,
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "warehouse_code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "counted_quantity",
+          "expected_movement_id",
+          "item_code",
+          "warehouse_code"
+        ],
+        "type": "object"
+      },
+      "CountSheetCsvPreview": {
+        "properties": {
+          "changes": {
+            "type": "integer"
+          },
+          "currency": {
+            "nullable": true,
+            "type": "string"
+          },
+          "decimal_places": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/ImportIssue"
+            },
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CountSheetPreviewRow"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "unchanged": {
+            "type": "integer"
+          },
+          "valid": {
+            "type": "boolean"
+          },
+          "valuation_active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "changes",
+          "currency",
+          "decimal_places",
+          "issues",
+          "lines",
+          "rows",
+          "unchanged",
+          "valid",
+          "valuation_active"
+        ],
+        "type": "object"
+      },
+      "CountSheetPreviewRow": {
+        "properties": {
+          "counted": {
+            "nullable": true,
+            "type": "string"
+          },
+          "difference": {
+            "nullable": true,
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "item_code": {
+            "type": "string"
+          },
+          "last_movement_id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "line": {
+            "type": "integer"
+          },
+          "no_change": {
+            "type": "boolean"
+          },
+          "on_hand": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reserved": {
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "nullable": true,
+            "type": "string"
+          },
+          "value_required": {
+            "type": "boolean"
+          },
+          "warehouse_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "counted",
+          "difference",
+          "errors",
+          "item_code",
+          "last_movement_id",
+          "line",
+          "no_change",
+          "on_hand",
+          "reserved",
+          "value",
+          "value_required",
+          "warehouse_code"
+        ],
+        "type": "object"
+      },
       "CreateInputRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5186,6 +5397,310 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StockDocumentRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "stock-corrections"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-corrections/count/csv/": {
+      "get": {
+        "operationId": "stock_count_csv_template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "stock-corrections"
+        ]
+      },
+      "post": {
+        "operationId": "stock_count_csv_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningStockCsvUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetCsvPreview"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "stock-corrections"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-corrections/count/import/": {
+      "post": {
+        "operationId": "stock_count_import",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountImportInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/CountImportInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CountImportInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountImportRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountImportRead"
                 }
               }
             },
