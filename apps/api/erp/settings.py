@@ -212,6 +212,7 @@ SPECTACULAR_SETTINGS = {
             ("expense", "Expense"),
         ],
         "ItemKindEnum": [("stock", "Stock item"), ("service", "Service")],
+        "OpeningRowKindEnum": [("invoice", "Unpaid invoice"), ("credit", "Supplier credit")],
         "CompanyAccessRoleEnum": ["admin", "member"],
         "ConfigurationRevisionStatusEnum": ["draft", "published"],
         "CompanyPermissionEnum": "foundation.schema.PERMISSION_CHOICES",

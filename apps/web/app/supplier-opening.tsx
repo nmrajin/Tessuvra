@@ -41,7 +41,13 @@ function parseInvoices(input: string, precision: number) {
     if (seen.has(key))
       return { error: `Duplicate invoice reference on row ${index + 1}.` };
     seen.add(key);
-    invoices.push({ supplier_code, reference, due_date, amount });
+    invoices.push({
+      supplier_code,
+      reference,
+      kind: "invoice",
+      due_date,
+      amount,
+    });
     total += units;
   }
   return { invoices, total };
@@ -90,7 +96,9 @@ export function SupplierOpeningForm({
     source === "paste"
       ? parsed.total
       : invoices?.reduce(
-          (total, { amount }) => total + BigInt(amount.replace(".", "")),
+          (total, { amount, kind }) =>
+            total +
+            (kind === "credit" ? -1n : 1n) * BigInt(amount.replace(".", "")),
           0n,
         );
   const controlUnits = minorUnits(control, status.decimal_places);

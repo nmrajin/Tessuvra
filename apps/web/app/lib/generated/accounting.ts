@@ -1520,29 +1520,44 @@ export interface components {
             receipt_line_id: string;
         };
         OpeningCsvPreview: {
+            credit_total: string;
+            invoice_total: string;
             invoices: components["schemas"]["OpeningPreviewInvoice"][];
             issues: components["schemas"]["ImportIssue"][];
+            net_total: string;
             rows: number;
         };
         OpeningCsvUploadRequest: {
             /** Format: binary */
             file: string;
         };
+        /** @description One opening row: an unpaid invoice (due date required) or a supplier credit (none). */
         OpeningInvoiceInputRequest: {
             /** Format: decimal */
             amount: string;
             /** Format: date */
-            due_date: string;
+            due_date?: string | null;
+            /** @default invoice */
+            kind: components["schemas"]["OpeningRowKindEnum"];
             reference: string;
             supplier_code: string;
         };
+        /** @description One opening row: an unpaid invoice (due date required) or a supplier credit (none). */
         OpeningPreviewInvoice: {
             amount: string;
             /** Format: date */
-            due_date: string;
+            due_date?: string | null;
+            /** @default invoice */
+            kind: components["schemas"]["OpeningRowKindEnum"];
             reference: string;
             supplier_code: string;
         };
+        /**
+         * @description * `invoice` - Unpaid invoice
+         *     * `credit` - Supplier credit
+         * @enum {string}
+         */
+        OpeningRowKindEnum: "invoice" | "credit";
         /**
          * @description * `manual` - Manual
          *     * `stock` - Stock
@@ -1645,11 +1660,16 @@ export interface components {
         PayableOpeningRead: {
             /** Format: decimal */
             readonly control_total: string;
+            readonly credit_count: number;
+            /** Format: decimal */
+            readonly credit_total: string;
             /** Format: date */
             readonly entry_date: string;
             /** Format: uuid */
             readonly id: string;
             readonly invoice_count: number;
+            /** Format: decimal */
+            readonly invoice_total: string;
             readonly offset_account: components["schemas"]["AccountRead"];
             readonly reference: string;
         };

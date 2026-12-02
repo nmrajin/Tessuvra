@@ -348,6 +348,7 @@ class PayableOpening(TenantOwned):
     reference = models.CharField(max_length=100)
     control_total = models.DecimalField(max_digits=24, decimal_places=4)
     invoice_count = models.PositiveSmallIntegerField()
+    credit_count = models.PositiveSmallIntegerField(default=0)
     client_token = models.UUIDField()
     creation_hash = models.CharField(max_length=64)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -359,7 +360,11 @@ class PayableOpening(TenantOwned):
                 fields=["id", "company", "tenant"], name="payable_opening_scope"
             ),
             models.CheckConstraint(
-                condition=Q(control_total__gt=0, invoice_count__range=(1, 500)),
+                condition=Q(
+                    control_total__gt=0,
+                    invoice_count__range=(1, 500),
+                    credit_count__range=(0, 500),
+                ),
                 name="payable_opening_totals",
             ),
         ]
@@ -451,6 +456,18 @@ class PayableEntry(TenantOwned):
                         expense_account__isnull=False,
                     )
                     | Q(
+                        kind="credit",
+                        opening__isnull=False,
+                        receipt__isnull=True,
+                        has_matches=False,
+                        accrual=0,
+                        service_cost=0,
+                        bill__isnull=True,
+                        target_bill__isnull=True,
+                        stock_return__isnull=True,
+                        expense_account__isnull=True,
+                    )
+                    | Q(
                         kind__in=["payment", "refund", "apply_credit"],
                         opening__isnull=True,
                         receipt__isnull=True,
@@ -473,9 +490,18 @@ class PayableEntry(TenantOwned):
                 )
                 | Q(
                     kind="credit",
+                    opening__isnull=True,
                     bill__isnull=False,
                     target_bill__isnull=True,
                     stock_return__isnull=False,
+                    due_date__isnull=True,
+                )
+                | Q(
+                    kind="credit",
+                    opening__isnull=False,
+                    bill__isnull=True,
+                    target_bill__isnull=True,
+                    stock_return__isnull=True,
                     due_date__isnull=True,
                 )
                 | Q(

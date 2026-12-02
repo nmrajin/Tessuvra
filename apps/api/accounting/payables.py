@@ -16,6 +16,7 @@ from django.db.models import (
     Sum,
     When,
 )
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 
 from foundation.access import require_permission
@@ -155,6 +156,30 @@ def bill_balance(entries):
 
 def bills_with_balance(company_id):
     return active_bills(company_id).annotate(outstanding=bill_balance(posted_entries(company_id)))
+
+
+def credit_balance(entries):
+    """Negative unapplied balance of an opening credit, matching a bill carrying credit."""
+    return ExpressionWrapper(
+        settlement_total(entries, "bill_id", settlement_effect()) - F("amount"),
+        output_field=BALANCE,
+    )
+
+
+def opening_credits(company_id):
+    rows = posted_entries(company_id)
+    return active(rows.filter(kind="credit", opening__isnull=False)).annotate(
+        outstanding=credit_balance(rows)
+    )
+
+
+def credit_source(company_id, pk, **filters):
+    """A bill carrying available credit or an opening credit, with its signed balance."""
+    for rows in (bills_with_balance(company_id), opening_credits(company_id)):
+        row = rows.select_related("receipt__order").filter(pk=pk, **filters).first()
+        if row:
+            return row
+    raise Http404
 
 
 def credit_targets(company_id, bill):
@@ -298,6 +323,11 @@ def journal_lines(row, clearing):
             (row.setup.variance_account_id, row.amount - row.accrual - row.service_cost),
         ]
     if row.kind == "credit":
+        if row.opening_id:
+            return [
+                (row.setup.payable_account_id, row.amount),
+                (row.opening.offset_account_id, -row.amount),
+            ]
         return [
             (row.setup.payable_account_id, row.amount),
             (clearing, -row.accrual),
@@ -768,12 +798,7 @@ def settle_credit(
     if replay := repeated_entry(rows, client_token, fingerprint):
         return replay, False
     setup = company_setup(company)
-    bill = get_object_or_404(
-        bills_with_balance(company_id).select_related("receipt__order"),
-        pk=bill_id,
-        setup=setup,
-        journal__ledger=ledger,
-    )
+    bill = credit_source(company_id, bill_id, setup=setup, journal__ledger=ledger)
     if ledger.currency != company.currency or (
         bill.receipt_id and ledger.currency != bill.receipt.order.currency
     ):
@@ -816,7 +841,7 @@ def settle_credit(
 
 
 def check_credit_funding_reversal(company_id, source):
-    if source.kind not in ("credit", "payment", "apply_credit"):
+    if source.kind not in ("credit", "payment", "apply_credit") or source.opening_id:
         return
     funded = source.target_bill_id if source.kind == "apply_credit" else source.bill_id
     if active(posted_entries(company_id).filter(bill_id=funded, kind__in=CREDIT_GRANTS)).exists():
@@ -853,7 +878,7 @@ def reverse(actor, company_id, record_id, client_token, note):
             "before reversing the bill."
         )
     posting_date = company_day(company)
-    bill = source if source.kind == "bill" else source.bill
+    bill = source if source.kind == "bill" or source.opening_id else source.bill
     if source.has_matches and later_match_exists(source):
         raise LedgerConflict("Reverse later matched bills for these receipt lines first.")
     check_credit_funding_reversal(company_id, source)

@@ -40,8 +40,9 @@ from .payables import (
     CREDIT_GRANTS,
     active_bills,
     bill_balance,
-    bills_with_balance,
     configure,
+    credit_balance,
+    credit_source,
     credit_targets,
     matched_quantities,
     pending_returns,
@@ -147,9 +148,14 @@ class UnmatchedBillInput(StrictInput, serializers.Serializer):
 
 
 class OpeningInvoiceInput(StrictInput, serializers.Serializer):
+    """One opening row: an unpaid invoice (due date required) or a supplier credit (none)."""
+
     supplier_code = serializers.CharField(max_length=32)
     reference = serializers.CharField(max_length=100)
-    due_date = serializers.DateField()
+    kind = serializers.ChoiceField(
+        choices=[("invoice", "Unpaid invoice"), ("credit", "Supplier credit")], default="invoice"
+    )
+    due_date = serializers.DateField(required=False, allow_null=True)
     amount = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(".0001"))
 
 
@@ -175,11 +181,29 @@ class OpeningPreviewInvoice(OpeningInvoiceInput):
 class OpeningCsvPreview(serializers.Serializer):
     rows = serializers.IntegerField()
     invoices = OpeningPreviewInvoice(many=True)
+    invoice_total = serializers.CharField()
+    credit_total = serializers.CharField()
+    net_total = serializers.CharField()
     issues = ImportIssue(many=True)
+
+
+def opening_batches(company_id):
+    """Opening batches with the invoice and credit sub-totals behind their net control total."""
+    posted = Q(bills__reverses__isnull=True)
+    return PayableOpening.objects.filter(company_id=company_id).annotate(
+        invoice_total=Sum(
+            "bills__amount", filter=posted & Q(bills__kind="bill"), default=0, output_field=TOTAL
+        ),
+        credit_total=Sum(
+            "bills__amount", filter=posted & Q(bills__kind="credit"), default=0, output_field=TOTAL
+        ),
+    )
 
 
 class PayableOpeningRead(serializers.ModelSerializer):
     offset_account = AccountRead(read_only=True)
+    invoice_total = serializers.DecimalField(max_digits=38, decimal_places=4, read_only=True)
+    credit_total = serializers.DecimalField(max_digits=38, decimal_places=4, read_only=True)
 
     class Meta:
         model = PayableOpening
@@ -190,6 +214,9 @@ class PayableOpeningRead(serializers.ModelSerializer):
             "offset_account",
             "control_total",
             "invoice_count",
+            "credit_count",
+            "invoice_total",
+            "credit_total",
         ]
         read_only_fields = fields
 
@@ -351,6 +378,13 @@ def details(rows, company_id):
                 reversal__isnull=True,
                 then=bill_balance(payable_rows(company_id)),
             ),
+            When(
+                kind="credit",
+                opening__isnull=False,
+                reverses__isnull=True,
+                reversal__isnull=True,
+                then=credit_balance(payable_rows(company_id)),
+            ),
             default=None,
             output_field=TOTAL,
         )
@@ -464,11 +498,7 @@ class PayableOpeningView(TenantAPIView):
         with report_scope(request.user, company_id) as member:
             setup = get_object_or_404(PayableSetup.objects, company_id=company_id)
             ledger = ledger_for(member.company)
-            batch = (
-                PayableOpening.objects.filter(company_id=company_id)
-                .select_related("offset_account")
-                .first()
-            )
+            batch = opening_batches(company_id).select_related("offset_account").first()
             status = {
                 "batch": batch,
                 "blocked_reason": opening_block_reason(setup) if not batch else "",
@@ -488,6 +518,7 @@ class PayableOpeningView(TenantAPIView):
         row, created = import_opening(
             request.user, company_id, **validate(PayableOpeningInput, request.data)
         )
+        row = opening_batches(company_id).select_related("offset_account").get(pk=row.pk)
         return Response(PayableOpeningRead(row).data, status=201 if created else 200)
 
 
@@ -517,11 +548,12 @@ class PayableOpeningCsvView(TenantAPIView):
         )
         with report_scope(request.user, company_id) as member:
             require_permission(request.user, company_id, OPENING_GRANT)
-            invoices, invoice_issues = preview_opening_invoices(member.company, rows)
+            invoices, totals, invoice_issues = preview_opening_invoices(member.company, rows)
         issues.extend(invoice_issues)
         result = {
             "rows": count,
             "invoices": [] if issues else invoices,
+            **totals,
             "issues": sorted(issues, key=lambda issue: issue["line"]),
         }
         return Response(OpeningCsvPreview(result).data)
@@ -597,7 +629,7 @@ class SupplierCreditApplication(TenantAPIView):
         authorize(request.user, company_id)
         require_permission(request.user, company_id, CREDIT_GRANTS["apply_credit"])
         query = validate(ListQuery, request.query_params.dict())
-        source = get_object_or_404(bills_with_balance(company_id), pk=record_id)
+        source = credit_source(company_id, record_id)
         rows = (
             credit_targets(company_id, source)
             .filter(outstanding__gt=0)
@@ -820,10 +852,16 @@ class SupplierAgingRead(serializers.Serializer):
 def aging_bills(company_id, as_of):
     posted = payable_rows(company_id).filter(journal__entry_date__lte=as_of)
     reversed_ids = posted.filter(reverses__isnull=False).values("reverses_id")
+    balance = Case(
+        When(kind="bill", then=bill_balance(posted)),
+        default=credit_balance(posted),
+        output_field=TOTAL,
+    )
     return (
-        posted.filter(kind="bill", reverses__isnull=True)
+        posted.filter(Q(kind="bill") | Q(kind="credit", opening__isnull=False))
+        .filter(reverses__isnull=True)
         .exclude(pk__in=reversed_ids)
-        .annotate(open_amount=bill_balance(posted))
+        .annotate(open_amount=balance)
         .exclude(open_amount=0)
     )
 

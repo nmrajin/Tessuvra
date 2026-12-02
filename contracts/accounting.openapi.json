@@ -2278,6 +2278,12 @@
       },
       "OpeningCsvPreview": {
         "properties": {
+          "credit_total": {
+            "type": "string"
+          },
+          "invoice_total": {
+            "type": "string"
+          },
           "invoices": {
             "items": {
               "$ref": "#/components/schemas/OpeningPreviewInvoice"
@@ -2290,13 +2296,19 @@
             },
             "type": "array"
           },
+          "net_total": {
+            "type": "string"
+          },
           "rows": {
             "type": "integer"
           }
         },
         "required": [
+          "credit_total",
+          "invoice_total",
           "invoices",
           "issues",
+          "net_total",
           "rows"
         ],
         "type": "object"
@@ -2316,6 +2328,7 @@
       },
       "OpeningInvoiceInputRequest": {
         "additionalProperties": false,
+        "description": "One opening row: an unpaid invoice (due date required) or a supplier credit (none).",
         "properties": {
           "amount": {
             "format": "decimal",
@@ -2324,7 +2337,16 @@
           },
           "due_date": {
             "format": "date",
+            "nullable": true,
             "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OpeningRowKindEnum"
+              }
+            ],
+            "default": "invoice"
           },
           "reference": {
             "maxLength": 100,
@@ -2339,20 +2361,29 @@
         },
         "required": [
           "amount",
-          "due_date",
           "reference",
           "supplier_code"
         ],
         "type": "object"
       },
       "OpeningPreviewInvoice": {
+        "description": "One opening row: an unpaid invoice (due date required) or a supplier credit (none).",
         "properties": {
           "amount": {
             "type": "string"
           },
           "due_date": {
             "format": "date",
+            "nullable": true,
             "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OpeningRowKindEnum"
+              }
+            ],
+            "default": "invoice"
           },
           "reference": {
             "maxLength": 100,
@@ -2365,11 +2396,18 @@
         },
         "required": [
           "amount",
-          "due_date",
           "reference",
           "supplier_code"
         ],
         "type": "object"
+      },
+      "OpeningRowKindEnum": {
+        "description": "* `invoice` - Unpaid invoice\n* `credit` - Supplier credit",
+        "enum": [
+          "invoice",
+          "credit"
+        ],
+        "type": "string"
       },
       "OriginEnum": {
         "description": "* `manual` - Manual\n* `stock` - Stock\n* `payable` - Payable\n* `receivable` - Receivable",
@@ -2711,6 +2749,16 @@
             "readOnly": true,
             "type": "string"
           },
+          "credit_count": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "credit_total": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
           "entry_date": {
             "format": "date",
             "readOnly": true,
@@ -2724,6 +2772,12 @@
           "invoice_count": {
             "readOnly": true,
             "type": "integer"
+          },
+          "invoice_total": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
           },
           "offset_account": {
             "allOf": [
@@ -2740,9 +2794,12 @@
         },
         "required": [
           "control_total",
+          "credit_count",
+          "credit_total",
           "entry_date",
           "id",
           "invoice_count",
+          "invoice_total",
           "offset_account",
           "reference"
         ],

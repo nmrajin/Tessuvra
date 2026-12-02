@@ -30,7 +30,7 @@ This repository is an independent React Router/Vite + Django/DRF product. The le
 
 - Opening stock and count adjustments use purchasing.stock_corrections. Preserve the last-movement check, reserved quantities, explicit opening equity and cost, and linked quantity and value reversals. See docs/STOCK_CONTROL.md.
 
-- Supplier accounting uses accounting.payables. Unmatched supplier bills need their own payables.post_unmatched grant and an active expense account. Keep company locking, source matching, actor-bound retries, controlled journals, positive payment limits, append-only reversals and linked-document correction order. See docs/PAYABLES.md.
+- Supplier accounting uses accounting.payables. Unmatched supplier bills need their own payables.post_unmatched grant and an active expense account. Keep company locking, source matching, actor-bound retries, controlled journals, positive payment limits, append-only reversals and linked-document correction order. Opening supplier credits share the single opening batch and its net control total, fund applications and refunds up to their unapplied balance, and reverse only after those settlements. See docs/PAYABLES.md.
 
 - Sales order confirmation, fulfillment, reversal and cancellation use sales.services. Preserve company locking, remaining order quantities, stock and valuation atomicity, retry tokens, immutable snapshots and disabled-module history. See docs/SALES_ORDERS.md.
 

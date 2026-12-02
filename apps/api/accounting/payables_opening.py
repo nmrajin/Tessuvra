@@ -30,29 +30,56 @@ def opening_block_reason(setup):
     return ""
 
 
-def unpaid_invoice(line, precision):
+KINDS = ("invoice", "credit")
+
+
+def opening_row(line, precision):
+    """Normalize one opening row: an unpaid invoice with a due date or a dateless credit."""
+    kind = str(line.get("kind") or "invoice")
+    if kind not in KINDS:
+        raise ValidationError("Use the row type invoice or credit.")
     supplier = code(line["supplier_code"])
     reference = payable_reference(line["reference"])
     amount = money(line["amount"], precision)
     if amount <= 0:
-        raise ValidationError("Every opening invoice must have a positive unpaid amount.")
-    return supplier, reference, day(line["due_date"]), amount
+        raise ValidationError(f"Every opening {kind} must have a positive amount.")
+    due_date = line.get("due_date")
+    if kind == "invoice":
+        if not due_date:
+            raise ValidationError("Enter the due date of every opening invoice.")
+        due_date = day(due_date)
+    elif due_date:
+        raise ValidationError("An opening credit has no due date.")
+    return kind, supplier, reference, due_date, amount
 
 
-def opening_invoices(invoices, precision):
-    if not isinstance(invoices, (list, tuple)) or not 1 <= len(invoices) <= MAX_OPENING_INVOICES:
-        raise ValidationError(f"Enter 1–{MAX_OPENING_INVOICES} unpaid supplier invoices.")
-    normalized = {}
-    for line in invoices:
-        supplier, ref, due_date, amount = unpaid_invoice(line, precision)
-        if (supplier, ref) in normalized:
-            raise ValidationError("Each invoice reference must occur once per supplier.")
-        normalized[supplier, ref] = (due_date, amount)
-    return normalized
+def opening_rows(rows, precision):
+    if not isinstance(rows, (list, tuple)) or not 1 <= len(rows) <= MAX_OPENING_INVOICES:
+        raise ValidationError(
+            f"Enter 1–{MAX_OPENING_INVOICES} opening supplier invoices and credits."
+        )
+    invoices, credits = {}, {}
+    for line in rows:
+        kind, supplier, ref, due_date, amount = opening_row(line, precision)
+        target = invoices if kind == "invoice" else credits
+        if (supplier, ref) in target:
+            raise ValidationError(f"Each {kind} reference must occur once per supplier.")
+        target[supplier, ref] = (due_date, amount)
+    if not invoices:
+        raise ValidationError("Enter at least one unpaid supplier invoice.")
+    return invoices, credits
 
 
 def active_suppliers(company, codes):
     return Partner.objects.filter(company=company, code__in=codes, is_supplier=True, is_active=True)
+
+
+def opening_totals(precision, invoices, credits):
+    with localcontext() as context:
+        context.prec = 48
+        invoice_total = sum((amount for _, amount in invoices), Decimal(0))
+        credit_total = sum((amount for _, amount in credits), Decimal(0))
+    return invoice_total, credit_total, invoice_total - credit_total
 
 
 def preview_opening_invoices(company, rows):
@@ -61,33 +88,54 @@ def preview_opening_invoices(company, rows):
     issues = []
     for line, data in rows:
         try:
-            supplier, reference, due_date, amount = unpaid_invoice(data, precision)
+            kind, supplier, reference, due_date, amount = opening_row(data, precision)
         except ValidationError as error:
             issues.extend({"line": line, "message": message} for message in error.messages)
         else:
-            parsed.append((line, supplier, reference, due_date, amount))
+            parsed.append((line, kind, supplier, reference, due_date, amount))
 
-    codes = {supplier for _, supplier, _, _, _ in parsed}
+    codes = {row[2] for row in parsed}
     allowed = set(active_suppliers(company, codes).values_list("code", flat=True))
     invoices = []
     seen = set()
-    for line, supplier, reference, due_date, amount in parsed:
+    invoice_total = credit_total = Decimal(0)
+    for line, kind, supplier, reference, due_date, amount in parsed:
         if supplier not in allowed:
             issues.append({"line": line, "message": "Use an active supplier in this company."})
-        if (supplier, reference) in seen:
+        if (kind, supplier, reference) in seen:
             issues.append(
-                {"line": line, "message": "This invoice reference repeats for the supplier."}
+                {"line": line, "message": f"This {kind} reference repeats for the supplier."}
             )
-        seen.add((supplier, reference))
+        seen.add((kind, supplier, reference))
+        if kind == "invoice":
+            invoice_total += amount
+        else:
+            credit_total += amount
         invoices.append(
             {
                 "supplier_code": supplier,
                 "reference": reference,
+                "kind": kind,
                 "due_date": due_date,
                 "amount": format(amount, f".{precision}f"),
             }
         )
-    return invoices, issues
+    if parsed and not issues and invoice_total <= credit_total:
+        issues.append(
+            {
+                "line": 1,
+                "message": "The net opening payable (invoices minus credits) must be positive.",
+            }
+        )
+    totals = {
+        key: format(value, f".{precision}f")
+        for key, value in (
+            ("invoice_total", invoice_total),
+            ("credit_total", credit_total),
+            ("net_total", invoice_total - credit_total),
+        )
+    }
+    return invoices, totals, issues
 
 
 @transaction.atomic
@@ -108,24 +156,36 @@ def import_opening(
     reference = text(reference, 100, "Opening batch reference")
     entry_date = day(entry_date)
     control_total = money(control_total, ledger.decimal_places)
-    invoices = opening_invoices(invoices, ledger.decimal_places)
-    with localcontext() as context:
-        context.prec = 48
-        if sum((amount for _, amount in invoices.values()), Decimal(0)) != control_total:
-            raise ValidationError("Invoice balances must equal the opening payable control total.")
-    creation_hash = digest(
-        actor,
-        {
-            "reference": reference,
-            "entry_date": entry_date,
-            "offset": str(offset_account_id),
-            "total": format(control_total, ".4f"),
-            "invoices": sorted(
-                (supplier, ref, due_date, format(amount, ".4f"))
-                for (supplier, ref), (due_date, amount) in invoices.items()
-            ),
-        },
+    invoices, credits = opening_rows(invoices, ledger.decimal_places)
+    if len(invoices) + len(credits) > MAX_OPENING_INVOICES:
+        raise ValidationError(
+            f"Import at most {MAX_OPENING_INVOICES} opening invoices and credits together."
+        )
+    invoice_total, credit_total, net = opening_totals(
+        ledger.decimal_places, invoices.values(), credits.values()
     )
+    if net <= 0:
+        raise ValidationError("The net opening payable (invoices minus credits) must be positive.")
+    if net != control_total:
+        raise ValidationError(
+            "Invoices minus credits must equal the opening payable control total."
+        )
+    hashed = {
+        "reference": reference,
+        "entry_date": entry_date,
+        "offset": str(offset_account_id),
+        "total": format(control_total, ".4f"),
+        "invoices": sorted(
+            (supplier, ref, due_date, format(amount, ".4f"))
+            for (supplier, ref), (due_date, amount) in invoices.items()
+        ),
+    }
+    if credits:
+        hashed["credits"] = sorted(
+            (supplier, ref, format(amount, ".4f"))
+            for (supplier, ref), (_, amount) in credits.items()
+        )
+    creation_hash = digest(actor, hashed)
     existing = PayableOpening.objects.filter(company=company).first()
     if existing:
         if existing.client_token == client_token and existing.creation_hash == creation_hash:
@@ -148,7 +208,7 @@ def import_opening(
         kind="equity",
         is_active=True,
     )
-    codes = {supplier for supplier, _ in invoices}
+    codes = {supplier for supplier, _ in (*invoices, *credits)}
     suppliers = {supplier.code: supplier for supplier in active_suppliers(company, codes)}
     if missing := sorted(codes - suppliers.keys()):
         raise ValidationError(f"Use active company supplier codes. Check {', '.join(missing[:5])}.")
@@ -160,6 +220,7 @@ def import_opening(
         reference=reference,
         control_total=control_total,
         invoice_count=len(invoices),
+        credit_count=len(credits),
         client_token=client_token,
         creation_hash=creation_hash,
         created_by=actor,
@@ -182,12 +243,32 @@ def import_opening(
             created_by=actor,
         )
         write_entry(actor, company, ledger, entry_date, row)
+    for (supplier_code, credit_ref), (_, amount) in sorted(credits.items()):
+        supplier = suppliers[supplier_code]
+        row = PayableEntry(
+            company=company,
+            setup=setup,
+            opening=opening,
+            supplier=supplier,
+            supplier_name=supplier.name,
+            kind="credit",
+            reference=credit_ref,
+            note=f"Opening supplier credit · {reference}",
+            amount=amount,
+            client_token=uuid4(),
+            creation_hash=creation_hash,
+            created_by=actor,
+        )
+        write_entry(actor, company, ledger, entry_date, row)
     audit(
         company,
         actor,
         "payables.opening_imported",
         opening,
         invoice_count=len(invoices),
+        credit_count=len(credits),
+        invoice_total=str(invoice_total),
+        credit_total=str(credit_total),
         reference=reference,
         control_total=str(control_total),
         entry_date=str(entry_date),

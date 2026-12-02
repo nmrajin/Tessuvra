@@ -64,6 +64,7 @@ def post_opening_api(client, path, values):
 
 
 OPENING_CSV_HEADER = "supplier_code,reference,due_date,amount\n"
+OPENING_CSV_TEMPLATE = "supplier_code,reference,kind,due_date,amount"
 
 
 def preview_csv(client, path, csv):
@@ -79,7 +80,7 @@ def test_supplier_opening_csv_previews_and_posts_the_reconciled_batch(world):
     due = values["invoices"][0]["due_date"].isoformat()
     template = client.get(path + "csv/")
     assert template.status_code == 200
-    assert template.content.decode().strip() == OPENING_CSV_HEADER.strip()
+    assert template.content.decode().strip() == OPENING_CSV_TEMPLATE
     csv = OPENING_CSV_HEADER + f'{order.supplier.code.lower()},"legacy, 1",{due},25.50\n'
     preview = preview_csv(client, path + "csv/", csv)
     assert preview.status_code == 200, preview.data
@@ -87,11 +88,19 @@ def test_supplier_opening_csv_previews_and_posts_the_reconciled_batch(world):
         {
             "supplier_code": order.supplier.code,
             "reference": "LEGACY, 1",
+            "kind": "invoice",
             "due_date": due,
             "amount": "25.50",
         }
     ]
-    assert preview.json() == {"rows": 1, "invoices": invoices, "issues": []}
+    assert preview.json() == {
+        "rows": 1,
+        "invoices": invoices,
+        "invoice_total": "25.50",
+        "credit_total": "0.00",
+        "net_total": "25.50",
+        "issues": [],
+    }
     assert not PayableOpening.objects.exists()
     assert not JournalEntry.objects.filter(origin="payable").exists()
     body = {**values, "invoices": preview.json()["invoices"]}

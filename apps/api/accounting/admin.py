@@ -294,7 +294,14 @@ class PayableEntryAdmin(SubledgerEntryAdmin):
 @admin.register(PayableOpening)
 class PayableOpeningAdmin(SubledgerEntryAdmin):
     action_permission = "payables.read"
-    list_display = ("company", "reference", "entry_date", "invoice_count", "control_total")
+    list_display = (
+        "company",
+        "reference",
+        "entry_date",
+        "invoice_count",
+        "credit_count",
+        "control_total",
+    )
     search_fields = ("reference",)
     fields = (
         "company",
@@ -303,6 +310,7 @@ class PayableOpeningAdmin(SubledgerEntryAdmin):
         "entry_date",
         "offset_account",
         "invoice_count",
+        "credit_count",
         "control_total",
         "created_by",
         "created_at",
