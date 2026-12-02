@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Case, DecimalField, Exists, F, OuterRef, Q, When
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils.timezone import localdate
 
@@ -35,6 +36,8 @@ GRANTS = {"invoice": "receivables.invoice", "collection": "receivables.collect"}
 CREDIT_GRANTS = {"refund": "receivables.refund", "apply_credit": "receivables.apply_credit"}
 MIN_ALLOCATIONS, MAX_ALLOCATIONS = 2, 50
 MONEY = DecimalField(max_digits=38, decimal_places=4)
+# Open items: fulfillment invoices and opening invoices, plus opening credits (negative balance).
+DOCUMENT = Q(kind="invoice") | Q(kind="credit", opening__isnull=False)
 
 
 def with_outstanding(rows, *, as_of=None):
@@ -58,21 +61,57 @@ def with_outstanding(rows, *, as_of=None):
                 - settlement_total(transactions, "invoice_id", source_effect)
                 - settlement_total(transactions, "target_invoice_id", settlement_effect()),
             ),
+            When(
+                Q(kind="credit", opening__isnull=False, reverses__isnull=True) & not_reversed,
+                then=-F("amount") - settlement_total(transactions, "invoice_id", source_effect),
+            ),
             default=None,
             output_field=MONEY,
         )
     )
 
 
+def posted_documents(rows):
+    return with_outstanding(active(rows).filter(DOCUMENT, journal__status="posted"))
+
+
 def posted_invoices(rows):
-    return with_outstanding(active(rows).filter(kind="invoice", journal__status="posted"))
+    return posted_documents(rows).filter(kind="invoice")
+
+
+def party_id(row):
+    """The customer of a document or settlement, from its fulfillment or its opening data."""
+    return row.customer_id or row.fulfillment.order.customer_id
+
+
+def inherited(document):
+    """Origin fields a settlement copies from the document it settles."""
+    return {
+        "fulfillment_id": document.fulfillment_id,
+        "customer_id": document.customer_id,
+        "customer_name": document.customer_name,
+    }
+
+
+def check_currency(ledger, company, document):
+    if ledger.currency != company.currency or (
+        document.fulfillment_id and ledger.currency != document.fulfillment.order.currency
+    ):
+        raise ValidationError(
+            "Customer accounting requires matching company, ledger and order currency."
+        )
 
 
 def credit_targets(invoices, source):
-    return invoices.exclude(pk=source.pk).filter(
-        fulfillment__order__customer_id=source.fulfillment.order.customer_id,
-        setup_id=source.setup_id,
-        journal__ledger_id=source.journal.ledger_id,
+    return (
+        invoices.filter(kind="invoice")
+        .exclude(pk=source.pk)
+        .annotate(party=Coalesce("customer_id", "fulfillment__order__customer_id"))
+        .filter(
+            party=party_id(source),
+            setup_id=source.setup_id,
+            journal__ledger_id=source.journal.ledger_id,
+        )
     )
 
 
@@ -142,11 +181,9 @@ def invoice_total(lines, precision):
 def write_entry(actor, company, ledger, posting_date, row, source=None):
     setup = row.setup
     line_memos = ()
+    income = row.opening.offset_account_id if row.opening_id else setup.revenue_account_id
     if row.kind == ReceivableEntry.Kind.INVOICE:
-        signed = [
-            (setup.receivable_account_id, row.amount),
-            (setup.revenue_account_id, -row.amount),
-        ]
+        signed = [(setup.receivable_account_id, row.amount), (income, -row.amount)]
     elif row.kind == ReceivableEntry.Kind.REFUND:
         signed = [(setup.receivable_account_id, row.amount), (setup.bank_account_id, -row.amount)]
     elif row.kind == ReceivableEntry.Kind.APPLICATION:
@@ -156,13 +193,9 @@ def write_entry(actor, company, ledger, posting_date, row, source=None):
         ]
         line_memos = (row.invoice.reference, row.target_invoice.reference)
     else:
-        debit = (
-            setup.revenue_account_id
-            if row.kind == ReceivableEntry.Kind.CREDIT
-            else setup.bank_account_id
-        )
+        debit = income if row.kind == ReceivableEntry.Kind.CREDIT else setup.bank_account_id
         signed = [(debit, row.amount), (setup.receivable_account_id, -row.amount)]
-    customer_name = row.fulfillment.order.customer_snapshot["name"]
+    customer_name = row.party_name
     journal = write_journal(
         actor,
         company,
@@ -209,6 +242,18 @@ def ensure_posting_date(rows, fulfillment, posting_date):
         raise LedgerConflict("Customer posting dates cannot move backwards for this fulfillment.")
 
 
+def ensure_entry_date(rows, entry, posting_date):
+    """Posting dates cannot move backwards for the document chain an entry belongs to."""
+    if entry.fulfillment_id:
+        return ensure_posting_date(rows, entry.fulfillment, posting_date)
+    refs = {ref for ref in (entry.pk, entry.invoice_id, entry.target_invoice_id) if ref}
+    if rows.filter(
+        Q(pk__in=refs) | Q(invoice_id__in=refs) | Q(target_invoice_id__in=refs),
+        journal__entry_date__gt=posting_date,
+    ).exists():
+        raise LedgerConflict("Customer posting dates cannot move backwards for this document.")
+
+
 def collection_entry(
     actor,
     company,
@@ -228,20 +273,16 @@ def collection_entry(
         posted_invoices(rows).select_related("fulfillment__order", "fulfillment__company"),
         pk=invoice_id,
     )
-    fulfillment = invoice.fulfillment
     if amount > invoice.outstanding:
         raise LedgerConflict("Collection exceeds the outstanding customer invoice balance.")
     if unique_reference and active(rows).filter(kind="collection", reference=reference).exists():
         raise LedgerConflict("This collection reference has already been recorded.")
-    if ledger.currency != company.currency or ledger.currency != fulfillment.order.currency:
-        raise ValidationError(
-            "Customer accounting requires matching company, ledger and order currency."
-        )
-    ensure_posting_date(rows, fulfillment, posting_date)
+    check_currency(ledger, company, invoice)
+    ensure_entry_date(rows, invoice, posting_date)
     return ReceivableEntry(
         company=company,
         setup=setup,
-        fulfillment=fulfillment,
+        **inherited(invoice),
         invoice=invoice,
         kind=ReceivableEntry.Kind.COLLECTION,
         reference=reference,
@@ -420,7 +461,7 @@ def collect_many(actor, company_id, client_token, customer_id, reference, alloca
             note,
             unique_reference=False,
         )
-        if str(row.fulfillment.order.customer_id) != customer_id:
+        if str(party_id(row)) != customer_id:
             raise ValidationError("Every invoice must belong to the selected customer.")
         row.client_token = uuid5(client_token, str(invoice_id))
         row.allocation_token = client_token
@@ -430,6 +471,8 @@ def collect_many(actor, company_id, client_token, customer_id, reference, alloca
 
 
 def dispatch_return_lines(invoice):
+    if not invoice.fulfillment_id:
+        raise LedgerConflict("An opening invoice has no stock dispatch to return.")
     dispatch = invoice.fulfillment.stock_document
     if not dispatch or dispatch.reversed_at:
         raise LedgerConflict("This invoice has no active stock dispatch to return.")
@@ -594,31 +637,28 @@ def settle_credit(
     if repeat:
         return repeat, False
     enabled(company)
-    invoices = posted_invoices(rows).select_related(
+    documents = posted_documents(rows).select_related(
         "fulfillment__order", "fulfillment__company", "setup"
     )
-    invoice = get_object_or_404(invoices, pk=invoice_id)
+    invoice = get_object_or_404(documents, pk=invoice_id)
     if amount > -invoice.outstanding:
         raise LedgerConflict("The amount exceeds the available invoice credit.")
     posting_date = company_day(company)
-    ensure_posting_date(rows, invoice.fulfillment, posting_date)
-    if ledger.currency != company.currency or ledger.currency != invoice.fulfillment.order.currency:
-        raise ValidationError(
-            "Customer accounting requires matching company, ledger and order currency."
-        )
+    ensure_entry_date(rows, invoice, posting_date)
+    check_currency(ledger, company, invoice)
     target = None
     if kind == ReceivableEntry.Kind.APPLICATION:
-        target = get_object_or_404(credit_targets(invoices, invoice), pk=target_id)
+        target = get_object_or_404(credit_targets(documents, invoice), pk=target_id)
         if amount > target.outstanding:
             raise LedgerConflict("Credit exceeds the destination invoice balance.")
-        ensure_posting_date(rows, target.fulfillment, posting_date)
+        ensure_entry_date(rows, target, posting_date)
         reference = number(company, "CA")
     elif active(rows).filter(kind=kind, reference=reference).exists():
         raise LedgerConflict("This refund reference has already been recorded.")
     row = ReceivableEntry(
         company=company,
         setup=invoice.setup,
-        fulfillment=invoice.fulfillment,
+        **inherited(invoice),
         invoice=invoice,
         target_invoice=target,
         kind=kind,
@@ -668,12 +708,13 @@ def reverse(actor, company_id, record_id, client_token, note):
         or active(source.credit_applications.all()).exists()
     ):
         raise LedgerConflict("Reverse active customer transactions before reversing this invoice.")
-    if source.kind in ("credit", "collection"):
+    if source.kind in ("credit", "collection") and source.invoice_id:
         check_credit_funding_reversal(rows, source.invoice_id, source.amount)
     elif source.kind == ReceivableEntry.Kind.APPLICATION:
         check_credit_funding_reversal(rows, source.target_invoice_id, source.amount)
     if (
         source.kind == ReceivableEntry.Kind.CREDIT
+        and not source.opening_id
         and active(rows)
         .filter(
             Q(created_at__gt=source.created_at) | Q(created_at=source.created_at, id__gt=source.id),
@@ -685,13 +726,17 @@ def reverse(actor, company_id, record_id, client_token, note):
     ):
         raise LedgerConflict("Reverse newer customer returns for this invoice first.")
     posting_date = company_day(company)
-    ensure_posting_date(rows, source.fulfillment, posting_date)
+    ensure_entry_date(rows, source, posting_date)
     if source.target_invoice_id:
-        ensure_posting_date(rows, source.target_invoice.fulfillment, posting_date)
+        ensure_entry_date(rows, source.target_invoice, posting_date)
     row = ReceivableEntry(
         company=company,
         setup=source.setup,
         fulfillment=source.fulfillment,
+        opening_id=source.opening_id,
+        customer_id=source.customer_id,
+        customer_name=source.customer_name,
+        document_date=source.document_date,
         invoice_id=source.invoice_id,
         target_invoice_id=source.target_invoice_id,
         stock_return_id=source.stock_return_id,

@@ -31,7 +31,7 @@ Django admin edits approval policy through the same service. Requisition records
 
 ## Isolation and contracts
 
-Five purchasing tables extend `TenantOwned`. Migration 0002 forces PostgreSQL tenant policies and composite company/document/item-unit/actor/reference relationships. The production runtime-role check now requires all 47 protected business tables. Apply migrations using the separate owner role, grant runtime access to newly created tables/sequences, then check with the restricted runtime role.
+Five purchasing tables extend `TenantOwned`. Migration 0002 forces PostgreSQL tenant policies and composite company/document/item-unit/actor/reference relationships. The production runtime-role check now requires all 48 protected business tables. Apply migrations using the separate owner role, grant runtime access to newly created tables/sequences, then check with the restricted runtime role.
 
 `manage.py export_purchasing_contract` generates `contracts/purchasing.openapi.json`; `npm run contract:generate` generates its TypeScript types alongside master data. Both CI pipelines reject contract drift, run actual PostgreSQL locking/RLS tests, and run the real browser workflow with separate requester/approver identities. SQLite development tests do not establish locking or RLS correctness.
 

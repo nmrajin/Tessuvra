@@ -14,6 +14,7 @@ Company administrators have all current company actions plus access management. 
 | work.read | Read historical work references, including when new creation is disabled |
 | work.create | Register work when the module is enabled |
 | audit.read | Read company activity |
+| receivables.import_opening | Import the customer opening-balance batch and its CSV template/preview (MFA-privileged in production) |
 | finance.export | Export trial balance, supplier/customer aging, journals, supplier documents and customer documents as CSV (with the matching read grants) |
 | inventory.export | Export stock balances as CSV (with inventory.read) |
 | orders.export | Export sales and purchase orders as CSV (with sales.read or purchasing.read) |
@@ -58,7 +59,7 @@ Recorded kinds: `login_succeeded` (after the full sign-in, including MFA when en
 
 `GET /api/v1/auth/security/events/` returns the signed-in person's own events, newest first, paginated like other lists (`kind`, `occurred_at`, `ip_address`, `user_agent`). It has no filters and no way to read another user's rows. Django admin shows a read-only list (filter by kind, search by user email) to platform superusers only; nobody can add, change or delete rows there. Deleting a user removes that user's events.
 
-Events are kept for 180 days. The Compose `maintenance` service runs `run_maintenance --watch` daily (`prune_login_buckets`, `prune_account_events` and `clearsessions`); non-Compose installations schedule `uv run --no-dev python manage.py run_maintenance` daily. Migration 0008 adds the `foundation_accountevent` table. The runtime role needs read/write access to it: `scripts/standalone-role.sh` already grants all current and future public tables, and installations with hand-managed grants must grant SELECT, INSERT, UPDATE and DELETE on that table. It is not row-level-secured, so the forty-seven protected tables and forty-nine guards are unchanged. Company-administrator reporting of members' authentication events remains open pending a privacy decision.
+Events are kept for 180 days. The Compose `maintenance` service runs `run_maintenance --watch` daily (`prune_login_buckets`, `prune_account_events` and `clearsessions`); non-Compose installations schedule `uv run --no-dev python manage.py run_maintenance` daily. Migration 0008 adds the `foundation_accountevent` table. The runtime role needs read/write access to it: `scripts/standalone-role.sh` already grants all current and future public tables, and installations with hand-managed grants must grant SELECT, INSERT, UPDATE and DELETE on that table. It is not row-level-secured, so the forty-eight protected tables and fifty-one guards are unchanged. Company-administrator reporting of members' authentication events remains open pending a privacy decision.
 
 ## Email password reset
 
@@ -84,7 +85,7 @@ uv run python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_
 
 Keep keys separate from database backups and DJANGO_SECRET_KEY, and protect their own backups. Development alone can derive an explicit development key from the Django secret. Production has no derived-key fallback. MultiFernet decrypts with the supplied older keys and encrypts new secrets with the first. Removing an old key requires a separately rehearsed re-encryption migration; configuring a new first key alone does not rewrite stored credentials.
 
-Apply migration 0004 using the owner/migration connection, grant runtime access to its new tables, then run deployment checks with the restricted runtime connection. CompanyRole and Invitation have forced tenant policies and composite company/tenant/role/issuer foreign keys. These seven access/foundation tables and three shared-master tables are part of the current runtime requirement of forty-seven protected tables and forty-nine enabled financial, stock and sales guards; see TENANCY.md. This includes purchasing, stock and accounting records; historical migration stages are listed in TENANCY.md. UserSecurity is identity control-plane data with explicit own-user service access, rather than business-table RLS.
+Apply migration 0004 using the owner/migration connection, grant runtime access to its new tables, then run deployment checks with the restricted runtime connection. CompanyRole and Invitation have forced tenant policies and composite company/tenant/role/issuer foreign keys. These seven access/foundation tables and three shared-master tables are part of the current runtime requirement of forty-eight protected tables and fifty-one enabled financial, stock and sales guards; see TENANCY.md. This includes purchasing, stock and accounting records; historical migration stages are listed in TENANCY.md. UserSecurity is identity control-plane data with explicit own-user service access, rather than business-table RLS.
 
 For initial provisioning, first create an active platform superuser, Tenant and the operator's TenantMembership in Django admin (after MFA enrollment). Create the initial administrator identity using operator tooling, then run:
 

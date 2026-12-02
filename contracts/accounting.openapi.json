@@ -1500,6 +1500,64 @@
         ],
         "type": "object"
       },
+      "CustomerOpeningCsvPreview": {
+        "properties": {
+          "credit_total": {
+            "type": "string"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningPreviewDocument"
+            },
+            "type": "array"
+          },
+          "invoice_total": {
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/ImportIssue"
+            },
+            "type": "array"
+          },
+          "net_total": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "credit_total",
+          "documents",
+          "invoice_total",
+          "issues",
+          "net_total",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "CustomerOpeningCsvUploadRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "format": "binary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "type": "object"
+      },
+      "CustomerOpeningRowKindEnum": {
+        "description": "* `invoice` - Unpaid invoice\n* `credit` - Customer credit",
+        "enum": [
+          "invoice",
+          "credit"
+        ],
+        "type": "string"
+      },
       "CustomerReturnInputRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2580,6 +2638,51 @@
         ],
         "type": "object"
       },
+      "OpeningDocumentInputRequest": {
+        "additionalProperties": false,
+        "description": "One opening row: an unpaid invoice (due date required) or a customer credit (none).",
+        "properties": {
+          "amount": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "customer_code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          },
+          "document_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "due_date": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerOpeningRowKindEnum"
+              }
+            ],
+            "default": "invoice"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "customer_code",
+          "document_date",
+          "reference"
+        ],
+        "type": "object"
+      },
       "OpeningInvoiceInputRequest": {
         "additionalProperties": false,
         "description": "One opening row: an unpaid invoice (due date required) or a supplier credit (none).",
@@ -2617,6 +2720,46 @@
           "amount",
           "reference",
           "supplier_code"
+        ],
+        "type": "object"
+      },
+      "OpeningPreviewDocument": {
+        "description": "One opening row: an unpaid invoice (due date required) or a customer credit (none).",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "customer_code": {
+            "maxLength": 32,
+            "type": "string"
+          },
+          "document_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "due_date": {
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerOpeningRowKindEnum"
+              }
+            ],
+            "default": "invoice"
+          },
+          "reference": {
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "customer_code",
+          "document_date",
+          "reference"
         ],
         "type": "object"
       },
@@ -4087,6 +4230,12 @@
             "readOnly": true,
             "type": "integer"
           },
+          "document_date": {
+            "format": "date",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "due_date": {
             "format": "date",
             "nullable": true,
@@ -4099,6 +4248,7 @@
             "type": "string"
           },
           "fulfillment_number": {
+            "nullable": true,
             "readOnly": true,
             "type": "string"
           },
@@ -4141,12 +4291,20 @@
             "readOnly": true,
             "type": "string"
           },
+          "opening_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "order_id": {
             "format": "uuid",
+            "nullable": true,
             "readOnly": true,
             "type": "string"
           },
           "order_number": {
+            "nullable": true,
             "readOnly": true,
             "type": "string"
           },
@@ -4206,6 +4364,7 @@
           "customer_address",
           "customer_name",
           "decimal_places",
+          "document_date",
           "due_date",
           "entry_date",
           "fulfillment_number",
@@ -4216,6 +4375,7 @@
           "kind",
           "lines",
           "note",
+          "opening_id",
           "order_id",
           "order_number",
           "outstanding",
@@ -4262,6 +4422,145 @@
           "apply_credit"
         ],
         "type": "string"
+      },
+      "ReceivableOpeningInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "client_token": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "control_total": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningDocumentInputRequest"
+            },
+            "type": "array"
+          },
+          "entry_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "offset_account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_token",
+          "control_total",
+          "documents",
+          "entry_date",
+          "offset_account_id",
+          "reference"
+        ],
+        "type": "object"
+      },
+      "ReceivableOpeningRead": {
+        "properties": {
+          "control_total": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "credit_count": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "credit_total": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "entry_date": {
+            "format": "date",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "readOnly": true,
+            "type": "string"
+          },
+          "invoice_count": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "invoice_total": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "readOnly": true,
+            "type": "string"
+          },
+          "offset_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountRead"
+              }
+            ],
+            "readOnly": true
+          },
+          "reference": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "control_total",
+          "credit_count",
+          "credit_total",
+          "entry_date",
+          "id",
+          "invoice_count",
+          "invoice_total",
+          "offset_account",
+          "reference"
+        ],
+        "type": "object"
+      },
+      "ReceivableOpeningStatus": {
+        "properties": {
+          "batch": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivableOpeningRead"
+              }
+            ],
+            "nullable": true
+          },
+          "blocked_reason": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "decimal_places": {
+            "type": "integer"
+          },
+          "posting_date": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "batch",
+          "blocked_reason",
+          "currency",
+          "decimal_places",
+          "posting_date"
+        ],
+        "type": "object"
       },
       "ReceivablePage": {
         "properties": {
@@ -4319,6 +4618,12 @@
             "readOnly": true,
             "type": "integer"
           },
+          "document_date": {
+            "format": "date",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "due_date": {
             "format": "date",
             "nullable": true,
@@ -4331,6 +4636,7 @@
             "type": "string"
           },
           "fulfillment_number": {
+            "nullable": true,
             "readOnly": true,
             "type": "string"
           },
@@ -4362,12 +4668,20 @@
             "readOnly": true,
             "type": "string"
           },
+          "opening_id": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "order_id": {
             "format": "uuid",
+            "nullable": true,
             "readOnly": true,
             "type": "string"
           },
           "order_number": {
+            "nullable": true,
             "readOnly": true,
             "type": "string"
           },
@@ -4407,6 +4721,7 @@
           "currency",
           "customer_name",
           "decimal_places",
+          "document_date",
           "due_date",
           "entry_date",
           "fulfillment_number",
@@ -4415,6 +4730,7 @@
           "journal_id",
           "kind",
           "note",
+          "opening_id",
           "order_id",
           "order_number",
           "outstanding",
@@ -11711,6 +12027,14 @@
           },
           {
             "in": "query",
+            "name": "opening_id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "schema": {
               "minimum": 1,
@@ -12521,6 +12845,393 @@
             "description": ""
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "receivables"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/opening/": {
+      "get": {
+        "operationId": "receivables_opening_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivableOpeningStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "receivables"
+        ]
+      },
+      "post": {
+        "operationId": "receivables_opening_import",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceivableOpeningInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceivableOpeningInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceivableOpeningInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivableOpeningRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivableOpeningRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "receivables"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/opening/csv/": {
+      "get": {
+        "operationId": "receivables_opening_csv_template",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "receivables"
+        ]
+      },
+      "post": {
+        "operationId": "receivables_opening_csv_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerOpeningCsvUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOpeningCsvPreview"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "415": {
             "content": {
               "application/json": {
                 "schema": {

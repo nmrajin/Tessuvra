@@ -563,6 +563,37 @@ class ReceivableSetup(TenantOwned):
         ]
 
 
+class ReceivableOpening(TenantOwned):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.OneToOneField(Company, on_delete=models.PROTECT)
+    setup = models.ForeignKey(ReceivableSetup, on_delete=models.PROTECT)
+    offset_account = models.ForeignKey(Account, on_delete=models.PROTECT)
+    entry_date = models.DateField()
+    reference = models.CharField(max_length=100)
+    control_total = models.DecimalField(max_digits=24, decimal_places=4)
+    invoice_count = models.PositiveSmallIntegerField()
+    credit_count = models.PositiveSmallIntegerField(default=0)
+    client_token = models.UUIDField()
+    creation_hash = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["id", "company", "tenant"], name="receivable_opening_scope"
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    control_total__gt=0,
+                    invoice_count__range=(1, 500),
+                    credit_count__range=(0, 500),
+                ),
+                name="receivable_opening_totals",
+            ),
+        ]
+
+
 class ReceivableEntry(TenantOwned):
     class Kind(models.TextChoices):
         INVOICE = "invoice", "Customer invoice"
@@ -574,7 +605,21 @@ class ReceivableEntry(TenantOwned):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
     setup = models.ForeignKey(ReceivableSetup, on_delete=models.PROTECT)
-    fulfillment = models.ForeignKey("sales.SalesFulfillment", on_delete=models.PROTECT)
+    fulfillment = models.ForeignKey(
+        "sales.SalesFulfillment", on_delete=models.PROTECT, null=True, blank=True
+    )
+    opening = models.ForeignKey(
+        ReceivableOpening,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="documents",
+    )
+    customer = models.ForeignKey(
+        "masters.Partner", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    customer_name = models.CharField(max_length=160, blank=True)
+    document_date = models.DateField(null=True, blank=True)
     invoice = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="settlements"
     )
@@ -601,6 +646,16 @@ class ReceivableEntry(TenantOwned):
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(User, on_delete=models.PROTECT)
 
+    @property
+    def party_name(self):
+        return self.customer_name or self.fulfillment.order.customer_snapshot["name"]
+
+    @property
+    def party_address(self):
+        if self.fulfillment_id:
+            return self.fulfillment.order.customer_snapshot.get("address", "")
+        return self.customer.address
+
     class Meta:
         ordering = ["-created_at", "id"]
         indexes = [
@@ -614,6 +669,32 @@ class ReceivableEntry(TenantOwned):
             ),
             models.UniqueConstraint(fields=["company", "client_token"], name="receivable_retry"),
             models.CheckConstraint(condition=Q(amount__gt=0), name="receivable_positive_amount"),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        fulfillment__isnull=False,
+                        opening__isnull=True,
+                        customer__isnull=True,
+                        customer_name="",
+                        document_date__isnull=True,
+                    )
+                    | Q(
+                        fulfillment__isnull=True,
+                        opening__isnull=False,
+                        customer__isnull=False,
+                        document_date__isnull=False,
+                        kind__in=["invoice", "credit"],
+                    )
+                    | Q(
+                        fulfillment__isnull=True,
+                        opening__isnull=True,
+                        customer__isnull=False,
+                        document_date__isnull=True,
+                        kind__in=["collection", "refund", "apply_credit"],
+                    )
+                ),
+                name="receivable_origin_scope",
+            ),
             models.CheckConstraint(
                 condition=Q(
                     kind="invoice",
@@ -635,6 +716,15 @@ class ReceivableEntry(TenantOwned):
                     invoice__isnull=False,
                     due_date__isnull=True,
                     stock_return__isnull=False,
+                    opening__isnull=True,
+                )
+                | Q(
+                    kind="credit",
+                    target_invoice__isnull=True,
+                    invoice__isnull=True,
+                    due_date__isnull=True,
+                    stock_return__isnull=True,
+                    opening__isnull=False,
                 )
                 | Q(
                     kind="refund",

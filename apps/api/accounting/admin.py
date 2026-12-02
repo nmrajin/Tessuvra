@@ -14,6 +14,7 @@ from .models import (
     PayableOpening,
     PayableSetup,
     ReceivableEntry,
+    ReceivableOpening,
     ReceivableSetup,
     StockValuationSetup,
 )
@@ -317,6 +318,32 @@ class PayableOpeningAdmin(SubledgerEntryAdmin):
     )
 
 
+@admin.register(ReceivableOpening)
+class ReceivableOpeningAdmin(SubledgerEntryAdmin):
+    action_permission = "receivables.read"
+    list_display = (
+        "company",
+        "reference",
+        "entry_date",
+        "invoice_count",
+        "credit_count",
+        "control_total",
+    )
+    search_fields = ("reference",)
+    fields = (
+        "company",
+        "setup",
+        "reference",
+        "entry_date",
+        "offset_account",
+        "invoice_count",
+        "credit_count",
+        "control_total",
+        "created_by",
+        "created_at",
+    )
+
+
 @admin.register(ReceivableSetup)
 class ReceivableSetupAdmin(WritableAdmin):
     action_permission = "finance.configure"
@@ -348,4 +375,9 @@ class ReceivableSetupAdmin(WritableAdmin):
 class ReceivableEntryAdmin(SubledgerEntryAdmin):
     action_permission = "receivables.read"
     list_display = ("reference", "kind", "amount", "created_at")
-    search_fields = ("reference", "fulfillment__number", "fulfillment__order__number")
+    search_fields = (
+        "reference",
+        "customer_name",
+        "fulfillment__number",
+        "fulfillment__order__number",
+    )

@@ -821,6 +821,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/opening/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["receivables_opening_status"];
+        put?: never;
+        post: operations["receivables_opening_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/opening/csv/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["receivables_opening_csv_template"];
+        put?: never;
+        post: operations["receivables_opening_csv_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/summary/": {
         parameters: {
             query?: never;
@@ -1477,6 +1509,24 @@ export interface components {
             /** Format: uuid */
             target_id: string;
         };
+        CustomerOpeningCsvPreview: {
+            credit_total: string;
+            documents: components["schemas"]["OpeningPreviewDocument"][];
+            invoice_total: string;
+            issues: components["schemas"]["ImportIssue"][];
+            net_total: string;
+            rows: number;
+        };
+        CustomerOpeningCsvUploadRequest: {
+            /** Format: binary */
+            file: string;
+        };
+        /**
+         * @description * `invoice` - Unpaid invoice
+         *     * `credit` - Customer credit
+         * @enum {string}
+         */
+        CustomerOpeningRowKindEnum: "invoice" | "credit";
         CustomerReturnInputRequest: {
             /** Format: uuid */
             client_token: string;
@@ -1779,6 +1829,19 @@ export interface components {
             /** Format: binary */
             file: string;
         };
+        /** @description One opening row: an unpaid invoice (due date required) or a customer credit (none). */
+        OpeningDocumentInputRequest: {
+            /** Format: decimal */
+            amount: string;
+            customer_code: string;
+            /** Format: date */
+            document_date: string;
+            /** Format: date */
+            due_date?: string | null;
+            /** @default invoice */
+            kind: components["schemas"]["CustomerOpeningRowKindEnum"];
+            reference: string;
+        };
         /** @description One opening row: an unpaid invoice (due date required) or a supplier credit (none). */
         OpeningInvoiceInputRequest: {
             /** Format: decimal */
@@ -1789,6 +1852,18 @@ export interface components {
             kind: components["schemas"]["OpeningRowKindEnum"];
             reference: string;
             supplier_code: string;
+        };
+        /** @description One opening row: an unpaid invoice (due date required) or a customer credit (none). */
+        OpeningPreviewDocument: {
+            amount: string;
+            customer_code: string;
+            /** Format: date */
+            document_date: string;
+            /** Format: date */
+            due_date?: string | null;
+            /** @default invoice */
+            kind: components["schemas"]["CustomerOpeningRowKindEnum"];
+            reference: string;
         };
         /** @description One opening row: an unpaid invoice (due date required) or a supplier credit (none). */
         OpeningPreviewInvoice: {
@@ -2197,10 +2272,12 @@ export interface components {
             readonly customer_name: string;
             readonly decimal_places: number;
             /** Format: date */
+            readonly document_date: string | null;
+            /** Format: date */
             readonly due_date: string | null;
             /** Format: date */
             readonly entry_date: string;
-            readonly fulfillment_number: string;
+            readonly fulfillment_number: string | null;
             readonly has_dispatch: boolean;
             /** Format: uuid */
             readonly id: string;
@@ -2212,8 +2289,10 @@ export interface components {
             readonly lines: components["schemas"]["InvoiceFulfillmentLine"][];
             readonly note: string;
             /** Format: uuid */
-            readonly order_id: string;
-            readonly order_number: string;
+            readonly opening_id: string | null;
+            /** Format: uuid */
+            readonly order_id: string | null;
+            readonly order_number: string | null;
             /** Format: decimal */
             readonly outstanding: string | null;
             readonly reference: string;
@@ -2246,6 +2325,42 @@ export interface components {
          * @enum {string}
          */
         ReceivableKindEnum: "invoice" | "collection" | "credit" | "refund" | "apply_credit";
+        ReceivableOpeningInputRequest: {
+            /** Format: uuid */
+            client_token: string;
+            /** Format: decimal */
+            control_total: string;
+            documents: components["schemas"]["OpeningDocumentInputRequest"][];
+            /** Format: date */
+            entry_date: string;
+            /** Format: uuid */
+            offset_account_id: string;
+            reference: string;
+        };
+        ReceivableOpeningRead: {
+            /** Format: decimal */
+            readonly control_total: string;
+            readonly credit_count: number;
+            /** Format: decimal */
+            readonly credit_total: string;
+            /** Format: date */
+            readonly entry_date: string;
+            /** Format: uuid */
+            readonly id: string;
+            readonly invoice_count: number;
+            /** Format: decimal */
+            readonly invoice_total: string;
+            readonly offset_account: components["schemas"]["AccountRead"];
+            readonly reference: string;
+        };
+        ReceivableOpeningStatus: {
+            batch: components["schemas"]["ReceivableOpeningRead"] | null;
+            blocked_reason: string;
+            currency: string;
+            decimal_places: number;
+            /** Format: date */
+            posting_date: string;
+        };
         ReceivablePage: {
             count: number;
             /** Format: uri */
@@ -2263,10 +2378,12 @@ export interface components {
             readonly customer_name: string;
             readonly decimal_places: number;
             /** Format: date */
+            readonly document_date: string | null;
+            /** Format: date */
             readonly due_date: string | null;
             /** Format: date */
             readonly entry_date: string;
-            readonly fulfillment_number: string;
+            readonly fulfillment_number: string | null;
             /** Format: uuid */
             readonly id: string;
             /** Format: uuid */
@@ -2276,8 +2393,10 @@ export interface components {
             readonly kind: components["schemas"]["ReceivableKindEnum"];
             readonly note: string;
             /** Format: uuid */
-            readonly order_id: string;
-            readonly order_number: string;
+            readonly opening_id: string | null;
+            /** Format: uuid */
+            readonly order_id: string | null;
+            readonly order_number: string | null;
             /** Format: decimal */
             readonly outstanding: string | null;
             readonly reference: string;
@@ -6096,6 +6215,7 @@ export interface operations {
                 credit_only?: boolean;
                 invoice_id?: string;
                 open_only?: boolean;
+                opening_id?: string;
                 page?: number;
                 search?: string;
             };
@@ -6562,6 +6682,248 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    receivables_opening_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivableOpeningStatus"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    receivables_opening_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceivableOpeningInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReceivableOpeningInputRequest"];
+                "multipart/form-data": components["schemas"]["ReceivableOpeningInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivableOpeningRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivableOpeningRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    receivables_opening_csv_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    receivables_opening_csv_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CustomerOpeningCsvUploadRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerOpeningCsvPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

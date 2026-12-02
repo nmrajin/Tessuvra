@@ -66,6 +66,7 @@ BOOTSTRAP_GRANTS = {
     "apply_supplier_credit": "payables.apply_credit",
     "reverse_payables": "payables.reverse",
     "read_receivables": "receivables.read",
+    "import_customer_opening": "receivables.import_opening",
     "invoice_customers": "receivables.invoice",
     "collect_receivables": "receivables.collect",
     "return_customers": "receivables.return",
