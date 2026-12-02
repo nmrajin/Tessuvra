@@ -253,7 +253,7 @@ def match_group(actor, company_id, statement_id, line_id, *, expected_version, j
     audit(
         company,
         actor,
-        "accounting.bank_group_matched",
+        "bank.group_matched",
         line,
         statement=str(statement.pk),
         journal_lines=sorted(str(row.pk) for row in rows),
@@ -281,7 +281,7 @@ def clear_group(actor, company_id, statement_id, line_id, *, expected_version):
     audit(
         company,
         actor,
-        "accounting.bank_group_cleared",
+        "bank.group_cleared",
         line,
         statement=str(statement.pk),
         journal_lines=released,

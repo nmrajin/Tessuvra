@@ -602,7 +602,21 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
                         {line.journal_number}
                       </Link>
                     )}
+                    {line.match_kind === "group" && (
+                      <span>
+                        Grouped match � {line.group_matches.length} ledger lines
+                        {" ("}
+                        {line.group_matches
+                          .map(
+                            (row) =>
+                              `${row.journal_number} ${money(row.amount)}`,
+                          )
+                          .join(", ")}
+                        {")"}
+                      </span>
+                    )}
                     {editable &&
+                      line.match_kind !== "group" &&
                       (line.journal_line_id ? (
                         <button
                           type="button"
@@ -624,7 +638,7 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
                           Find match
                         </button>
                       ))}
-                    {!line.journal_id && !editable && "Unmatched"}
+                    {line.match_kind === "none" && !editable && "Unmatched"}
                   </td>
                 </tr>
               ))}
@@ -641,7 +655,7 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
         }}
         label="transactions"
       />
-      {selected && editable && !selected.journal_line_id && (
+      {selected && editable && selected.match_kind === "none" && (
         <CandidatePanel
           key={selected.id}
           base={base}

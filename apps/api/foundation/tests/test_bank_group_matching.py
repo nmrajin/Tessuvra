@@ -87,7 +87,7 @@ def test_group_matches_deposit_then_closes_and_hides_used_lines(world):
         "20.0000",
         "30.0000",
     ]
-    event = AuditEvent.objects.get(company=company, action="accounting.bank_group_matched")
+    event = AuditEvent.objects.get(company=company, action="bank.group_matched")
     assert event.object_id == str(deposit.pk) and len(event.metadata["journal_lines"]) == 3
     candidates = client.get(path_for(company) + f"{statement.pk}/lines/{small.pk}/").data
     assert [row["id"] for row in candidates["results"]] == [str(single.pk)]
@@ -243,7 +243,7 @@ def test_clear_group_releases_lines_and_void_releases_groups(world):
     assert cleared.status_code == 200, cleared.data
     assert cleared.json()["match_kind"] == "none" and cleared.json()["version"] == 3
     assert not BankLineMatch.objects.exists()
-    assert AuditEvent.objects.filter(action="accounting.bank_group_cleared").count() == 1
+    assert AuditEvent.objects.filter(action="bank.group_cleared").count() == 1
     assert post_group(state, statement, deposit, rows).status_code == 200
     voided = client.post(
         path_for(company) + f"{statement.pk}/resolve/",
