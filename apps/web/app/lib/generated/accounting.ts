@@ -132,6 +132,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/accounts/{record_id}/activity/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["account_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/accounts/{record_id}/activity/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["account_activity_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/bank-statements/": {
         parameters: {
             query?: never;
@@ -1241,6 +1273,25 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountActivityRead: {
+            account: components["schemas"]["ActivityAccount"];
+            /** Format: decimal */
+            closing_balance: string;
+            currency: string;
+            decimal_places: number;
+            /** Format: date */
+            from: string;
+            lines: components["schemas"]["ActivityLine"][];
+            normal_balance: components["schemas"]["NormalBalanceEnum"];
+            /** Format: decimal */
+            opening_balance: string;
+            /** Format: date */
+            to: string;
+            /** Format: decimal */
+            total_credits: string;
+            /** Format: decimal */
+            total_debits: string;
+        };
         AccountCsvPreview: {
             accounts: components["schemas"]["AccountPreviewRow"][];
             issues: components["schemas"]["ImportIssue"][];
@@ -1311,6 +1362,35 @@ export interface components {
          * @enum {string}
          */
         ActionEnum: "close" | "void";
+        ActivityAccount: {
+            code: string;
+            /** Format: uuid */
+            id: string;
+            is_active: boolean;
+            kind: string;
+            name: string;
+        };
+        ActivityLine: {
+            /** Format: decimal */
+            balance: string;
+            /** Format: decimal */
+            credit: string;
+            /** Format: decimal */
+            debit: string;
+            description: string;
+            /** Format: date */
+            entry_date: string;
+            /** Format: uuid */
+            journal_id: string;
+            memo: string;
+            number: string | null;
+            origin: string;
+            reference: string;
+            /** Format: uuid */
+            reversal_id: string | null;
+            /** Format: uuid */
+            reverses_id: string | null;
+        };
         AgingAmounts: {
             /** Format: decimal */
             current: string;
@@ -2071,6 +2151,12 @@ export interface components {
             /** Format: uuid */
             receipt_line_id: string;
         };
+        /**
+         * @description * `debit` - debit
+         *     * `credit` - credit
+         * @enum {string}
+         */
+        NormalBalanceEnum: "debit" | "credit";
         OpeningCsvPreview: {
             credit_total: string;
             invoice_total: string;
@@ -3666,6 +3752,122 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    account_activity: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountActivityRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    account_activity_export: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             400: {

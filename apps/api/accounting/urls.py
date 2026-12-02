@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .account_activity import AccountActivity
 from .api import (
     AccountDetail,
     AccountList,
@@ -68,6 +69,7 @@ from .receivables_api import (
     ServiceCredit,
 )
 from .report_exports import (
+    AccountActivityExport,
     CustomerAgingExport,
     CustomerStatementExport,
     SupplierAgingExport,
@@ -161,6 +163,8 @@ urlpatterns = [
     path(prefix + "accounts/csv/", AccountCsv.as_view()),
     path(prefix + "accounts/import/", AccountImport.as_view()),
     path(prefix + "accounts/<uuid:record_id>/", AccountDetail.as_view()),
+    path(prefix + "accounts/<uuid:record_id>/activity/", AccountActivity.as_view()),
+    path(prefix + "accounts/<uuid:record_id>/activity/export/", AccountActivityExport.as_view()),
     path(prefix + "accounting-periods/", PeriodList.as_view()),
     path(prefix + "accounting-periods/<uuid:record_id>/", PeriodDetail.as_view()),
     path(prefix + "accounting-periods/<uuid:record_id>/state/", PeriodState.as_view()),

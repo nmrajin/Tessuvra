@@ -16,6 +16,11 @@ from foundation.csv_export import (
 from foundation.services import audit
 from masters.api import ERRORS
 
+from .account_activity import (
+    AccountActivityRead,
+    account_activity_report,
+)
+from .account_activity import query_parameters as activity_parameters
 from .api import TrialRead, trial_report
 from .payables_api import SupplierAgingRead, supplier_aging_report
 from .receivables_api import CustomerAgingRead, customer_aging_report
@@ -237,3 +242,80 @@ class SupplierStatementExport(CsvExportView):
         require_permission(request.user, company_id, "finance.export")
         with supplier_statement_report(request.user, company_id, raw) as (member, supplier, data):
             return statement_csv(request, member, supplier, data, SupplierStatementRead, "supplier")
+
+
+class AccountActivityExport(CsvExportView):
+    @extend_schema(
+        operation_id="account_activity_export",
+        parameters=activity_parameters(),
+        responses=RESPONSES,
+    )
+    def get(self, request, company_id, record_id):
+        raw = request.query_params.dict()
+        require_permission(request.user, company_id, "finance.export")
+        with account_activity_report(request.user, company_id, record_id, raw) as (
+            member,
+            account,
+            payload,
+        ):
+            data = AccountActivityRead(payload).data
+            lead = [account.code, account.name, data["currency"]]
+            day_from, day_to = data["from"], data["to"]
+            blank = ["", "", "", "", "", ""]
+            body = [[*lead, day_from, "Opening balance", *blank, data["opening_balance"]]]
+            body += [
+                [
+                    *lead,
+                    line["entry_date"],
+                    line["number"] or "",
+                    line["origin"],
+                    line["reference"],
+                    line["description"],
+                    line["memo"],
+                    line["debit"],
+                    line["credit"],
+                    line["balance"],
+                ]
+                for line in data["lines"]
+            ]
+            body.append(
+                [
+                    *lead,
+                    day_to,
+                    "Closing balance",
+                    "",
+                    "",
+                    "",
+                    "",
+                    data["total_debits"],
+                    data["total_credits"],
+                    data["closing_balance"],
+                ]
+            )
+            audit(
+                member.company,
+                request.user,
+                "accounting.report_exported",
+                member.company,
+                report="account_activity",
+                account_id=str(account.pk),
+                date_from=day_from,
+                date_to=day_to,
+                rows=len(data["lines"]),
+            )
+            header = [
+                "Account code",
+                "Account name",
+                "Currency",
+                "Date",
+                "Journal",
+                "Origin",
+                "Reference",
+                "Description",
+                "Memo",
+                "Debit",
+                "Credit",
+                "Balance",
+            ]
+            safe = re.sub(r"[^A-Za-z0-9._-]", "-", account.code)
+            return csv_response(f"tessuvra-account-{safe}-{day_to}.csv", header, body)
