@@ -376,3 +376,17 @@ def test_deleting_a_user_in_admin_is_not_blocked_by_read_only_events(world):
         assert client.post(url, {"post": "yes"}).status_code == 302
     assert not User.objects.filter(pk=target.pk).exists()
     assert not AccountEvent.objects.filter(user_id=target.pk).exists()
+
+
+def test_mfa_failures_stop_being_recorded_once_the_factor_is_locked(world):
+    owner = world[0]
+    totp, _ = enroll(owner)
+    client = APIClient()
+    login(client, owner)
+    url = AUTH + "mfa/verify/"
+    for _ in range(8):
+        assert client.post(url, {"code": "000000"}, format="json").status_code == 403
+    assert kinds(owner) == {Kind.MFA_FAILED: 5}
+    good = client.post(url, {"code": totp.at(time.time() + 30)}, format="json")
+    assert good.status_code == 403
+    assert kinds(owner) == {Kind.MFA_FAILED: 5}

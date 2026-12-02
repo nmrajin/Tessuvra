@@ -151,11 +151,14 @@ def confirm_enrollment(user, code, request=None):
 def verify_factor(user, code, request=None):
     with transaction.atomic():
         security = UserSecurity.objects.select_for_update().get(user=user)
+        locked = bool(security.locked_until and security.locked_until > timezone.now())
         valid = bool(security.confirmed_at) and consume_code(security, code)
         if valid and is_recovery_code(code):
             record_account_event(user, AccountEvent.Kind.RECOVERY_CODE_USED, request)
     if not valid:
-        record_account_event(user, AccountEvent.Kind.MFA_FAILED, request)
+        # Attempts rejected by an active lockout are not evaluated, so they add no rows.
+        if not locked:
+            record_account_event(user, AccountEvent.Kind.MFA_FAILED, request)
         raise PermissionDenied(
             "Code invalid, already used, or temporarily locked. Try again later."
         )
