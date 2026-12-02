@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/sales-orders/csv/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sales_orders_csv_template"];
+        put?: never;
+        post: operations["sales_orders_csv_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/sales-orders/export/": {
         parameters: {
             query?: never;
@@ -30,6 +46,22 @@ export interface paths {
         get: operations["sales_orders_list_export"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/sales-orders/import/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sales_orders_import"];
         delete?: never;
         options?: never;
         head?: never;
@@ -232,6 +264,10 @@ export interface components {
         FulfillmentReverseInputRequest: {
             reason: string;
         };
+        ImportIssue: {
+            line: number;
+            message: string;
+        };
         ReservationInputRequest: {
             /** Format: uuid */
             client_token: string;
@@ -279,6 +315,28 @@ export interface components {
             reason: string;
             version: number;
         };
+        SalesCsvPreview: {
+            currency: string;
+            header_errors: string[];
+            issues: components["schemas"]["ImportIssue"][];
+            lines: components["schemas"]["SalesPreviewLine"][];
+            rows: number;
+            total: string;
+            valid: boolean;
+        };
+        SalesCsvRowRequest: {
+            item_code: string;
+            quantity: string;
+            unit_price: string;
+        };
+        SalesCsvUploadRequest: {
+            /** Format: uuid */
+            customer_id: string;
+            /** Format: binary */
+            file: string;
+            note?: string;
+            reference?: string;
+        };
         SalesFulfillmentPage: {
             count: number;
             /** Format: uri */
@@ -286,6 +344,17 @@ export interface components {
             /** Format: uri */
             previous: string | null;
             results: components["schemas"]["FulfillmentRead"][];
+        };
+        SalesImportInputRequest: {
+            /** Format: uuid */
+            client_token: string;
+            /** Format: uuid */
+            customer_id: string;
+            lines: components["schemas"]["SalesCsvRowRequest"][];
+            /** @default  */
+            note: string;
+            /** @default  */
+            reference: string;
         };
         SalesItemSnapshot: {
             item_code: string;
@@ -378,6 +447,16 @@ export interface components {
             /** Format: decimal */
             readonly total: string;
             readonly version: number;
+        };
+        SalesPreviewLine: {
+            amount: string | null;
+            errors: string[];
+            item_code: string;
+            item_name: string;
+            line: number;
+            quantity: string | null;
+            unit_code: string;
+            unit_price: string | null;
         };
         SalesReservationPage: {
             count: number;
@@ -537,6 +616,142 @@ export interface operations {
             };
         };
     };
+    sales_orders_csv_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+        };
+    };
+    sales_orders_csv_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SalesCsvUploadRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesCsvPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+        };
+    };
     sales_orders_list_export: {
         parameters: {
             query?: {
@@ -557,6 +772,82 @@ export interface operations {
                 };
                 content: {
                     "text/csv": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundationError"];
+                };
+            };
+        };
+    };
+    sales_orders_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesImportInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SalesImportInputRequest"];
+                "multipart/form-data": components["schemas"]["SalesImportInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesOrderRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesOrderRead"];
                 };
             };
             400: {
