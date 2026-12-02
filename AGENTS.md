@@ -28,7 +28,7 @@ This repository is an independent React Router/Vite + Django/DRF product. The le
 
 - Opt-in stock valuation uses accounting.valuation within the company-locked stock command. Preserve standard activation for clean history, complete and immutable historical cutover, fixed account mappings, per-warehouse average costs, cumulative return clearing, exact source reversals and atomic stock/value/journal rollback. Require 48 forced-policy tables and fifty-one enabled guards. See docs/STOCK_VALUATION.md.
 
-- Opening stock and count adjustments use purchasing.stock_corrections. Preserve the last-movement check, reserved quantities, explicit opening equity and cost, and linked quantity and value reversals. See docs/STOCK_CONTROL.md.
+- Opening stock and count adjustments use purchasing.stock_corrections. Preserve the last-movement check, reserved quantities, explicit opening equity and cost, and linked quantity and value reversals. The bulk CSV import (up to 500 rows) posts each row through the same command in one all-or-nothing transaction with retry tokens derived from the import token. See docs/STOCK_CONTROL.md.
 
 - Supplier accounting uses accounting.payables. Unmatched supplier bills need their own payables.post_unmatched grant and an active expense account. Keep company locking, source matching, actor-bound retries, controlled journals, positive payment limits, append-only reversals and linked-document correction order. Opening supplier credits share the single opening batch and its net control total, fund applications and refunds up to their unapplied balance, and reverse only after those settlements. See docs/PAYABLES.md.
 

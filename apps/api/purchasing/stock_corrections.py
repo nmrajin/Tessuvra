@@ -1,16 +1,19 @@
 """Post documented opening stock and physical count differences under the company lock."""
 
 from decimal import Decimal, localcontext
+from uuid import UUID, uuid5
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404
 
 from accounting.models import Account, StockValuationSetup
 from accounting.services import money, text
 from accounting.valuation import post_stock
 from foundation.access import require_permission
+from foundation.models import Company
 from foundation.services import audit
 from masters.models import Item
 
@@ -21,6 +24,7 @@ from .services import RequisitionConflict, lock_company
 
 GRANTS = {"opening": "inventory.opening", "count": "inventory.count"}
 COUNTERS = {"opening": "OB", "count": "SC"}
+MAX_OPENING_IMPORT = 500
 
 
 def bucket_movements(company_id, warehouse_id, item_id):
@@ -154,6 +158,7 @@ def post_correction(
     reason,
     reference="",
     offset_account_id=None,
+    import_token=None,
 ):
     if kind not in GRANTS:
         raise ValidationError("Choose opening stock or a physical count adjustment.")
@@ -171,7 +176,7 @@ def post_correction(
             "warehouse": warehouse_id,
             "lines": {
                 key: {
-                    "last": line["last"],
+                    "last": "import" if import_token else line["last"],
                     "counted": format(line["counted"], ".6f"),
                     "entered": format(line["entered"], ".4f")
                     if line["entered"] is not None
@@ -182,6 +187,7 @@ def post_correction(
             "offset": offset_account_id,
             "reason": reason,
             "reference": reference,
+            **({"import": str(import_token)} if import_token else {}),
         },
     )
     docs = StockDocument.objects.filter(company=company)
@@ -227,6 +233,7 @@ def post_correction(
         reference=reference,
         created_by=actor,
         offset_account_id=offset_account_id,
+        import_token=import_token,
     )
     for line in entries:
         line.document = row
@@ -267,3 +274,182 @@ def check_correction_reversal(row):
             raise RequisitionConflict(
                 "Reverse later active movements for these warehouse items first."
             )
+
+
+def plan_opening_rows(company, rows, setup, *, check_state=True):
+    """Validate (line, row) pairs against current stock without writing anything.
+
+    Returns (results, plans): one result per row with its errors, and one plan per valid row.
+    A replay passes check_state=False so already-posted buckets and later deactivations do not
+    hide the stored documents.
+    """
+    places = setup.ledger.decimal_places if setup else None
+    wanted = {str(row.get("warehouse_code", "")).strip().lower() for _, row in rows}
+    warehouses = {
+        found.code.lower(): found
+        for found in Warehouse.objects.annotate(folded=Lower("code")).filter(
+            company=company, folded__in=wanted, **({"is_active": True} if check_state else {})
+        )
+    }
+    wanted = {str(row.get("item_code", "")).strip().lower() for _, row in rows}
+    items = {
+        found.code.lower(): found
+        for found in Item.objects.annotate(folded=Lower("code"))
+        .filter(
+            company=company,
+            folded__in=wanted,
+            kind="stock",
+            **({"is_active": True, "base_unit__is_active": True} if check_state else {}),
+        )
+        .select_related("base_unit")
+    }
+    results, plans, seen = [], [], set()
+    for line, row in rows:
+        errors = []
+        warehouse = warehouses.get(str(row.get("warehouse_code", "")).strip().lower())
+        item = items.get(str(row.get("item_code", "")).strip().lower())
+        if not warehouse:
+            errors.append("Use an active warehouse code from this company.")
+        if not item:
+            errors.append("Use an active stock item code with an active base unit.")
+        quantity = value = None
+        try:
+            with localcontext() as context:
+                context.prec = 50
+                quantity = decimal_value(row.get("quantity"), 6, Decimal("1e12"))
+                if item and quantity != quantity.quantize(
+                    Decimal(1).scaleb(-item.base_unit.decimal_places)
+                ):
+                    raise ValidationError(
+                        f"{item.code} allows {item.base_unit.decimal_places} decimal places."
+                    )
+        except ValidationError as error:
+            errors.extend(error.messages)
+        raw_value = row.get("value")
+        if setup is None:
+            if raw_value is not None:
+                errors.append("Leave the value empty when stock valuation is not active.")
+        elif raw_value is None:
+            errors.append("Enter the total value of the opening units.")
+        else:
+            try:
+                value = money(raw_value, places)
+            except ValidationError as error:
+                errors.extend(error.messages)
+        last = None
+        if warehouse and item:
+            if (warehouse.pk, item.pk) in seen:
+                errors.append("This warehouse and item already appear earlier in the file.")
+            seen.add((warehouse.pk, item.pk))
+            if check_state:
+                movements = bucket_movements(company.pk, warehouse.pk, item.pk)
+                last, before = movement_snapshot(movements)
+                if before or not opening_allowed(movements):
+                    errors.append("This item already has stock history in this warehouse.")
+        results.append(
+            {
+                "line": line,
+                "warehouse_code": warehouse.code if warehouse else str(row.get("warehouse_code")),
+                "item_code": item.code if item else str(row.get("item_code")),
+                "quantity": format(quantity, ".6f") if quantity is not None else None,
+                "value": format(value, f".{places}f") if value is not None else None,
+                "errors": errors,
+            }
+        )
+        if not errors:
+            plans.append((warehouse, item, quantity, value, last))
+    return results, plans
+
+
+def preview_opening_rows(actor, company_id, rows):
+    """Report per-row problems and the valuation requirement for an opening stock file."""
+    for permission in (GRANTS["opening"], "inventory.read", "catalog.read"):
+        require_permission(actor, company_id, permission)
+    company = get_object_or_404(Company.objects, pk=company_id, is_active=True)
+    enabled(company, "inventory")
+    setup = valuation_setup(company_id)
+    if setup:
+        require_permission(actor, company_id, "finance.read")
+    results, _ = plan_opening_rows(company, rows, setup)
+    return results, setup
+
+
+def opening_row_token(client_token, warehouse, item):
+    return uuid5(client_token, f"{warehouse.pk}:{item.pk}")
+
+
+@transaction.atomic
+def import_opening_stock(actor, company_id, client_token, rows, offset_account_id=None):
+    """Post every row as its own opening document, or none of them, under one company lock."""
+    company = lock_company(actor, company_id, GRANTS["opening"])
+    for permission in ("inventory.read", "catalog.read"):
+        require_permission(actor, company_id, permission)
+    if not isinstance(rows, (list, tuple)) or not 1 <= len(rows) <= MAX_OPENING_IMPORT:
+        raise ValidationError(f"Import 1 to {MAX_OPENING_IMPORT} opening stock rows.")
+    client_token = UUID(str(client_token))
+    offset_account_id = identifier(offset_account_id)
+    numbered = list(enumerate(rows, 1))
+    docs = StockDocument.objects.filter(company=company, import_token=client_token)
+    replay = docs.exists()
+    enabled(company, "inventory")
+    setup = valuation_setup(company_id)
+    if setup:
+        require_permission(actor, company_id, "finance.read")
+    if not replay:
+        if bool(offset_account_id) != bool(setup):
+            raise ValidationError("Select an opening equity account only for valued opening stock.")
+        if offset_account_id:
+            get_object_or_404(
+                Account.objects,
+                company=company,
+                pk=offset_account_id,
+                kind="equity",
+                is_active=True,
+            )
+    results, plans = plan_opening_rows(company, numbered, setup, check_state=not replay)
+    failed = [result for result in results if result["errors"]]
+    if failed and replay:
+        raise RequisitionConflict("This import token was already used with different content.")
+    if failed:
+        messages = [f"Row {r['line']}: {message}" for r in failed for message in r["errors"]]
+        if len(messages) > 100:
+            messages = [*messages[:100], f"{len(messages) - 100} more problems not shown."]
+        raise ValidationError({"rows": messages})
+    if replay:
+        tokens = {opening_row_token(client_token, warehouse, item) for warehouse, item, *_ in plans}
+        if tokens != set(docs.values_list("client_token", flat=True)):
+            raise RequisitionConflict("This import token was already used with different content.")
+    posted = []
+    created = False
+    for warehouse, item, quantity, value, last in plans:
+        line = {
+            "item_id": str(item.pk),
+            "expected_movement_id": str(last) if last else None,
+            "counted_quantity": format(quantity, "f"),
+        }
+        if value is not None:
+            line["entered_value"] = format(value, "f")
+        row, new = post_correction(
+            actor,
+            company_id,
+            "opening",
+            opening_row_token(client_token, warehouse, item),
+            warehouse.pk,
+            [line],
+            "Opening stock import",
+            f"Import {client_token}",
+            offset_account_id,
+            import_token=client_token,
+        )
+        posted.append(row)
+        created = created or new
+    if created:
+        audit(
+            company,
+            actor,
+            "inventory.opening_imported",
+            company,
+            count=len(posted),
+            import_token=str(client_token),
+        )
+    return posted, created

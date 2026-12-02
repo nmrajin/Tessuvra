@@ -20,6 +20,8 @@ from .fulfillment_api import (
     WarehouseList,
 )
 from .inventory_api import (
+    OpeningStockCsv,
+    OpeningStockImport,
     ReceiptReturnSource,
     StockCorrections,
     StockDocumentDetail,
@@ -56,6 +58,8 @@ urlpatterns += [
 urlpatterns += [
     path(prefix + "stock-documents/", StockDocumentList.as_view()),
     path(prefix + "stock-corrections/", StockCorrections.as_view()),
+    path(prefix + "stock-corrections/opening/csv/", OpeningStockCsv.as_view()),
+    path(prefix + "stock-corrections/opening/import/", OpeningStockImport.as_view()),
     path(prefix + "stock-documents/<uuid:record_id>/", StockDocumentDetail.as_view()),
     path(prefix + "stock-documents/<uuid:record_id>/reverse/", StockDocumentReverse.as_view()),
     path(

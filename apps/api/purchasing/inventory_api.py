@@ -2,12 +2,15 @@ from decimal import Decimal
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
+from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from foundation.access import require_permission
 from foundation.api import StrictInput, TenantAPIView
+from foundation.csv_import import ImportIssue, csv_rows, csv_template
 from masters.api import ERRORS, page_schema
 from masters.models import Item
 
@@ -16,10 +19,13 @@ from .fulfillment_api import ListQuery, inputs, paginate, params
 from .inventory import post_document, returned_quantities, reverse_document
 from .models import GoodsReceipt, StockDocument, StockDocumentLine, Warehouse
 from .stock_corrections import (
+    MAX_OPENING_IMPORT,
     bucket_movements,
+    import_opening_stock,
     movement_snapshot,
     opening_allowed,
     post_correction,
+    preview_opening_rows,
     valuation_setup,
 )
 
@@ -254,6 +260,122 @@ class StockCorrections(TenantAPIView):
         )
         row = documents(company_id).prefetch_related("entries__warehouse").get(pk=row.pk)
         return Response(StockDocumentRead(row).data, status=201 if created else 200)
+
+
+class OpeningStockRowInput(StrictInput, serializers.Serializer):
+    warehouse_code = serializers.CharField(max_length=32)
+    item_code = serializers.CharField(max_length=32)
+    quantity = serializers.DecimalField(
+        max_digits=18, decimal_places=6, min_value=Decimal(".000001")
+    )
+    value = serializers.DecimalField(
+        max_digits=24, decimal_places=4, min_value=Decimal(0), required=False, allow_null=True
+    )
+
+
+class OpeningStockImportInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    equity_account_id = serializers.UUIDField(default=None, allow_null=True)
+    rows = OpeningStockRowInput(many=True, min_length=1, max_length=MAX_OPENING_IMPORT)
+
+
+class OpeningStockCsvUpload(StrictInput, serializers.Serializer):
+    file = serializers.FileField(max_length=255)
+
+
+class OpeningStockPreviewRow(serializers.Serializer):
+    line = serializers.IntegerField()
+    warehouse_code = serializers.CharField()
+    item_code = serializers.CharField()
+    quantity = serializers.CharField(allow_null=True)
+    value = serializers.CharField(allow_null=True)
+    errors = serializers.ListField(child=serializers.CharField())
+
+
+class OpeningStockCsvPreview(serializers.Serializer):
+    rows = serializers.IntegerField()
+    valid = serializers.BooleanField()
+    valuation_active = serializers.BooleanField()
+    currency = serializers.CharField(allow_null=True)
+    decimal_places = serializers.IntegerField(allow_null=True)
+    lines = OpeningStockPreviewRow(many=True)
+    issues = ImportIssue(many=True)
+
+
+class OpeningStockImportRead(serializers.Serializer):
+    import_token = serializers.UUIDField()
+    count = serializers.IntegerField()
+    documents = StockDocumentRead(many=True)
+
+
+class OpeningStockCsv(TenantAPIView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        operation_id="stock_opening_csv_template",
+        responses={(200, "text/csv"): OpenApiTypes.BINARY, **ERRORS},
+    )
+    def get(self, request, company_id):
+        require_permission(request.user, company_id, "inventory.opening")
+        return csv_template(OpeningStockRowInput, "tessuvra-opening-stock-template.csv")
+
+    @extend_schema(
+        operation_id="stock_opening_csv_preview",
+        request=OpeningStockCsvUpload,
+        responses={200: OpeningStockCsvPreview, 415: ERRORS[400], **ERRORS},
+    )
+    def post(self, request, company_id):
+        require_permission(request.user, company_id, "inventory.opening")
+        upload = inputs(OpeningStockCsvUpload, request)
+        count, rows, issues = csv_rows(
+            upload["file"], OpeningStockRowInput, max_rows=MAX_OPENING_IMPORT
+        )
+        lines, setup = preview_opening_rows(request.user, company_id, rows)
+        issues.extend(
+            {"line": line["line"], "message": message}
+            for line in lines
+            for message in line["errors"]
+        )
+        result = {
+            "rows": count,
+            "valid": not issues,
+            "valuation_active": setup is not None,
+            "currency": setup.ledger.currency if setup else None,
+            "decimal_places": setup.ledger.decimal_places if setup else None,
+            "lines": lines,
+            "issues": sorted(issues, key=lambda issue: issue["line"]),
+        }
+        return Response(OpeningStockCsvPreview(result).data)
+
+
+class OpeningStockImport(TenantAPIView):
+    @extend_schema(
+        operation_id="stock_opening_import",
+        request=OpeningStockImportInput,
+        responses={201: OpeningStockImportRead, 200: OpeningStockImportRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        require_permission(request.user, company_id, "inventory.read")
+        data = inputs(OpeningStockImportInput, request)
+        posted, created = import_opening_stock(
+            request.user,
+            company_id,
+            data["client_token"],
+            data["rows"],
+            data["equity_account_id"],
+        )
+        rows = documents(company_id).prefetch_related("entries__warehouse")
+        rows = rows.filter(pk__in=[row.pk for row in posted]).order_by("number")
+        return Response(
+            OpeningStockImportRead(
+                {
+                    "import_token": data["client_token"],
+                    "count": len(posted),
+                    "documents": rows,
+                }
+            ).data,
+            status=201 if created else 200,
+        )
 
 
 class StockDocumentDetail(TenantAPIView):

@@ -260,6 +260,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-corrections/opening/csv/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stock_opening_csv_template"];
+        put?: never;
+        post: operations["stock_opening_csv_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-corrections/opening/import/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stock_opening_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-documents/": {
         parameters: {
             query?: never;
@@ -431,6 +463,10 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        ImportIssue: {
+            line: number;
+            message: string;
+        };
         ItemSnapshot: {
             decimal_places?: number;
             item_code?: string;
@@ -480,6 +516,48 @@ export interface components {
             readonly stock_document_number: string | null;
             readonly unit_code: string;
             readonly warehouse_code: string;
+        };
+        OpeningStockCsvPreview: {
+            currency: string | null;
+            decimal_places: number | null;
+            issues: components["schemas"]["ImportIssue"][];
+            lines: components["schemas"]["OpeningStockPreviewRow"][];
+            rows: number;
+            valid: boolean;
+            valuation_active: boolean;
+        };
+        OpeningStockCsvUploadRequest: {
+            /** Format: binary */
+            file: string;
+        };
+        OpeningStockImportInputRequest: {
+            /** Format: uuid */
+            client_token: string;
+            /** Format: uuid */
+            equity_account_id?: string | null;
+            rows: components["schemas"]["OpeningStockRowInputRequest"][];
+        };
+        OpeningStockImportRead: {
+            count: number;
+            documents: components["schemas"]["StockDocumentRead"][];
+            /** Format: uuid */
+            import_token: string;
+        };
+        OpeningStockPreviewRow: {
+            errors: string[];
+            item_code: string;
+            line: number;
+            quantity: string | null;
+            value: string | null;
+            warehouse_code: string;
+        };
+        OpeningStockRowInputRequest: {
+            item_code: string;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            value?: string | null;
+            warehouse_code: string;
         };
         OrderInputRequest: {
             /** @default  */
@@ -2268,6 +2346,194 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockDocumentRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_opening_csv_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_opening_csv_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["OpeningStockCsvUploadRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningStockCsvPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_opening_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningStockImportInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["OpeningStockImportInputRequest"];
+                "multipart/form-data": components["schemas"]["OpeningStockImportInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningStockImportRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningStockImportRead"];
                 };
             };
             400: {

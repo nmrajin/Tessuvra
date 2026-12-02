@@ -437,6 +437,7 @@ class StockDocument(TenantOwned):
     number = models.CharField(max_length=32)
     client_token = models.UUIDField()
     creation_hash = models.CharField(max_length=64)
+    import_token = models.UUIDField(null=True, blank=True, db_index=True)
     reason = models.CharField(max_length=1000)
     reference = models.CharField(max_length=160, blank=True)
     receipt = models.ForeignKey(GoodsReceipt, null=True, blank=True, on_delete=models.PROTECT)
