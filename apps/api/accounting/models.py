@@ -385,6 +385,9 @@ class PayableEntry(TenantOwned):
         PayableOpening, on_delete=models.PROTECT, null=True, blank=True, related_name="bills"
     )
     has_matches = models.BooleanField(default=False)
+    expense_account = models.ForeignKey(
+        Account, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
     bill = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="settlements"
     )
@@ -428,7 +431,7 @@ class PayableEntry(TenantOwned):
             ),
             models.CheckConstraint(
                 condition=(
-                    Q(opening__isnull=True, receipt__isnull=False)
+                    Q(opening__isnull=True, receipt__isnull=False, expense_account__isnull=True)
                     | Q(
                         kind="bill",
                         opening__isnull=False,
@@ -436,11 +439,22 @@ class PayableEntry(TenantOwned):
                         has_matches=False,
                         accrual=0,
                         service_cost=0,
+                        expense_account__isnull=True,
+                    )
+                    | Q(
+                        kind="bill",
+                        opening__isnull=True,
+                        receipt__isnull=True,
+                        has_matches=False,
+                        accrual=0,
+                        service_cost=0,
+                        expense_account__isnull=False,
                     )
                     | Q(
                         kind__in=["payment", "refund", "apply_credit"],
                         opening__isnull=True,
                         receipt__isnull=True,
+                        expense_account__isnull=True,
                     )
                 ),
                 name="payable_receipt_or_opening",

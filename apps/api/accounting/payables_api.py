@@ -47,6 +47,7 @@ from .payables import (
     pending_returns,
     post,
     post_matched_bill,
+    post_unmatched_bill,
     reverse,
     settle_credit,
     source_cost,
@@ -135,6 +136,16 @@ class MatchedBillInput(StrictInput, serializers.Serializer):
     lines = MatchedLineInput(many=True, min_length=1, max_length=50)
 
 
+class UnmatchedBillInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    supplier_id = serializers.UUIDField()
+    reference = serializers.CharField(max_length=100)
+    amount = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(".0001"))
+    due_date = serializers.DateField()
+    expense_account_id = serializers.UUIDField()
+    note = serializers.CharField(max_length=1000, default="", allow_blank=True)
+
+
 class OpeningInvoiceInput(StrictInput, serializers.Serializer):
     supplier_code = serializers.CharField(max_length=32)
     reference = serializers.CharField(max_length=100)
@@ -205,6 +216,7 @@ class PayableRead(serializers.ModelSerializer):
     )
     number = serializers.CharField(source="journal.number", read_only=True)
     receipt_number = serializers.CharField(source="receipt.number", read_only=True, allow_null=True)
+    expense_account = AccountRead(read_only=True, allow_null=True)
     journal_id = serializers.UUIDField(read_only=True)
     receipt_id = serializers.UUIDField(read_only=True, allow_null=True)
     opening_id = serializers.UUIDField(read_only=True, allow_null=True)
@@ -230,6 +242,7 @@ class PayableRead(serializers.ModelSerializer):
             "receipt_id",
             "receipt_number",
             "opening_id",
+            "expense_account",
             "has_matches",
             "bill_id",
             "target_bill_id",
@@ -328,7 +341,9 @@ def setup_rows(company_id):
 
 
 def details(rows, company_id):
-    return rows.select_related("journal__ledger", "reversal", "receipt").annotate(
+    return rows.select_related(
+        "journal__ledger", "reversal", "receipt", "expense_account"
+    ).annotate(
         outstanding=Case(
             When(
                 kind="bill",
@@ -422,6 +437,20 @@ class MatchedBillView(TenantAPIView):
         authorize(request.user, company_id)
         row, created = post_matched_bill(
             request.user, company_id, **validate(MatchedBillInput, request.data)
+        )
+        return posting_response(company_id, row, created)
+
+
+class UnmatchedBillView(TenantAPIView):
+    @extend_schema(
+        operation_id="payables_unmatched_bill_create",
+        request=UnmatchedBillInput,
+        responses={200: PayableRead, 201: PayableRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        authorize(request.user, company_id)
+        row, created = post_unmatched_bill(
+            request.user, company_id, **validate(UnmatchedBillInput, request.data)
         )
         return posting_response(company_id, row, created)
 

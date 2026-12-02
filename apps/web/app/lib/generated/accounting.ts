@@ -485,6 +485,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/unmatched-bills/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["payables_unmatched_bill_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/{record_id}/": {
         parameters: {
             query?: never;
@@ -1548,6 +1564,7 @@ export interface components {
             readonly due_date: string | null;
             /** Format: date */
             readonly entry_date: string;
+            readonly expense_account: components["schemas"]["AccountRead"] | null;
             readonly has_matches: boolean;
             /** Format: uuid */
             readonly id: string;
@@ -1672,6 +1689,7 @@ export interface components {
             readonly due_date: string | null;
             /** Format: date */
             readonly entry_date: string;
+            readonly expense_account: components["schemas"]["AccountRead"] | null;
             readonly has_matches: boolean;
             /** Format: uuid */
             readonly id: string;
@@ -2183,6 +2201,21 @@ export interface components {
             readonly kind: components["schemas"]["FinanceAccountKindEnum"];
             readonly name: string;
             readonly version: number;
+        };
+        UnmatchedBillInputRequest: {
+            /** Format: decimal */
+            amount: string;
+            /** Format: uuid */
+            client_token: string;
+            /** Format: date */
+            due_date: string;
+            /** Format: uuid */
+            expense_account_id: string;
+            /** @default  */
+            note: string;
+            reference: string;
+            /** Format: uuid */
+            supplier_id: string;
         };
         ValuationEnvelope: {
             has_stock_history: boolean;
@@ -4764,6 +4797,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayableSummaryRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payables_unmatched_bill_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnmatchedBillInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["UnmatchedBillInputRequest"];
+                "multipart/form-data": components["schemas"]["UnmatchedBillInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayableRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayableRead"];
                 };
             };
             400: {

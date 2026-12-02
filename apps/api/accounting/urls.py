@@ -40,6 +40,7 @@ from .payables_api import (
     SupplierAging,
     SupplierCreditApplication,
     SupplierRefund,
+    UnmatchedBillView,
 )
 from .receivables_api import (
     BillableFulfillments,
@@ -93,6 +94,7 @@ urlpatterns = [
     path(prefix + "payable-setup/", PayableSetupView.as_view()),
     path(prefix + "payables/", PayableList.as_view()),
     path(prefix + "payables/matched-bills/", MatchedBillView.as_view()),
+    path(prefix + "payables/unmatched-bills/", UnmatchedBillView.as_view()),
     path(prefix + "payables/opening/", PayableOpeningView.as_view()),
     path(prefix + "payables/opening/csv/", PayableOpeningCsvView.as_view()),
     path(prefix + "payables/receipts/", BillableReceipts.as_view()),

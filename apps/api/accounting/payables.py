@@ -20,6 +20,7 @@ from django.shortcuts import get_object_or_404
 
 from foundation.access import require_permission
 from foundation.services import audit
+from masters.models import Partner
 from purchasing.models import GoodsReceipt, ReceiptLine, StockDocument
 
 from .models import (
@@ -280,6 +281,11 @@ def pending_returns(bill):
 
 def journal_lines(row, clearing):
     if row.kind == "bill":
+        if row.expense_account_id:
+            return [
+                (row.expense_account_id, row.amount),
+                (row.setup.payable_account_id, -row.amount),
+            ]
         if row.opening_id:
             return [
                 (row.opening.offset_account_id, row.amount),
@@ -468,6 +474,102 @@ def post(
             created_by=actor,
         )
         return write_entry(actor, company, ledger, posting_date, row, clearing), True
+
+
+UNMATCHED_GRANT = "payables.post_unmatched"
+
+
+def reserved_accounts(company, setup):
+    """Accounts mapped as control, cash, stock or receivable roles never take a direct bill."""
+    reserved = {setup.payable_account_id, setup.bank_account_id}
+    stock = StockValuationSetup.objects.filter(company=company).first()
+    if stock:
+        reserved |= {
+            stock.inventory_account_id,
+            stock.clearing_account_id,
+            stock.issue_account_id,
+            stock.variance_account_id,
+        }
+    receivable = ReceivableSetup.objects.filter(company=company).first()
+    if receivable:
+        reserved |= {
+            receivable.receivable_account_id,
+            receivable.revenue_account_id,
+            receivable.bank_account_id,
+        }
+    return reserved
+
+
+@transaction.atomic
+def post_unmatched_bill(
+    actor,
+    company_id,
+    client_token,
+    supplier_id,
+    reference,
+    amount,
+    due_date,
+    expense_account_id,
+    note="",
+):
+    """Bill a supplier without a receipt: debit an expense account, credit payable control."""
+    company = lock(actor, company_id, UNMATCHED_GRANT)
+    require_permission(actor, company_id, "payables.read")
+    ledger = ledger_for(company)
+    reference = payable_reference(reference)
+    amount = money(amount, ledger.decimal_places)
+    if not amount:
+        raise ValidationError("Enter a positive amount.")
+    due_date, note = day(due_date), text(note, 1000, "Note", False)
+    creation_hash = digest(
+        actor,
+        {
+            "kind": "unmatched_bill",
+            "supplier": str(supplier_id),
+            "reference": reference,
+            "amount": format(amount, ".4f"),
+            "due": due_date,
+            "expense": str(expense_account_id),
+            "note": note,
+        },
+    )
+    rows = PayableEntry.objects.filter(company=company)
+    if repeat := repeated_entry(rows, client_token, creation_hash):
+        return repeat, False
+    setup = company_setup(company)
+    if company.currency != ledger.currency:
+        raise ValidationError("Supplier accounting requires a matching ledger currency.")
+    supplier = Partner.objects.filter(
+        company=company, pk=supplier_id, is_supplier=True, is_active=True
+    ).first()
+    if not supplier:
+        raise ValidationError("Select an active supplier in this company.")
+    account = Account.objects.filter(company=company, pk=expense_account_id).first()
+    if (
+        not account
+        or not account.is_active
+        or account.kind != "expense"
+        or account.pk in reserved_accounts(company, setup)
+    ):
+        raise ValidationError("Select an active expense account that is not a control account.")
+    if active(rows).filter(supplier_id=supplier.pk, kind="bill", reference=reference).exists():
+        raise LedgerConflict("This supplier reference has already been recorded.")
+    bill = PayableEntry(
+        company=company,
+        setup=setup,
+        supplier=supplier,
+        supplier_name=supplier.name,
+        expense_account=account,
+        kind="bill",
+        reference=reference,
+        note=note,
+        amount=amount,
+        due_date=due_date,
+        client_token=client_token,
+        creation_hash=creation_hash,
+        created_by=actor,
+    )
+    return write_entry(actor, company, ledger, company_day(company), bill), True
 
 
 def matched_lines(company, ledger, selected):
@@ -770,6 +872,7 @@ def reverse(actor, company_id, record_id, client_token, note):
         supplier_name=source.supplier_name,
         receipt_id=source.receipt_id,
         opening_id=source.opening_id,
+        expense_account_id=source.expense_account_id,
         has_matches=source.has_matches,
         bill_id=source.bill_id,
         target_bill_id=source.target_bill_id,

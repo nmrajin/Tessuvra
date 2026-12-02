@@ -2420,6 +2420,15 @@
             "readOnly": true,
             "type": "string"
           },
+          "expense_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountRead"
+              }
+            ],
+            "nullable": true,
+            "readOnly": true
+          },
           "has_matches": {
             "readOnly": true,
             "type": "boolean"
@@ -2522,6 +2531,7 @@
           "decimal_places",
           "due_date",
           "entry_date",
+          "expense_account",
           "has_matches",
           "id",
           "journal_id",
@@ -2849,6 +2859,15 @@
             "readOnly": true,
             "type": "string"
           },
+          "expense_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountRead"
+              }
+            ],
+            "nullable": true,
+            "readOnly": true
+          },
           "has_matches": {
             "readOnly": true,
             "type": "boolean"
@@ -2944,6 +2963,7 @@
           "decimal_places",
           "due_date",
           "entry_date",
+          "expense_account",
           "has_matches",
           "id",
           "journal_id",
@@ -4753,6 +4773,51 @@
           "kind",
           "name",
           "version"
+        ],
+        "type": "object"
+      },
+      "UnmatchedBillInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "client_token": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "due_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "expense_account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "supplier_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "client_token",
+          "due_date",
+          "expense_account_id",
+          "reference",
+          "supplier_id"
         ],
         "type": "object"
       },
@@ -9444,6 +9509,121 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PayableSummaryRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "payables"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/unmatched-bills/": {
+      "post": {
+        "operationId": "payables_unmatched_bill_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnmatchedBillInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/UnmatchedBillInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UnmatchedBillInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayableRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayableRead"
                 }
               }
             },

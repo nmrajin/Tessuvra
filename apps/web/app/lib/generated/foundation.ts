@@ -460,6 +460,7 @@ export interface components {
          *     * `sales.reverse` - sales.reverse
          *     * `payables.read` - payables.read
          *     * `payables.post` - payables.post
+         *     * `payables.post_unmatched` - payables.post_unmatched
          *     * `payables.opening` - payables.opening
          *     * `payables.pay` - payables.pay
          *     * `payables.refund` - payables.refund
@@ -512,7 +513,7 @@ export interface components {
          *     * `audit.read` - audit.read
          * @enum {string}
          */
-        CompanyPermissionEnum: "sales.read" | "sales.order" | "sales.cancel" | "sales.fulfill" | "sales.reserve" | "sales.reverse" | "payables.read" | "payables.post" | "payables.opening" | "payables.pay" | "payables.refund" | "payables.apply_credit" | "payables.reverse" | "receivables.read" | "receivables.invoice" | "receivables.collect" | "receivables.return" | "receivables.refund" | "receivables.apply_credit" | "receivables.reverse" | "finance.read" | "finance.reconcile" | "finance.configure" | "finance.accounts" | "finance.periods" | "finance.draft" | "finance.post" | "finance.reverse" | "inventory.transfer" | "inventory.issue" | "inventory.opening" | "inventory.count" | "inventory.reverse" | "purchasing.return" | "purchasing.order" | "purchasing.receive" | "purchasing.reverse" | "inventory.read" | "inventory.manage" | "purchasing.read" | "purchasing.create" | "purchasing.manage" | "purchasing.approve" | "purchasing.configure" | "catalog.read" | "catalog.export" | "catalog.import" | "catalog.manage" | "partners.read" | "partners.export" | "partners.import" | "partners.manage" | "configuration.read" | "configuration.draft" | "configuration.publish" | "work.read" | "work.create" | "audit.read";
+        CompanyPermissionEnum: "sales.read" | "sales.order" | "sales.cancel" | "sales.fulfill" | "sales.reserve" | "sales.reverse" | "payables.read" | "payables.post" | "payables.post_unmatched" | "payables.opening" | "payables.pay" | "payables.refund" | "payables.apply_credit" | "payables.reverse" | "receivables.read" | "receivables.invoice" | "receivables.collect" | "receivables.return" | "receivables.refund" | "receivables.apply_credit" | "receivables.reverse" | "finance.read" | "finance.reconcile" | "finance.configure" | "finance.accounts" | "finance.periods" | "finance.draft" | "finance.post" | "finance.reverse" | "inventory.transfer" | "inventory.issue" | "inventory.opening" | "inventory.count" | "inventory.reverse" | "purchasing.return" | "purchasing.order" | "purchasing.receive" | "purchasing.reverse" | "inventory.read" | "inventory.manage" | "purchasing.read" | "purchasing.create" | "purchasing.manage" | "purchasing.approve" | "purchasing.configure" | "catalog.read" | "catalog.export" | "catalog.import" | "catalog.manage" | "partners.read" | "partners.export" | "partners.import" | "partners.manage" | "configuration.read" | "configuration.draft" | "configuration.publish" | "work.read" | "work.create" | "audit.read";
         CompanyRead: {
             currency: string;
             /** Format: uuid */
@@ -811,6 +812,7 @@ export interface components {
             pay_suppliers: boolean;
             post_journals: boolean;
             post_payables: boolean;
+            post_unmatched_payables: boolean;
             publish_configuration: boolean;
             read_activity: boolean;
             read_catalog: boolean;
