@@ -766,18 +766,27 @@ class BankStatementLine(TenantOwned):
 
 
 class BankLineMatch(TenantOwned):
-    """One posted ledger line in a group that together equals a single bank transaction."""
+    """Links a bank transaction to a posted ledger line outside the one-to-one match.
+
+    A bank line with several rows is a group (one bank line, many ledger lines). A ledger line
+    with several rows is a split (many bank lines of one statement, one ledger line).
+    """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
     statement_line = models.ForeignKey(
         BankStatementLine, on_delete=models.PROTECT, related_name="group_matches"
     )
-    journal_line = models.OneToOneField(
-        JournalLine, on_delete=models.PROTECT, related_name="statement_group_match"
+    journal_line = models.ForeignKey(
+        JournalLine, on_delete=models.PROTECT, related_name="statement_group_matches"
     )
     created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["statement_line", "journal_line"], name="bank_line_match_pair"
+            ),
+        ]

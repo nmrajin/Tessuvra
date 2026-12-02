@@ -20,14 +20,18 @@ from .banking import (
     GRANT,
     MAX_GROUP,
     MAX_LINES,
+    MAX_SPLIT,
     MIN_GROUP,
+    MIN_SPLIT,
     balances,
     candidates,
     clear_group,
+    clear_split,
     import_statement,
     match_exact,
     match_group,
     match_line,
+    match_split,
     normalized_movement,
     resolve,
     statement_dates,
@@ -109,9 +113,19 @@ class BankGroupMatchRead(serializers.Serializer):
     amount = serializers.DecimalField(max_digits=38, decimal_places=4)
 
 
+class BankSplitMatchRead(serializers.Serializer):
+    journal_line_id = serializers.UUIDField()
+    journal_id = serializers.UUIDField()
+    journal_number = serializers.CharField()
+    entry_date = serializers.DateField()
+    amount = serializers.DecimalField(max_digits=38, decimal_places=4)
+    line_count = serializers.IntegerField()
+
+
 class BankLineRead(serializers.ModelSerializer):
     match_kind = serializers.SerializerMethodField()
     group_matches = serializers.SerializerMethodField()
+    split_match = serializers.SerializerMethodField()
     journal_line_id = serializers.UUIDField(read_only=True, allow_null=True)
     journal_id = serializers.UUIDField(
         source="journal_line.journal_id", allow_null=True, read_only=True
@@ -134,17 +148,47 @@ class BankLineRead(serializers.ModelSerializer):
             "journal_number",
             "match_kind",
             "group_matches",
+            "split_match",
         ]
         read_only_fields = fields
 
-    @extend_schema_field(serializers.ChoiceField(choices=["none", "single", "group"]))
+    @staticmethod
+    def split_row(obj):
+        """The single match row when this bank line shares its ledger line with other lines."""
+        rows = obj.group_matches.all()
+        if len(rows) == 1 and len(rows[0].journal_line.statement_group_matches.all()) > 1:
+            return rows[0]
+        return None
+
+    @extend_schema_field(serializers.ChoiceField(choices=["none", "single", "group", "split"]))
     def get_match_kind(self, obj):
         if obj.journal_line_id:
             return "single"
+        if self.split_row(obj):
+            return "split"
         return "group" if obj.group_matches.all() else "none"
+
+    @extend_schema_field(BankSplitMatchRead(allow_null=True))
+    def get_split_match(self, obj):
+        row = self.split_row(obj)
+        if row is None:
+            return None
+        entry = row.journal_line
+        return BankSplitMatchRead(
+            {
+                "journal_line_id": entry.pk,
+                "journal_id": entry.journal_id,
+                "journal_number": entry.journal.number,
+                "entry_date": entry.journal.entry_date,
+                "amount": entry.debit - entry.credit,
+                "line_count": len(entry.statement_group_matches.all()),
+            }
+        ).data
 
     @extend_schema_field(BankGroupMatchRead(many=True))
     def get_group_matches(self, obj):
+        if self.split_row(obj):
+            return []
         rows = sorted(
             obj.group_matches.all(),
             key=lambda row: (
@@ -204,6 +248,16 @@ class BankGroupInput(StrictInput, serializers.Serializer):
 
 class BankGroupClearInput(StrictInput, serializers.Serializer):
     expected_version = serializers.IntegerField(min_value=1)
+
+
+class BankSplitLineInput(StrictInput, serializers.Serializer):
+    line_id = serializers.UUIDField()
+    expected_version = serializers.IntegerField(min_value=1)
+
+
+class BankSplitInput(StrictInput, serializers.Serializer):
+    journal_line_id = serializers.UUIDField()
+    lines = BankSplitLineInput(many=True, min_length=MIN_SPLIT, max_length=MAX_SPLIT)
 
 
 class BankExactMatchRead(serializers.Serializer):
@@ -383,7 +437,8 @@ class BankLines(TenantAPIView):
         query = validate(ListQuery, request.query_params.dict())
         statement = get_object_or_404(statements(company_id), pk=record_id)
         lines = statement.lines.select_related("journal_line__journal").prefetch_related(
-            "group_matches__journal_line__journal"
+            "group_matches__journal_line__journal",
+            "group_matches__journal_line__statement_group_matches",
         )
         if search := query.get("search"):
             lines = lines.filter(reference__icontains=search)
@@ -453,3 +508,45 @@ class BankGroupClear(TenantAPIView):
             **validate(BankGroupClearInput, request.data),
         )
         return Response(BankLineRead(row).data)
+
+
+def split_response(rows):
+    lines = (
+        BankStatementLine.objects.filter(pk__in=[row.pk for row in rows])
+        .select_related("journal_line__journal")
+        .prefetch_related(
+            "group_matches__journal_line__journal",
+            "group_matches__journal_line__statement_group_matches",
+        )
+    )
+    return Response(BankLineRead(lines, many=True).data)
+
+
+class BankSplitMatch(TenantAPIView):
+    @extend_schema(
+        operation_id="bank_statement_split_match",
+        request=BankSplitInput,
+        responses={200: BankLineRead(many=True), **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        require_permission(request.user, company_id, "finance.read")
+        fields = validate(BankSplitInput, request.data)
+        rows = match_split(
+            request.user, company_id, record_id, fields["journal_line_id"], lines=fields["lines"]
+        )
+        return split_response(rows)
+
+
+class BankSplitClear(TenantAPIView):
+    @extend_schema(
+        operation_id="bank_statement_split_clear",
+        request=BankSplitInput,
+        responses={200: BankLineRead(many=True), **ERRORS},
+    )
+    def post(self, request, company_id, record_id):
+        require_permission(request.user, company_id, "finance.read")
+        fields = validate(BankSplitInput, request.data)
+        rows = clear_split(
+            request.user, company_id, record_id, fields["journal_line_id"], lines=fields["lines"]
+        )
+        return split_response(rows)

@@ -615,8 +615,16 @@ function StatementPanel({ id, canEdit }: { id: string; canEdit: boolean }) {
                         {")"}
                       </span>
                     )}
+                    {line.match_kind === "split" && line.split_match && (
+                      <span>
+                        Split match · part of {line.split_match.line_count} bank
+                        lines for {line.split_match.journal_number}{" "}
+                        {money(line.split_match.amount)}
+                      </span>
+                    )}
                     {editable &&
                       line.match_kind !== "group" &&
+                      line.match_kind !== "split" &&
                       (line.journal_line_id ? (
                         <button
                           type="button"

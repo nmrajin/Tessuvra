@@ -244,6 +244,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/bank-statements/{record_id}/split-match/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bank_statement_split_match"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/bank-statements/{record_id}/split-match/clear/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bank_statement_split_clear"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/financial-statements/": {
         parameters: {
             query?: never;
@@ -1053,6 +1085,7 @@ export interface components {
             readonly match_kind: components["schemas"]["MatchKindEnum"];
             readonly position: number;
             readonly reference: string;
+            readonly split_match: components["schemas"]["BankSplitMatchRead"] | null;
             readonly version: number;
         };
         BankMatchInputRequest: {
@@ -1078,6 +1111,28 @@ export interface components {
             action: components["schemas"]["ActionEnum"];
             /** @default  */
             reason: string;
+        };
+        BankSplitInputRequest: {
+            /** Format: uuid */
+            journal_line_id: string;
+            lines: components["schemas"]["BankSplitLineInputRequest"][];
+        };
+        BankSplitLineInputRequest: {
+            expected_version: number;
+            /** Format: uuid */
+            line_id: string;
+        };
+        BankSplitMatchRead: {
+            /** Format: decimal */
+            amount: string;
+            /** Format: date */
+            entry_date: string;
+            /** Format: uuid */
+            journal_id: string;
+            /** Format: uuid */
+            journal_line_id: string;
+            journal_number: string;
+            line_count: number;
         };
         BankStatementDetailRead: {
             /** Format: decimal */
@@ -1557,9 +1612,10 @@ export interface components {
          * @description * `none` - none
          *     * `single` - single
          *     * `group` - group
+         *     * `split` - split
          * @enum {string}
          */
-        MatchKindEnum: "none" | "single" | "group";
+        MatchKindEnum: "none" | "single" | "group" | "split";
         MatchedBillInputRequest: {
             /** Format: decimal */
             amount: string;
@@ -3539,6 +3595,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankStatementRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    bank_statement_split_match: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankSplitInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BankSplitInputRequest"];
+                "multipart/form-data": components["schemas"]["BankSplitInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankLineRead"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    bank_statement_split_clear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                record_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankSplitInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BankSplitInputRequest"];
+                "multipart/form-data": components["schemas"]["BankSplitInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankLineRead"][];
                 };
             };
             400: {

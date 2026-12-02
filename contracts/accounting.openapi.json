@@ -540,6 +540,15 @@
             "readOnly": true,
             "type": "string"
           },
+          "split_match": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BankSplitMatchRead"
+              }
+            ],
+            "nullable": true,
+            "readOnly": true
+          },
           "version": {
             "readOnly": true,
             "type": "integer"
@@ -556,6 +565,7 @@
           "match_kind",
           "position",
           "reference",
+          "split_match",
           "version"
         ],
         "type": "object"
@@ -641,6 +651,80 @@
         },
         "required": [
           "action"
+        ],
+        "type": "object"
+      },
+      "BankSplitInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "journal_line_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BankSplitLineInputRequest"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "journal_line_id",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "BankSplitLineInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "line_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "line_id"
+        ],
+        "type": "object"
+      },
+      "BankSplitMatchRead": {
+        "properties": {
+          "amount": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "entry_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "journal_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "journal_line_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "journal_number": {
+            "type": "string"
+          },
+          "line_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "amount",
+          "entry_date",
+          "journal_id",
+          "journal_line_id",
+          "journal_number",
+          "line_count"
         ],
         "type": "object"
       },
@@ -2301,11 +2385,12 @@
         "type": "object"
       },
       "MatchKindEnum": {
-        "description": "* `none` - none\n* `single` - single\n* `group` - group",
+        "description": "* `none` - none\n* `single` - single\n* `group` - group\n* `split` - split",
         "enum": [
           "none",
           "single",
-          "group"
+          "group",
+          "split"
         ],
         "type": "string"
       },
@@ -7380,6 +7465,240 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BankStatementRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "bank-statements"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/bank-statements/{record_id}/split-match/": {
+      "post": {
+        "operationId": "bank_statement_split_match",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankSplitInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/BankSplitInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/BankSplitInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BankLineRead"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "bank-statements"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/bank-statements/{record_id}/split-match/clear/": {
+      "post": {
+        "operationId": "bank_statement_split_clear",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankSplitInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/BankSplitInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/BankSplitInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BankLineRead"
+                  },
+                  "type": "array"
                 }
               }
             },

@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import F, Sum
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -19,6 +20,7 @@ from .valuation import company_day
 GRANT = "finance.reconcile"
 MAX_LINES = 500
 MIN_GROUP, MAX_GROUP = 2, 50
+MIN_SPLIT, MAX_SPLIT = 2, 50
 
 
 def statements(company_id):
@@ -174,7 +176,7 @@ def unmatched_book_lines(statement):
     return book_period(statement).filter(
         journal__entry_date__gte=first_date(statement),
         statement_match__isnull=True,
-        statement_group_match__isnull=True,
+        statement_group_matches__isnull=True,
     )
 
 
@@ -216,7 +218,7 @@ def match_line(actor, company_id, statement_id, line_id, *, expected_version, jo
 
 
 def group_lines(line):
-    return JournalLine.objects.filter(statement_group_match__statement_line=line)
+    return JournalLine.objects.filter(statement_group_matches__statement_line=line)
 
 
 @transaction.atomic
@@ -275,6 +277,12 @@ def clear_group(actor, company_id, statement_id, line_id, *, expected_version):
     )
     if not released:
         raise LedgerConflict("This transaction has no grouped match to clear.")
+    if (
+        BankLineMatch.objects.filter(journal_line__in=line.group_matches.values("journal_line_id"))
+        .exclude(statement_line=line)
+        .exists()
+    ):
+        raise LedgerConflict("This transaction belongs to a split match; clear the split instead.")
     line.group_matches.all().delete()
     line.version += 1
     line.save(update_fields=["version"])
@@ -287,6 +295,100 @@ def clear_group(actor, company_id, statement_id, line_id, *, expected_version):
         journal_lines=released,
     )
     return line
+
+
+def _split_lines(statement, lines):
+    if not isinstance(lines, (list, tuple)):
+        raise ValidationError("Choose the bank transactions for the split match.")
+    try:
+        pairs = [(item["line_id"], item["expected_version"]) for item in lines]
+    except (KeyError, TypeError):
+        raise ValidationError("Send each bank transaction with its expected version.") from None
+    ids = [pair[0] for pair in pairs]
+    if len(set(ids)) != len(ids) or not MIN_SPLIT <= len(ids) <= MAX_SPLIT:
+        raise ValidationError(
+            f"Choose {MIN_SPLIT} to {MAX_SPLIT} different bank transactions for a split match."
+        )
+    rows = {row.pk: row for row in statement.lines.select_for_update().filter(pk__in=ids)}
+    if len(rows) != len(ids):
+        raise Http404("Choose bank transactions from this statement.")
+    ordered = [rows[pk] for pk in ids]
+    for row, (_, expected) in zip(ordered, pairs, strict=True):
+        version(row, expected)
+    return sorted(ordered, key=lambda row: row.position)
+
+
+def _bump(rows):
+    for row in rows:
+        row.version += 1
+        row.save(update_fields=["version"])
+
+
+@transaction.atomic
+def match_split(actor, company_id, statement_id, journal_line_id, *, lines):
+    """Match several bank transactions of one open statement to one posted ledger line."""
+    company = lock(actor, company_id, GRANT)
+    enabled(company)
+    statement = get_object_or_404(statements(company_id), pk=statement_id)
+    if statement.status != "open":
+        raise LedgerConflict("Only open statements can be matched.")
+    rows = _split_lines(statement, lines)
+    if any(row.journal_line_id is not None or row.group_matches.exists() for row in rows):
+        raise LedgerConflict("Clear the existing match before matching a transaction again.")
+    entry = unmatched_book_lines(statement).filter(pk=journal_line_id).first()
+    if entry is None:
+        raise LedgerConflict("Choose an unmatched posted ledger line from this account and period.")
+    with localcontext() as context:
+        context.prec = 48
+        if sum((row.amount for row in rows), Decimal(0)) != entry.debit - entry.credit:
+            raise LedgerConflict("The bank transactions must add up exactly to the ledger line.")
+    BankLineMatch.objects.bulk_create(
+        [
+            BankLineMatch(company=company, statement_line=row, journal_line=entry, created_by=actor)
+            for row in rows
+        ]
+    )
+    _bump(rows)
+    audit(
+        company,
+        actor,
+        "bank.split_matched",
+        entry,
+        statement=str(statement.pk),
+        statement_lines=[str(row.pk) for row in rows],
+    )
+    return rows
+
+
+@transaction.atomic
+def clear_split(actor, company_id, statement_id, journal_line_id, *, lines):
+    """Release every bank transaction of a split match; the full set must be listed."""
+    company = lock(actor, company_id, GRANT)
+    enabled(company)
+    statement = get_object_or_404(statements(company_id), pk=statement_id)
+    if statement.status != "open":
+        raise LedgerConflict("Only open statements can be matched.")
+    rows = _split_lines(statement, lines)
+    members = BankLineMatch.objects.filter(
+        statement_line__statement=statement, journal_line_id=journal_line_id
+    )
+    if sorted(members.values_list("statement_line_id", flat=True)) != sorted(
+        row.pk for row in rows
+    ):
+        raise LedgerConflict("List exactly the bank transactions of the split match to clear.")
+    if any(row.group_matches.count() != 1 for row in rows):
+        raise LedgerConflict("The ledger line is not in a split match.")
+    members.delete()
+    _bump(rows)
+    audit(
+        company,
+        actor,
+        "bank.split_cleared",
+        JournalLine(pk=journal_line_id),
+        statement=str(statement.pk),
+        statement_lines=[str(row.pk) for row in rows],
+    )
+    return rows
 
 
 def _save_match(actor, company, line, journal_line_id):

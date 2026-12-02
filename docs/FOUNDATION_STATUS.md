@@ -30,7 +30,7 @@
 
 ## Verification
 
-- Local backend passes 282 tests against PostgreSQL. Coverage includes tenant restrictions, atomic and concurrent CSV imports, fulfillment and reservation concurrency, exact receipt and return cost allocation, concurrent customer and supplier credit settlement, supplier invoice matching and opening batches, customer aging, bank reconciliation, period-close checks, financial statements, cash flow, stock corrections and historical valuation cutover. Both SaaS and standalone workflows are exercised.
+- Local backend passes 335 tests against PostgreSQL. Coverage includes tenant restrictions, atomic and concurrent CSV imports, fulfillment and reservation concurrency, exact receipt and return cost allocation, concurrent customer and supplier credit settlement, supplier invoice matching and opening batches, customer aging, bank reconciliation, period-close checks, financial statements, cash flow, stock corrections and historical valuation cutover. Both SaaS and standalone workflows are exercised.
 - Browser suite: 26 Chromium scenarios against the real backend and production SPA. It covers access, MFA, password changes, emailed invitations and password resets, admin/configuration/master flows, independent requester-to-approver requisitions, warehouse transfers/issues/supplier returns and dependent reversals, independent ledger posting/period closure/trial balance, cash-flow reporting, supplier and customer accounting corrections, costed opening stock, count adjustments and historical valuation cutover, customer returns, refunds, cross-invoice credits, sales reservations, dispatch and reversal, filtered master CSV downloads, CSV import preview and confirmation, disabled-module history, axe scans, CSP injection blocking/no unexpected Chrome issues, mobile focus and multi-tab logout. Exact final runner results belong in the PR/MR.
 - Production login Lighthouse after correction: 95 performance, 100 accessibility, 100 best practices in one local mobile lab run. This is not a field metric or certification of all ERP screens.
 - Ruff, Prettier, TypeScript/build, Django system/migration checks and all five generated-contract checks pass locally. Installed Python and npm scans find zero known advisories following dependency upgrades.
@@ -43,7 +43,7 @@
 
 ## Remaining full-product scope
 
-This increment covers procurement, stock control, ledger, valuation, supplier accounting, sales order fulfillment, customer receivables, bank reconciliation, income statements, balance sheets and cash-flow reporting. Advanced payables, tax localization, foreign currency, many-to-one bank matching and statutory reporting remain open. People, attendance, payroll, project costing, manufacturing, batches, serial tracking and quality control are also pending.
+This increment covers procurement, stock control, ledger, valuation, supplier accounting, sales order fulfillment, customer receivables, bank reconciliation, income statements, balance sheets and cash-flow reporting. Advanced payables, tax localization, foreign currency and statutory reporting remain open. People, attendance, payroll, project costing, manufacturing, batches, serial tracking and quality control are also pending.
 
 Customer signup, live SMTP acceptance, operator recovery for lost MFA, passkeys, and authentication-event reporting remain follow-ups. File storage, imports and exports for additional modules, external workers/search and tenant quotas need scoped implementations.
 
