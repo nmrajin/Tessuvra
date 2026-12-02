@@ -17,6 +17,7 @@ from .aging import AgingBuckets, AgingQuery, aging_buckets
 from .api import MONEY, AccountRead, ListQuery, validate
 from .models import JournalLine, ReceivableEntry, ReceivableSetup
 from .receivables import (
+    collect_many,
     configure,
     credit_targets,
     invoice_lines,
@@ -69,6 +70,19 @@ class ReceivableAmountInput(StrictInput, serializers.Serializer):
 
 class ReceivableCollectionInput(ReceivableAmountInput):
     reference = serializers.CharField(max_length=100)
+
+
+class CollectionAllocationInput(StrictInput, serializers.Serializer):
+    invoice_id = serializers.UUIDField()
+    amount = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(".0001"))
+
+
+class AllocatedCollectionInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    customer_id = serializers.UUIDField()
+    reference = serializers.CharField(max_length=100)
+    note = serializers.CharField(max_length=1000, default="", allow_blank=True)
+    allocations = CollectionAllocationInput(many=True, min_length=2, max_length=50)
 
 
 class CustomerCreditApplicationInput(ReceivableAmountInput):
@@ -142,8 +156,14 @@ class ReceivableRead(serializers.ModelSerializer):
             "note",
             "reverses_id",
             "reversal_id",
+            "allocation_token",
         ]
         read_only_fields = fields
+
+
+class AllocatedCollectionRead(serializers.Serializer):
+    results = ReceivableRead(many=True)
+    total = serializers.DecimalField(max_digits=38, decimal_places=4)
 
 
 class InvoiceFulfillmentRead(serializers.ModelSerializer):
@@ -455,6 +475,26 @@ class ReceivableCollection(TenantAPIView):
             **validate(ReceivableCollectionInput, request.data),
         )
         return respond(company_id, row, created)
+
+
+class AllocatedCollection(TenantAPIView):
+    @extend_schema(
+        operation_id="receivables_collection_allocate",
+        request=AllocatedCollectionInput,
+        responses={201: AllocatedCollectionRead, 200: AllocatedCollectionRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        authorize(request.user, company_id)
+        require_permission(request.user, company_id, "receivables.collect")
+        rows, created = collect_many(
+            request.user, company_id, **validate(AllocatedCollectionInput, request.data)
+        )
+        found = entry_rows(company_id).filter(pk__in=[row.pk for row in rows])
+        by_id = {row.pk: row for row in found}
+        ordered = [by_id[row.pk] for row in rows]
+        total = sum((row.amount for row in ordered), Decimal(0))
+        data = AllocatedCollectionRead({"results": ordered, "total": total}).data
+        return Response(data, status=201 if created else 200)
 
 
 class CustomerRefund(TenantAPIView):

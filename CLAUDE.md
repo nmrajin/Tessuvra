@@ -120,7 +120,7 @@ This repository is an independent React Router/Vite + Django/DRF product. The le
 
 - Sales stock reservations use sales.reservations. Preserve held quantities through partial dispatch and reversal until explicit release or expiry (expired holds lapse and are formally released on the next release or re-reserve), stock availability, cancellation cleanup and company-locked overbooking checks. See docs/SALES_ORDERS.md.
 
-- Customer accounting uses accounting.receivables. Invoice only posted fulfillment at its frozen prices. Preserve company locking, actor-bound retries, ledger balance checks, cumulative return allocations, same-customer credit application, funded-settlement reversal checks and the correction order from settlements to invoice to fulfillment. See docs/RECEIVABLES.md.
+- Customer accounting uses accounting.receivables. Invoice only posted fulfillment at its frozen prices. Preserve company locking, actor-bound retries, ledger balance checks, cumulative return allocations, same-customer credit application, allocated collections (2–50 invoices of one customer, atomic, retry-bound), funded-settlement reversal checks and the correction order from settlements to invoice to fulfillment. See docs/RECEIVABLES.md.
 
 - Bank reconciliation uses accounting.banking. Keep company locks, statement versions, exact single, grouped (2–50 ledger lines) or split (2–50 bank lines) matches with exact sums, one use per ledger line across all shapes, and open-statement-only changes. See docs/BANK_RECONCILIATION.md.
 

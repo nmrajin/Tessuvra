@@ -1,6 +1,7 @@
 """Customer invoice, return and settlement commands under the company ledger lock."""
 
 from decimal import Decimal, localcontext
+from uuid import uuid5
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
@@ -32,6 +33,7 @@ ACCOUNT_KINDS = {
 }
 GRANTS = {"invoice": "receivables.invoice", "collection": "receivables.collect"}
 CREDIT_GRANTS = {"refund": "receivables.refund", "apply_credit": "receivables.apply_credit"}
+MIN_ALLOCATIONS, MAX_ALLOCATIONS = 2, 50
 MONEY = DecimalField(max_digits=38, decimal_places=4)
 
 
@@ -188,6 +190,8 @@ def write_entry(actor, company, ledger, posting_date, row, source=None):
 
 
 def repeated_entry(rows, client_token, creation_hash):
+    if rows.filter(allocation_token=client_token).exists():
+        raise LedgerConflict("This submission token was used for an allocated collection.")
     row = rows.filter(client_token=client_token).first()
     if row and row.creation_hash != creation_hash:
         raise LedgerConflict("This submission token was used with different details.")
@@ -203,6 +207,48 @@ def ensure_posting_date(rows, fulfillment, posting_date):
         ).exists()
     ):
         raise LedgerConflict("Customer posting dates cannot move backwards for this fulfillment.")
+
+
+def collection_entry(
+    actor,
+    company,
+    ledger,
+    setup,
+    rows,
+    posting_date,
+    invoice_id,
+    reference,
+    amount,
+    note,
+    *,
+    unique_reference=True,
+):
+    """Validate one collection against its open invoice and return the unsaved entry."""
+    invoice = get_object_or_404(
+        posted_invoices(rows).select_related("fulfillment__order", "fulfillment__company"),
+        pk=invoice_id,
+    )
+    fulfillment = invoice.fulfillment
+    if amount > invoice.outstanding:
+        raise LedgerConflict("Collection exceeds the outstanding customer invoice balance.")
+    if unique_reference and active(rows).filter(kind="collection", reference=reference).exists():
+        raise LedgerConflict("This collection reference has already been recorded.")
+    if ledger.currency != company.currency or ledger.currency != fulfillment.order.currency:
+        raise ValidationError(
+            "Customer accounting requires matching company, ledger and order currency."
+        )
+    ensure_posting_date(rows, fulfillment, posting_date)
+    return ReceivableEntry(
+        company=company,
+        setup=setup,
+        fulfillment=fulfillment,
+        invoice=invoice,
+        kind=ReceivableEntry.Kind.COLLECTION,
+        reference=reference,
+        note=note,
+        amount=amount,
+        created_by=actor,
+    )
 
 
 @transaction.atomic
@@ -273,15 +319,11 @@ def post(
             raise ValidationError("This fulfillment has no invoiceable amount.")
         reference = number(company, "CI")
     else:
-        invoice = get_object_or_404(
-            posted_invoices(rows).select_related("fulfillment__order", "fulfillment__company"),
-            pk=source_id,
+        row = collection_entry(
+            actor, company, ledger, setup, rows, posting_date, source_id, reference, amount, note
         )
-        fulfillment = invoice.fulfillment
-        if amount > invoice.outstanding:
-            raise LedgerConflict("Collection exceeds the outstanding customer invoice balance.")
-        if active(rows).filter(kind="collection", reference=reference).exists():
-            raise LedgerConflict("This collection reference has already been recorded.")
+        row.client_token, row.creation_hash = client_token, creation_hash
+        return write_entry(actor, company, ledger, posting_date, row), True
     if ledger.currency != company.currency or ledger.currency != fulfillment.order.currency:
         raise ValidationError(
             "Customer accounting requires matching company, ledger and order currency."
@@ -302,6 +344,89 @@ def post(
         created_by=actor,
     )
     return write_entry(actor, company, ledger, posting_date, row), True
+
+
+@transaction.atomic
+def collect_many(actor, company_id, client_token, customer_id, reference, allocations, note=""):
+    """Record one customer payment split across 2-50 open invoices of one customer."""
+    company = lock(actor, company_id, GRANTS["collection"])
+    require_permission(actor, company_id, "receivables.read")
+    ledger = ledger_for(company)
+    note = text(note, 1000, "Note", False)
+    reference = text(reference, 100, "Payment reference").upper()
+    if (
+        not isinstance(allocations, (list, tuple))
+        or not MIN_ALLOCATIONS <= len(allocations) <= MAX_ALLOCATIONS
+        or not all(isinstance(item, dict) for item in allocations)
+    ):
+        raise ValidationError(
+            f"Allocate the payment across {MIN_ALLOCATIONS} to {MAX_ALLOCATIONS} invoices."
+        )
+    customer_id = identifier(customer_id)
+    if not customer_id:
+        raise ValidationError("Choose the paying customer.")
+    split = []
+    for item in allocations:
+        amount = money(item.get("amount"), ledger.decimal_places)
+        if not amount:
+            raise ValidationError("Every allocation needs a positive amount.")
+        invoice_id = identifier(item.get("invoice_id"))
+        if not invoice_id:
+            raise ValidationError("Choose an invoice for every allocation.")
+        split.append((invoice_id, amount))
+    if len({invoice_id for invoice_id, _ in split}) != len(split):
+        raise ValidationError("Allocate each invoice only once.")
+    creation_hash = digest(
+        actor,
+        {
+            "kind": "allocated_collection",
+            "customer": customer_id,
+            "reference": reference,
+            "note": note,
+            "allocations": sorted(
+                (invoice_id, format(amount, ".4f")) for invoice_id, amount in split
+            ),
+        },
+    )
+    rows = ReceivableEntry.objects.filter(company=company)
+    stored = rows.filter(allocation_token=client_token)
+    if stored.exists():
+        first = stored.first()
+        if first.creation_hash != creation_hash:
+            raise LedgerConflict("This submission token was used with different details.")
+        order = {invoice_id: index for index, (invoice_id, _) in enumerate(split)}
+        return sorted(stored, key=lambda row: order.get(str(row.invoice_id), 0)), False
+    if rows.filter(client_token=client_token).exists():
+        raise LedgerConflict("This submission token was used with different details.")
+    enabled(company)
+    setup = ReceivableSetup.objects.filter(company=company).first()
+    if not setup:
+        raise ValidationError("Configure customer accounting accounts first.")
+    if active(rows).filter(kind="collection", reference=reference).exists():
+        raise LedgerConflict("This collection reference has already been recorded.")
+    posting_date = company_day(company)
+    created = []
+    for invoice_id, amount in split:
+        row = collection_entry(
+            actor,
+            company,
+            ledger,
+            setup,
+            rows,
+            posting_date,
+            invoice_id,
+            reference,
+            amount,
+            note,
+            unique_reference=False,
+        )
+        if str(row.fulfillment.order.customer_id) != customer_id:
+            raise ValidationError("Every invoice must belong to the selected customer.")
+        row.client_token = uuid5(client_token, str(invoice_id))
+        row.allocation_token = client_token
+        row.creation_hash = creation_hash
+        created.append(write_entry(actor, company, ledger, posting_date, row))
+    return created, True
 
 
 def dispatch_return_lines(invoice):

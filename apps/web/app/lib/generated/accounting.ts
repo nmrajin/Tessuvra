@@ -757,6 +757,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/collections/allocated/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["receivables_collection_allocate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/export/": {
         parameters: {
             query?: never;
@@ -1086,6 +1102,21 @@ export interface components {
             /** Format: decimal */
             supplier_credits: string;
         };
+        AllocatedCollectionInputRequest: {
+            allocations: components["schemas"]["CollectionAllocationInputRequest"][];
+            /** Format: uuid */
+            client_token: string;
+            /** Format: uuid */
+            customer_id: string;
+            /** @default  */
+            note: string;
+            reference: string;
+        };
+        AllocatedCollectionRead: {
+            results: components["schemas"]["ReceivableRead"][];
+            /** Format: decimal */
+            total: string;
+        };
         BalanceSheetRead: {
             assets: components["schemas"]["StatementGroupRead"];
             /** Format: decimal */
@@ -1369,6 +1400,12 @@ export interface components {
          * @enum {string}
          */
         CategoryEnum: "operating" | "investing" | "financing";
+        CollectionAllocationInputRequest: {
+            /** Format: decimal */
+            amount: string;
+            /** Format: uuid */
+            invoice_id: string;
+        };
         CreditTargetPage: {
             count: number;
             /** Format: uri */
@@ -2151,6 +2188,8 @@ export interface components {
             reference: string;
         };
         ReceivableDetailRead: {
+            /** Format: uuid */
+            readonly allocation_token: string | null;
             /** Format: decimal */
             readonly amount: string;
             readonly currency: string;
@@ -2216,6 +2255,8 @@ export interface components {
             results: components["schemas"]["ReceivableRead"][];
         };
         ReceivableRead: {
+            /** Format: uuid */
+            readonly allocation_token: string | null;
             /** Format: decimal */
             readonly amount: string;
             readonly currency: string;
@@ -6186,6 +6227,74 @@ export interface operations {
                 };
                 content: {
                     "text/csv": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    receivables_collection_allocate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllocatedCollectionInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AllocatedCollectionInputRequest"];
+                "multipart/form-data": components["schemas"]["AllocatedCollectionInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocatedCollectionRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocatedCollectionRead"];
                 };
             };
             400: {

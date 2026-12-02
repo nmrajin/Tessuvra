@@ -596,6 +596,7 @@ class ReceivableEntry(TenantOwned):
     amount = models.DecimalField(max_digits=24, decimal_places=4)
     due_date = models.DateField(null=True, blank=True)
     client_token = models.UUIDField()
+    allocation_token = models.UUIDField(null=True, blank=True)
     creation_hash = models.CharField(max_length=64)
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(User, on_delete=models.PROTECT)
@@ -604,6 +605,7 @@ class ReceivableEntry(TenantOwned):
         ordering = ["-created_at", "id"]
         indexes = [
             models.Index(fields=["company", "kind", "created_at"], name="receivable_history"),
+            models.Index(fields=["company", "allocation_token"], name="receivable_allocation"),
             models.Index(fields=["company", "kind", "reference"], name="receivable_reference"),
         ]
         constraints = [

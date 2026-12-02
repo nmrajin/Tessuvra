@@ -48,6 +48,7 @@ from .payables_api import (
     UnmatchedBillView,
 )
 from .receivables_api import (
+    AllocatedCollection,
     BillableFulfillments,
     CustomerAging,
     CustomerCreditApplication,
@@ -100,6 +101,7 @@ urlpatterns = [
     path(prefix + "receivables/aging/export/", CustomerAgingExport.as_view()),
     path(prefix + "receivables/fulfillments/", BillableFulfillments.as_view()),
     path(prefix + "receivables/fulfillments/<uuid:record_id>/", ReceivableInvoice.as_view()),
+    path(prefix + "receivables/collections/allocated/", AllocatedCollection.as_view()),
     path(prefix + "receivables/<uuid:record_id>/", ReceivableDetail.as_view()),
     path(prefix + "receivables/<uuid:record_id>/collections/", ReceivableCollection.as_view()),
     path(prefix + "receivables/<uuid:record_id>/returns/", CustomerReturn.as_view()),

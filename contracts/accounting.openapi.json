@@ -191,6 +191,62 @@
         ],
         "type": "object"
       },
+      "AllocatedCollectionInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionAllocationInputRequest"
+            },
+            "type": "array"
+          },
+          "client_token": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "customer_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "allocations",
+          "client_token",
+          "customer_id",
+          "reference"
+        ],
+        "type": "object"
+      },
+      "AllocatedCollectionRead": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ReceivableRead"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "results",
+          "total"
+        ],
+        "type": "object"
+      },
       "BalanceSheetRead": {
         "properties": {
           "assets": {
@@ -1195,6 +1251,25 @@
           "financing"
         ],
         "type": "string"
+      },
+      "CollectionAllocationInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "invoice_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "invoice_id"
+        ],
+        "type": "object"
       },
       "CreditTargetPage": {
         "properties": {
@@ -3984,6 +4059,12 @@
       },
       "ReceivableDetailRead": {
         "properties": {
+          "allocation_token": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "amount": {
             "format": "decimal",
             "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
@@ -4119,6 +4200,7 @@
           }
         },
         "required": [
+          "allocation_token",
           "amount",
           "currency",
           "customer_address",
@@ -4213,6 +4295,12 @@
       },
       "ReceivableRead": {
         "properties": {
+          "allocation_token": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "amount": {
             "format": "decimal",
             "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
@@ -4314,6 +4402,7 @@
           }
         },
         "required": [
+          "allocation_token",
           "amount",
           "currency",
           "customer_name",
@@ -11849,6 +11938,121 @@
                 "schema": {
                   "format": "binary",
                   "type": "string"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "receivables"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/receivables/collections/allocated/": {
+      "post": {
+        "operationId": "receivables_collection_allocate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocatedCollectionInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocatedCollectionInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocatedCollectionInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllocatedCollectionRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllocatedCollectionRead"
                 }
               }
             },
