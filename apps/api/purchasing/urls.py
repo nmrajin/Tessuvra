@@ -22,6 +22,8 @@ from .fulfillment_api import (
 from .inventory_api import (
     CountSheetCsv,
     CountSheetImport,
+    IssueSheetCsv,
+    IssueSheetImport,
     OpeningStockCsv,
     OpeningStockImport,
     ReceiptReturnSource,
@@ -29,6 +31,8 @@ from .inventory_api import (
     StockDocumentDetail,
     StockDocumentList,
     StockDocumentReverse,
+    TransferSheetCsv,
+    TransferSheetImport,
 )
 from .order_export import PurchaseOrdersExport
 from .requisition_import_api import RequisitionCsv, RequisitionImport
@@ -65,6 +69,10 @@ urlpatterns += [
 
 urlpatterns += [
     path(prefix + "stock-documents/", StockDocumentList.as_view()),
+    path(prefix + "stock-documents/transfer/csv/", TransferSheetCsv.as_view()),
+    path(prefix + "stock-documents/transfer/import/", TransferSheetImport.as_view()),
+    path(prefix + "stock-documents/issue/csv/", IssueSheetCsv.as_view()),
+    path(prefix + "stock-documents/issue/import/", IssueSheetImport.as_view()),
     path(prefix + "stock-corrections/", StockCorrections.as_view()),
     path(prefix + "stock-corrections/count/csv/", CountSheetCsv.as_view()),
     path(prefix + "stock-corrections/count/import/", CountSheetImport.as_view()),

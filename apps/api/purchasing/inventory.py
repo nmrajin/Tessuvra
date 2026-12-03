@@ -177,6 +177,7 @@ def post_document(
     reference="",
     *,
     reservation_usage=None,
+    import_token=None,
 ):
     if kind not in GRANTS:
         raise ValidationError("Select a supported stock operation.")
@@ -309,6 +310,7 @@ def post_document(
         reference=reference.strip(),
         receipt=receipt,
         created_by=actor,
+        import_token=import_token,
     )
     position = 0
     for item, unit, quantity, receipt_line, snapshot in items:

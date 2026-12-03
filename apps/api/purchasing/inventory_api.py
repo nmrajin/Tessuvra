@@ -16,7 +16,8 @@ from masters.models import Item
 
 from .api import CancelInput, ItemSnapshot
 from .fulfillment_api import ListQuery, inputs, paginate, params
-from .inventory import post_document, returned_quantities, reverse_document
+from .inventory import GRANTS, post_document, returned_quantities, reverse_document
+from .inventory_import import import_stock_sheet, preview_rows
 from .models import GoodsReceipt, StockDocument, StockDocumentLine, Warehouse
 from .stock_corrections import (
     MAX_OPENING_IMPORT,
@@ -508,6 +509,177 @@ class CountSheetImport(TenantAPIView):
             ).data,
             status=201 if created else 200,
         )
+
+
+class TransferSheetRowInput(StrictInput, serializers.Serializer):
+    from_warehouse_code = serializers.CharField(max_length=32)
+    to_warehouse_code = serializers.CharField(max_length=32)
+    item_code = serializers.CharField(max_length=32)
+    quantity = serializers.DecimalField(
+        max_digits=18, decimal_places=6, min_value=Decimal(".000001")
+    )
+
+
+class IssueSheetRowInput(StrictInput, serializers.Serializer):
+    warehouse_code = serializers.CharField(max_length=32)
+    item_code = serializers.CharField(max_length=32)
+    quantity = serializers.DecimalField(
+        max_digits=18, decimal_places=6, min_value=Decimal(".000001")
+    )
+
+
+class TransferImportInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    reason = serializers.CharField(max_length=1000)
+    reference = serializers.CharField(max_length=160, allow_blank=True, default="")
+    rows = TransferSheetRowInput(many=True, min_length=1, max_length=MAX_OPENING_IMPORT)
+
+
+class IssueImportInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    reason = serializers.CharField(max_length=1000)
+    reference = serializers.CharField(max_length=160, allow_blank=True, default="")
+    rows = IssueSheetRowInput(many=True, min_length=1, max_length=MAX_OPENING_IMPORT)
+
+
+class StockSheetPreviewRow(serializers.Serializer):
+    line = serializers.IntegerField()
+    item_code = serializers.CharField()
+    quantity = serializers.CharField(allow_null=True)
+    on_hand = serializers.CharField(allow_null=True)
+    reserved = serializers.CharField(allow_null=True)
+    available = serializers.CharField(allow_null=True)
+    errors = serializers.ListField(child=serializers.CharField())
+
+
+class TransferSheetPreviewRow(StockSheetPreviewRow):
+    from_warehouse_code = serializers.CharField()
+    to_warehouse_code = serializers.CharField()
+
+
+class IssueSheetPreviewRow(StockSheetPreviewRow):
+    warehouse_code = serializers.CharField()
+
+
+class TransferSheetCsvPreview(serializers.Serializer):
+    rows = serializers.IntegerField()
+    valid = serializers.BooleanField()
+    lines = TransferSheetPreviewRow(many=True)
+    issues = ImportIssue(many=True)
+
+
+class IssueSheetCsvPreview(serializers.Serializer):
+    rows = serializers.IntegerField()
+    valid = serializers.BooleanField()
+    lines = IssueSheetPreviewRow(many=True)
+    issues = ImportIssue(many=True)
+
+
+class StockSheetImportRead(serializers.Serializer):
+    import_token = serializers.UUIDField()
+    count = serializers.IntegerField()
+    documents = StockDocumentRead(many=True)
+
+
+def sheet_preview(request, company_id, kind, row_schema, read_schema):
+    require_permission(request.user, company_id, GRANTS[kind])
+    upload = inputs(OpeningStockCsvUpload, request)
+    count, rows, issues = csv_rows(upload["file"], row_schema, max_rows=MAX_OPENING_IMPORT)
+    lines = preview_rows(request.user, company_id, kind, rows)
+    issues.extend(
+        {"line": line["line"], "message": message} for line in lines for message in line["errors"]
+    )
+    result = {
+        "rows": count,
+        "valid": not issues,
+        "lines": lines,
+        "issues": sorted(issues, key=lambda issue: issue["line"]),
+    }
+    return Response(read_schema(result).data)
+
+
+def sheet_import(request, company_id, kind, input_schema):
+    require_permission(request.user, company_id, "inventory.read")
+    data = inputs(input_schema, request)
+    posted, created = import_stock_sheet(
+        request.user,
+        company_id,
+        kind,
+        data["client_token"],
+        data["reason"],
+        data["reference"],
+        data["rows"],
+    )
+    rows = documents(company_id).prefetch_related("entries__warehouse")
+    rows = rows.filter(pk__in=[row.pk for row in posted]).order_by("number")
+    return Response(
+        StockSheetImportRead(
+            {"import_token": data["client_token"], "count": len(posted), "documents": rows}
+        ).data,
+        status=201 if created else 200,
+    )
+
+
+class TransferSheetCsv(TenantAPIView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        operation_id="stock_transfer_csv_template",
+        responses={(200, "text/csv"): OpenApiTypes.BINARY, **ERRORS},
+    )
+    def get(self, request, company_id):
+        require_permission(request.user, company_id, GRANTS["transfer"])
+        return csv_template(TransferSheetRowInput, "tessuvra-stock-transfer-template.csv")
+
+    @extend_schema(
+        operation_id="stock_transfer_csv_preview",
+        request=OpeningStockCsvUpload,
+        responses={200: TransferSheetCsvPreview, 415: ERRORS[400], **ERRORS},
+    )
+    def post(self, request, company_id):
+        return sheet_preview(
+            request, company_id, "transfer", TransferSheetRowInput, TransferSheetCsvPreview
+        )
+
+
+class TransferSheetImport(TenantAPIView):
+    @extend_schema(
+        operation_id="stock_transfer_import",
+        request=TransferImportInput,
+        responses={201: StockSheetImportRead, 200: StockSheetImportRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        return sheet_import(request, company_id, "transfer", TransferImportInput)
+
+
+class IssueSheetCsv(TenantAPIView):
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        operation_id="stock_issue_csv_template",
+        responses={(200, "text/csv"): OpenApiTypes.BINARY, **ERRORS},
+    )
+    def get(self, request, company_id):
+        require_permission(request.user, company_id, GRANTS["issue"])
+        return csv_template(IssueSheetRowInput, "tessuvra-stock-issue-template.csv")
+
+    @extend_schema(
+        operation_id="stock_issue_csv_preview",
+        request=OpeningStockCsvUpload,
+        responses={200: IssueSheetCsvPreview, 415: ERRORS[400], **ERRORS},
+    )
+    def post(self, request, company_id):
+        return sheet_preview(request, company_id, "issue", IssueSheetRowInput, IssueSheetCsvPreview)
+
+
+class IssueSheetImport(TenantAPIView):
+    @extend_schema(
+        operation_id="stock_issue_import",
+        request=IssueImportInput,
+        responses={201: StockSheetImportRead, 200: StockSheetImportRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        return sheet_import(request, company_id, "issue", IssueImportInput)
 
 
 class StockDocumentDetail(TenantAPIView):
