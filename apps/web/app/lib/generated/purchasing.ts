@@ -420,6 +420,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-movements/card/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stock_card"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-movements/card/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stock_card_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/warehouses/": {
         parameters: {
             query?: never;
@@ -459,6 +491,53 @@ export interface components {
         CancelInputRequest: {
             note: string;
             version: number;
+        };
+        CardItem: {
+            code: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            unit_code: string;
+            unit_decimal_places: number;
+        };
+        CardLine: {
+            /** Format: date */
+            date: string;
+            document_kind: string;
+            kind: string;
+            /** Format: uuid */
+            movement_id: string;
+            number: string;
+            /** Format: date-time */
+            occurred_at: string;
+            /** Format: decimal */
+            quantity_in: string;
+            /** Format: decimal */
+            quantity_out: string;
+            /** Format: uuid */
+            receipt_id: string | null;
+            reference: string;
+            /** Format: uuid */
+            reversal_id: string | null;
+            /** Format: uuid */
+            reverses_id: string | null;
+            /** Format: decimal */
+            running_quantity: string;
+            /** Format: decimal */
+            running_value: string | null;
+            source: components["schemas"]["SourceEnum"];
+            /** Format: uuid */
+            stock_document_id: string | null;
+            /** Format: decimal */
+            value_in: string | null;
+            /** Format: decimal */
+            value_out: string | null;
+        };
+        CardWarehouse: {
+            code: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         CorrectionBucketRead: {
             currency: string | null;
@@ -980,6 +1059,19 @@ export interface components {
             order_version: number;
             version: number;
         };
+        /**
+         * @description * `receipt` - receipt
+         *     * `issue` - issue
+         *     * `transfer` - transfer
+         *     * `supplier_return` - supplier_return
+         *     * `customer_return` - customer_return
+         *     * `sales_dispatch` - sales_dispatch
+         *     * `opening` - opening
+         *     * `count` - count
+         *     * `reversal` - reversal
+         * @enum {string}
+         */
+        SourceEnum: "receipt" | "issue" | "transfer" | "supplier_return" | "customer_return" | "sales_dispatch" | "opening" | "count" | "reversal";
         StockBalancePage: {
             count: number;
             /** Format: uri */
@@ -1003,6 +1095,30 @@ export interface components {
             warehouse_code: string;
             /** Format: uuid */
             warehouse_id: string;
+        };
+        StockCardRead: {
+            /** Format: decimal */
+            closing_quantity: string;
+            /** Format: decimal */
+            closing_value: string | null;
+            currency: string | null;
+            decimal_places: number | null;
+            /** Format: date */
+            from: string;
+            item: components["schemas"]["CardItem"];
+            lines: components["schemas"]["CardLine"][];
+            /** Format: decimal */
+            opening_quantity: string;
+            /** Format: decimal */
+            opening_value: string | null;
+            /** Format: date */
+            to: string;
+            /** Format: decimal */
+            total_in: string;
+            /** Format: decimal */
+            total_out: string;
+            valuation_active: boolean;
+            warehouse: components["schemas"]["CardWarehouse"];
         };
         /**
          * @description * `transfer` - Warehouse transfer
@@ -3377,6 +3493,124 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockMovementPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_card: {
+        parameters: {
+            query: {
+                from: string;
+                item_id: string;
+                to: string;
+                warehouse_id: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCardRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stock_card_export: {
+        parameters: {
+            query: {
+                from: string;
+                item_id: string;
+                to: string;
+                warehouse_id: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             400: {

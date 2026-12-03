@@ -20,6 +20,159 @@
         ],
         "type": "object"
       },
+      "CardItem": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit_code": {
+            "type": "string"
+          },
+          "unit_decimal_places": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "id",
+          "name",
+          "unit_code",
+          "unit_decimal_places"
+        ],
+        "type": "object"
+      },
+      "CardLine": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "document_kind": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "movement_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "quantity_in": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,32}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "quantity_out": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,32}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "receipt_id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "reversal_id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "reverses_id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "running_quantity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,32}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "running_value": {
+            "format": "decimal",
+            "nullable": true,
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceEnum"
+          },
+          "stock_document_id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "value_in": {
+            "format": "decimal",
+            "nullable": true,
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "value_out": {
+            "format": "decimal",
+            "nullable": true,
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "document_kind",
+          "kind",
+          "movement_id",
+          "number",
+          "occurred_at",
+          "quantity_in",
+          "quantity_out",
+          "receipt_id",
+          "reference",
+          "reversal_id",
+          "reverses_id",
+          "running_quantity",
+          "running_value",
+          "source",
+          "stock_document_id",
+          "value_in",
+          "value_out"
+        ],
+        "type": "object"
+      },
+      "CardWarehouse": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "CorrectionBucketRead": {
         "properties": {
           "currency": {
@@ -2014,6 +2167,21 @@
         ],
         "type": "object"
       },
+      "SourceEnum": {
+        "description": "* `receipt` - receipt\n* `issue` - issue\n* `transfer` - transfer\n* `supplier_return` - supplier_return\n* `customer_return` - customer_return\n* `sales_dispatch` - sales_dispatch\n* `opening` - opening\n* `count` - count\n* `reversal` - reversal",
+        "enum": [
+          "receipt",
+          "issue",
+          "transfer",
+          "supplier_return",
+          "customer_return",
+          "sales_dispatch",
+          "opening",
+          "count",
+          "reversal"
+        ],
+        "type": "string"
+      },
       "StockBalancePage": {
         "properties": {
           "count": {
@@ -2092,6 +2260,90 @@
           "unit_code",
           "warehouse_code",
           "warehouse_id"
+        ],
+        "type": "object"
+      },
+      "StockCardRead": {
+        "properties": {
+          "closing_quantity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,32}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "closing_value": {
+            "format": "decimal",
+            "nullable": true,
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "currency": {
+            "nullable": true,
+            "type": "string"
+          },
+          "decimal_places": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "item": {
+            "$ref": "#/components/schemas/CardItem"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CardLine"
+            },
+            "type": "array"
+          },
+          "opening_quantity": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,32}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "opening_value": {
+            "format": "decimal",
+            "nullable": true,
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "to": {
+            "format": "date",
+            "type": "string"
+          },
+          "total_in": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,32}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "total_out": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,32}(?:\\.\\d{0,6})?$",
+            "type": "string"
+          },
+          "valuation_active": {
+            "type": "boolean"
+          },
+          "warehouse": {
+            "$ref": "#/components/schemas/CardWarehouse"
+          }
+        },
+        "required": [
+          "closing_quantity",
+          "closing_value",
+          "currency",
+          "decimal_places",
+          "from",
+          "item",
+          "lines",
+          "opening_quantity",
+          "opening_value",
+          "to",
+          "total_in",
+          "total_out",
+          "valuation_active",
+          "warehouse"
         ],
         "type": "object"
       },
@@ -6569,6 +6821,249 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StockMovementPage"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "stock-movements"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-movements/card/": {
+      "get": {
+        "operationId": "stock_card",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "warehouse_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCardRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "stock-movements"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/stock-movements/card/export/": {
+      "get": {
+        "operationId": "stock_card_export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "warehouse_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
                 }
               }
             },

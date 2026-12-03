@@ -32,7 +32,8 @@ from .inventory_api import (
 )
 from .order_export import PurchaseOrdersExport
 from .requisition_import_api import RequisitionCsv, RequisitionImport
-from .stock_export import StockBalancesExport
+from .stock_card import StockCard
+from .stock_export import StockBalancesExport, StockCardExport
 
 prefix = "tenants/<uuid:tenant_id>/companies/<uuid:company_id>/"
 urlpatterns = [
@@ -58,6 +59,8 @@ urlpatterns += [
     path(prefix + "stock-balances/", StockBalances.as_view()),
     path(prefix + "stock-balances/export/", StockBalancesExport.as_view()),
     path(prefix + "stock-movements/", StockLedger.as_view()),
+    path(prefix + "stock-movements/card/", StockCard.as_view()),
+    path(prefix + "stock-movements/card/export/", StockCardExport.as_view()),
 ]
 
 urlpatterns += [
