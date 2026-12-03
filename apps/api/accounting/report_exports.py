@@ -21,6 +21,13 @@ from .account_activity import (
     account_activity_report,
 )
 from .account_activity import query_parameters as activity_parameters
+from .analysis import (
+    PurchaseAnalysisRead,
+    SalesAnalysisRead,
+    purchase_analysis_report,
+    sales_analysis_report,
+)
+from .analysis import query_parameters as analysis_parameters
 from .api import TrialRead, trial_report
 from .payables_api import SupplierAgingRead, supplier_aging_report
 from .receivables_api import CustomerAgingRead, customer_aging_report
@@ -319,3 +326,92 @@ class AccountActivityExport(CsvExportView):
             ]
             safe = re.sub(r"[^A-Za-z0-9._-]", "-", account.code)
             return csv_response(f"tessuvra-account-{safe}-{day_to}.csv", header, body)
+
+
+def analysis_csv(request, member, payload, read_class, *, party, measure, report, slug):
+    data = read_class(payload).data
+    by_item = data["group"] == "item"
+    subject = "Item" if by_item else party.title()
+    day_from, day_to = data["from"], data["to"]
+    lead = [day_from, day_to, data["currency"]]
+    keys = [measure, "credits", "net", f"quantity_{measure}", "quantity_credited"]
+
+    def cells(source):
+        return [source[key] if source[key] is not None else "" for key in keys]
+
+    body = [
+        [*lead, row["code"], row["name"], *cells(row), row["average_net_price"] or ""]
+        for row in data["results"]
+    ]
+    body.append([*lead, "Total", "", *cells(data["totals"]), ""])
+    audit(
+        member.company,
+        request.user,
+        "accounting.report_exported",
+        member.company,
+        report=report,
+        group=data["group"],
+        date_from=day_from,
+        date_to=day_to,
+        rows=len(data["results"]),
+    )
+    header = [
+        "From",
+        "To",
+        "Currency",
+        f"{subject} code",
+        f"{subject} name",
+        measure.title(),
+        "Credits",
+        "Net",
+        f"Quantity {measure}",
+        "Quantity credited",
+        "Average net price",
+    ]
+    return csv_response(
+        f"tessuvra-{slug}-analysis-{data['group']}-{day_from}-{day_to}.csv", header, body
+    )
+
+
+class SalesAnalysisExport(CsvExportView):
+    @extend_schema(
+        operation_id="receivables_analysis_export",
+        parameters=analysis_parameters(["customer", "item"]),
+        responses=RESPONSES,
+    )
+    def get(self, request, company_id):
+        raw = request.query_params.dict()
+        require_permission(request.user, company_id, "finance.export")
+        with sales_analysis_report(request.user, company_id, raw) as (member, payload):
+            return analysis_csv(
+                request,
+                member,
+                payload,
+                SalesAnalysisRead,
+                party="customer",
+                measure="invoiced",
+                report="sales_analysis",
+                slug="sales",
+            )
+
+
+class PurchaseAnalysisExport(CsvExportView):
+    @extend_schema(
+        operation_id="payables_analysis_export",
+        parameters=analysis_parameters(["supplier", "item"]),
+        responses=RESPONSES,
+    )
+    def get(self, request, company_id):
+        raw = request.query_params.dict()
+        require_permission(request.user, company_id, "finance.export")
+        with purchase_analysis_report(request.user, company_id, raw) as (member, payload):
+            return analysis_csv(
+                request,
+                member,
+                payload,
+                PurchaseAnalysisRead,
+                party="supplier",
+                measure="billed",
+                report="purchase_analysis",
+                slug="purchase",
+            )

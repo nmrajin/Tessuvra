@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .account_activity import AccountActivity
+from .analysis import PurchaseAnalysis, SalesAnalysis
 from .api import (
     AccountDetail,
     AccountList,
@@ -72,6 +73,8 @@ from .report_exports import (
     AccountActivityExport,
     CustomerAgingExport,
     CustomerStatementExport,
+    PurchaseAnalysisExport,
+    SalesAnalysisExport,
     SupplierAgingExport,
     SupplierStatementExport,
     TrialBalanceExport,
@@ -115,6 +118,8 @@ urlpatterns = [
     path(prefix + "receivables/summary/", ReceivableSummary.as_view()),
     path(prefix + "receivables/aging/", CustomerAging.as_view()),
     path(prefix + "receivables/aging/export/", CustomerAgingExport.as_view()),
+    path(prefix + "receivables/analysis/", SalesAnalysis.as_view()),
+    path(prefix + "receivables/analysis/export/", SalesAnalysisExport.as_view()),
     path(prefix + "receivables/statement/", CustomerStatement.as_view()),
     path(prefix + "receivables/statement/export/", CustomerStatementExport.as_view()),
     path(prefix + "receivables/fulfillments/", BillableFulfillments.as_view()),
@@ -142,6 +147,8 @@ urlpatterns = [
     path(prefix + "payables/summary/", PayableSummary.as_view()),
     path(prefix + "payables/aging/", SupplierAging.as_view()),
     path(prefix + "payables/aging/export/", SupplierAgingExport.as_view()),
+    path(prefix + "payables/analysis/", PurchaseAnalysis.as_view()),
+    path(prefix + "payables/analysis/export/", PurchaseAnalysisExport.as_view()),
     path(prefix + "payables/statement/", SupplierStatement.as_view()),
     path(prefix + "payables/statement/export/", SupplierStatementExport.as_view()),
     path(prefix + "payables/receipts/<uuid:record_id>/", PayableReceipt.as_view()),
