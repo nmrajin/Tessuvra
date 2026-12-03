@@ -1,11 +1,12 @@
 import { Link, Navigate } from "react-router";
 import { ErrorNotice, Loading, useSession } from "../components";
+import { Landing } from "../landing";
 
 export default function Home() {
   const session = useSession();
   if (session.isPending) return <Loading />;
   if (session.error) return <ErrorNotice error={session.error} />;
-  if (!session.data.authenticated) return <Navigate to="/login" replace />;
+  if (!session.data.authenticated) return <Landing />;
   const tenant = session.data.tenants.find(
     (account) => account.companies.length > 0,
   );
