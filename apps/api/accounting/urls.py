@@ -34,6 +34,7 @@ from .cash_flow_api import CashFlow
 from .document_exports import CustomerDocumentsExport, JournalsExport, SupplierDocumentsExport
 from .ledger_import_api import AccountCsv, AccountImport, JournalCsv, JournalImport
 from .payables_api import (
+    AllocatedPaymentView,
     BillableReceipts,
     MatchedBillView,
     PayableDetail,
@@ -138,6 +139,7 @@ urlpatterns = [
     path(prefix + "payable-setup/", PayableSetupView.as_view()),
     path(prefix + "payables/", PayableList.as_view()),
     path(prefix + "payables/export/", SupplierDocumentsExport.as_view()),
+    path(prefix + "payables/payments/allocated/", AllocatedPaymentView.as_view()),
     path(prefix + "payables/matched-bills/", MatchedBillView.as_view()),
     path(prefix + "payables/unmatched-bills/", UnmatchedBillView.as_view()),
     path(prefix + "payables/service-credits/", SupplierServiceCreditView.as_view()),

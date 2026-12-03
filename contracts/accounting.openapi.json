@@ -550,6 +550,66 @@
         ],
         "type": "object"
       },
+      "AllocatedPaymentInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentAllocationInputRequest"
+            },
+            "type": "array"
+          },
+          "bank_account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "client_token": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "supplier_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "allocations",
+          "client_token",
+          "reference",
+          "supplier_id"
+        ],
+        "type": "object"
+      },
+      "AllocatedPaymentRead": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PayableRead"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,34}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "results",
+          "total"
+        ],
+        "type": "object"
+      },
       "BalanceSheetRead": {
         "properties": {
           "assets": {
@@ -3367,6 +3427,12 @@
             "readOnly": true,
             "type": "string"
           },
+          "allocation_token": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "amount": {
             "format": "decimal",
             "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
@@ -3533,6 +3599,7 @@
         },
         "required": [
           "accrual",
+          "allocation_token",
           "amount",
           "bank_account",
           "bank_account_id",
@@ -3864,6 +3931,12 @@
             "readOnly": true,
             "type": "string"
           },
+          "allocation_token": {
+            "format": "uuid",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
           "amount": {
             "format": "decimal",
             "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
@@ -4023,6 +4096,7 @@
         },
         "required": [
           "accrual",
+          "allocation_token",
           "amount",
           "bank_account",
           "bank_account_id",
@@ -4195,6 +4269,25 @@
           "difference",
           "ledger_total",
           "total"
+        ],
+        "type": "object"
+      },
+      "PaymentAllocationInputRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,20}(?:\\.\\d{0,4})?$",
+            "type": "string"
+          },
+          "bill_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "bill_id"
         ],
         "type": "object"
       },
@@ -12920,6 +13013,121 @@
             "description": ""
           },
           "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "payables"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/payments/allocated/": {
+      "post": {
+        "operationId": "payables_payment_allocate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocatedPaymentInputRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocatedPaymentInputRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocatedPaymentInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllocatedPaymentRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllocatedPaymentRead"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
             "content": {
               "application/json": {
                 "schema": {

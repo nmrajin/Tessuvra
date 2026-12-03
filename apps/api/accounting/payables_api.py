@@ -47,6 +47,7 @@ from .payables import (
     credit_source,
     credit_targets,
     matched_quantities,
+    pay_many,
     pending_returns,
     post,
     post_matched_bill,
@@ -104,6 +105,20 @@ class PayableInput(StrictInput, serializers.Serializer):
     note = serializers.CharField(max_length=1000, default="", allow_blank=True)
     due_date = serializers.DateField(required=False)
     bank_account_id = serializers.UUIDField(required=False)
+
+
+class PaymentAllocationInput(StrictInput, serializers.Serializer):
+    bill_id = serializers.UUIDField()
+    amount = serializers.DecimalField(max_digits=24, decimal_places=4, min_value=Decimal(".0001"))
+
+
+class AllocatedPaymentInput(StrictInput, serializers.Serializer):
+    client_token = serializers.UUIDField()
+    supplier_id = serializers.UUIDField()
+    reference = serializers.CharField(max_length=100)
+    note = serializers.CharField(max_length=1000, default="", allow_blank=True)
+    bank_account_id = serializers.UUIDField(required=False)
+    allocations = PaymentAllocationInput(many=True, min_length=2, max_length=50)
 
 
 class PayableReverseInput(StrictInput, serializers.Serializer):
@@ -304,8 +319,14 @@ class PayableRead(serializers.ModelSerializer):
             "journal_id",
             "reverses_id",
             "reversal_id",
+            "allocation_token",
         ]
         read_only_fields = fields
+
+
+class AllocatedPaymentRead(serializers.Serializer):
+    results = PayableRead(many=True)
+    total = serializers.DecimalField(max_digits=38, decimal_places=4)
 
 
 class PayableMatchRead(serializers.ModelSerializer):
@@ -492,6 +513,26 @@ class PayableList(TenantAPIView):
         authorize(request.user, company_id)
         row, created = post(request.user, company_id, **validate(PayableInput, request.data))
         return posting_response(company_id, row, created)
+
+
+class AllocatedPaymentView(TenantAPIView):
+    @extend_schema(
+        operation_id="payables_payment_allocate",
+        request=AllocatedPaymentInput,
+        responses={201: AllocatedPaymentRead, 200: AllocatedPaymentRead, **ERRORS},
+    )
+    def post(self, request, company_id):
+        authorize(request.user, company_id)
+        require_permission(request.user, company_id, "payables.pay")
+        rows, created = pay_many(
+            request.user, company_id, **validate(AllocatedPaymentInput, request.data)
+        )
+        found = details(payable_rows(company_id), company_id).filter(pk__in=[r.pk for r in rows])
+        by_id = {row.pk: row for row in found}
+        ordered = [by_id[row.pk] for row in rows]
+        total = sum((row.amount for row in ordered), Decimal(0))
+        data = AllocatedPaymentRead({"results": ordered, "total": total}).data
+        return Response(data, status=201 if created else 200)
 
 
 class MatchedBillView(TenantAPIView):

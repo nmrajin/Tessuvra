@@ -677,6 +677,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/payments/allocated/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["payables_payment_allocate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants/{tenant_id}/companies/{company_id}/payables/receipts/": {
         parameters: {
             query?: never;
@@ -1488,6 +1504,23 @@ export interface components {
             /** Format: decimal */
             total: string;
         };
+        AllocatedPaymentInputRequest: {
+            allocations: components["schemas"]["PaymentAllocationInputRequest"][];
+            /** Format: uuid */
+            bank_account_id?: string;
+            /** Format: uuid */
+            client_token: string;
+            /** @default  */
+            note: string;
+            reference: string;
+            /** Format: uuid */
+            supplier_id: string;
+        };
+        AllocatedPaymentRead: {
+            results: components["schemas"]["PayableRead"][];
+            /** Format: decimal */
+            total: string;
+        };
         BalanceSheetRead: {
             assets: components["schemas"]["StatementGroupRead"];
             /** Format: decimal */
@@ -2296,6 +2329,8 @@ export interface components {
         PayableDetailRead: {
             /** Format: decimal */
             readonly accrual: string;
+            /** Format: uuid */
+            readonly allocation_token: string | null;
             /** Format: decimal */
             readonly amount: string;
             readonly bank_account: components["schemas"]["AccountRead"] | null;
@@ -2435,6 +2470,8 @@ export interface components {
         PayableRead: {
             /** Format: decimal */
             readonly accrual: string;
+            /** Format: uuid */
+            readonly allocation_token: string | null;
             /** Format: decimal */
             readonly amount: string;
             readonly bank_account: components["schemas"]["AccountRead"] | null;
@@ -2513,6 +2550,12 @@ export interface components {
             ledger_total: string;
             /** Format: decimal */
             total: string;
+        };
+        PaymentAllocationInputRequest: {
+            /** Format: decimal */
+            amount: string;
+            /** Format: uuid */
+            bill_id: string;
         };
         PendingCreditPage: {
             count: number;
@@ -6652,6 +6695,74 @@ export interface operations {
                 };
             };
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payables_payment_allocate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllocatedPaymentInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AllocatedPaymentInputRequest"];
+                "multipart/form-data": components["schemas"]["AllocatedPaymentInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocatedPaymentRead"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocatedPaymentRead"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,7 +1,7 @@
 """Supplier settlement commands. All posting shares the ledger company lock."""
 
 from decimal import Decimal, localcontext
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -60,6 +60,7 @@ ACCOUNT_KINDS = {
     "variance_account": "expense",
     "bank_account": "asset",
 }
+MIN_ALLOCATIONS, MAX_ALLOCATIONS = 2, 50
 GRANTS = {"bill": "payables.post", "credit": "payables.post", "payment": "payables.pay"}
 CREDIT_GRANTS = {"refund": "payables.refund", "apply_credit": "payables.apply_credit"}
 BALANCE = DecimalField(max_digits=38, decimal_places=4)
@@ -286,6 +287,8 @@ def payable_reference(reference):
 
 
 def repeated_entry(rows, client_token, creation_hash):
+    if rows.filter(allocation_token=client_token).exists():
+        raise LedgerConflict("This submission token was used for an allocated payment.")
     row = rows.filter(client_token=client_token).first()
     if row and row.creation_hash != creation_hash:
         raise LedgerConflict("This submission token was used with different details.")
@@ -405,6 +408,60 @@ def write_entry(actor, company, ledger, posting_date, row, clearing=None, source
     return row
 
 
+def payment_entry(
+    company,
+    ledger,
+    setup,
+    rows,
+    posting_date,
+    bill_id,
+    reference,
+    amount,
+    note,
+    actor,
+    *,
+    unique_reference=True,
+    bank_account_id=None,
+):
+    """Validate one payment against its open supplier bill and return the unsaved entry."""
+    bill = get_object_or_404(bills_with_balance(company.pk), pk=bill_id)
+    if amount > bill.outstanding:
+        raise LedgerConflict("Payment exceeds the outstanding supplier bill balance.")
+    if pending_returns(bill).exists():
+        raise LedgerConflict("Record the credit notes for active supplier returns before paying.")
+    receipt = bill.receipt
+    if company.currency != ledger.currency or (
+        receipt and ledger.currency != receipt.order.currency
+    ):
+        raise ValidationError("Supplier accounting requires a matching order and ledger currency.")
+    check_bill_dates(rows, [bill.pk], posting_date)
+    if receipt_dates(rows, bill_receipt_ids(bill), posting_date).exists():
+        raise LedgerConflict("Supplier posting dates cannot move backwards for this receipt.")
+    supplier_id = receipt.order.supplier_id if receipt else bill.supplier_id
+    supplier_name = receipt.order.supplier_snapshot["name"] if receipt else bill.supplier_name
+    if (
+        unique_reference
+        and active(rows)
+        .filter(supplier_id=supplier_id, kind="payment", reference=reference)
+        .exists()
+    ):
+        raise LedgerConflict("This supplier reference has already been recorded.")
+    return PayableEntry(
+        company=company,
+        setup=setup,
+        supplier_id=supplier_id,
+        supplier_name=supplier_name,
+        receipt=receipt,
+        bill=bill,
+        kind="payment",
+        reference=reference,
+        note=note,
+        amount=amount,
+        bank_account_id=settlement_bank_account(company, setup.bank_account_id, bank_account_id),
+        created_by=actor,
+    )
+
+
 @transaction.atomic
 def post(
     actor,
@@ -449,6 +506,24 @@ def post(
         return repeated, False
     setup = company_setup(company)
     posting_date = company_day(company)
+    if kind == "payment":
+        with localcontext() as context:
+            context.prec = 48
+            row = payment_entry(
+                company,
+                ledger,
+                setup,
+                rows,
+                posting_date,
+                source_id,
+                reference,
+                amount,
+                note,
+                actor,
+                bank_account_id=bank_account_id,
+            )
+        row.client_token, row.creation_hash = client_token, creation_hash
+        return write_entry(actor, company, ledger, posting_date, row), True
     with localcontext() as context:
         context.prec = 48
         source_bill = stock_return = clearing = None
@@ -465,34 +540,22 @@ def post(
         else:
             if due_date:
                 raise ValidationError("Only supplier bills have a due date.")
-            if kind == "credit":
-                stock_return = get_object_or_404(
-                    StockDocument.objects, company=company, pk=source_id, kind="supplier_return"
-                )
-                if (
-                    stock_return.reversed_at
-                    or active(rows).filter(stock_return=stock_return).exists()
-                ):
-                    raise LedgerConflict("Select an active supplier return without a credit note.")
-                source_bill = return_bill(company_id, stock_return.receipt)
-                if not source_bill:
-                    raise LedgerConflict("Post the supplier bill before recording its credit note.")
-                stock = get_object_or_404(
-                    StockPosting.objects.select_related("setup"),
-                    document=stock_return,
-                    is_reversal=False,
-                    finalized=True,
-                )
-                accrual, clearing = -stock.clearing_delta, stock.setup.clearing_account_id
-            else:
-                source_bill = get_object_or_404(bills_with_balance(company_id), pk=source_id)
-                if amount > source_bill.outstanding:
-                    raise LedgerConflict("Payment exceeds the outstanding supplier bill balance.")
-                if pending_returns(source_bill).exists():
-                    raise LedgerConflict(
-                        "Record the credit notes for active supplier returns before paying."
-                    )
-            receipt = stock_return.receipt if stock_return else source_bill.receipt
+            stock_return = get_object_or_404(
+                StockDocument.objects, company=company, pk=source_id, kind="supplier_return"
+            )
+            if stock_return.reversed_at or active(rows).filter(stock_return=stock_return).exists():
+                raise LedgerConflict("Select an active supplier return without a credit note.")
+            source_bill = return_bill(company_id, stock_return.receipt)
+            if not source_bill:
+                raise LedgerConflict("Post the supplier bill before recording its credit note.")
+            stock = get_object_or_404(
+                StockPosting.objects.select_related("setup"),
+                document=stock_return,
+                is_reversal=False,
+                finalized=True,
+            )
+            accrual, clearing = -stock.clearing_delta, stock.setup.clearing_account_id
+            receipt = stock_return.receipt
         if company.currency != ledger.currency or (
             receipt and ledger.currency != receipt.order.currency
         ):
@@ -529,16 +592,103 @@ def post(
             accrual=accrual,
             service_cost=service,
             due_date=due_date,
-            bank_account_id=(
-                settlement_bank_account(company, setup.bank_account_id, bank_account_id)
-                if kind == "payment"
-                else None
-            ),
             client_token=client_token,
             creation_hash=creation_hash,
             created_by=actor,
         )
         return write_entry(actor, company, ledger, posting_date, row, clearing), True
+
+
+@transaction.atomic
+def pay_many(
+    actor,
+    company_id,
+    client_token,
+    supplier_id,
+    reference,
+    allocations,
+    note="",
+    bank_account_id=None,
+):
+    """Record one supplier payment split across 2-50 open bills of one supplier."""
+    from purchasing.inventory import identifier
+
+    company = lock(actor, company_id, GRANTS["payment"])
+    require_permission(actor, company_id, "payables.read")
+    ledger = ledger_for(company)
+    note = text(note, 1000, "Note", False)
+    reference = payable_reference(reference)
+    if (
+        not isinstance(allocations, (list, tuple))
+        or not MIN_ALLOCATIONS <= len(allocations) <= MAX_ALLOCATIONS
+        or not all(isinstance(item, dict) for item in allocations)
+    ):
+        raise ValidationError(
+            f"Allocate the payment across {MIN_ALLOCATIONS} to {MAX_ALLOCATIONS} bills."
+        )
+    supplier_id = identifier(supplier_id)
+    if not supplier_id:
+        raise ValidationError("Choose the supplier being paid.")
+    split = []
+    for item in allocations:
+        amount = money(item.get("amount"), ledger.decimal_places)
+        if not amount:
+            raise ValidationError("Every allocation needs a positive amount.")
+        bill_id = identifier(item.get("bill_id"))
+        if not bill_id:
+            raise ValidationError("Choose a bill for every allocation.")
+        split.append((bill_id, amount))
+    if len({bill_id for bill_id, _ in split}) != len(split):
+        raise ValidationError("Allocate each bill only once.")
+    creation_hash = digest(
+        actor,
+        {
+            "kind": "allocated_payment",
+            "supplier": supplier_id,
+            "reference": reference,
+            "note": note,
+            "allocations": sorted((bill_id, format(amount, ".4f")) for bill_id, amount in split),
+            **({"bank": str(bank_account_id)} if bank_account_id is not None else {}),
+        },
+    )
+    rows = PayableEntry.objects.filter(company=company)
+    stored = rows.filter(allocation_token=client_token)
+    if stored.exists():
+        if stored.first().creation_hash != creation_hash:
+            raise LedgerConflict("This submission token was used with different details.")
+        order = {bill_id: index for index, (bill_id, _) in enumerate(split)}
+        return sorted(stored, key=lambda row: order.get(str(row.bill_id), 0)), False
+    if rows.filter(client_token=client_token).exists():
+        raise LedgerConflict("This submission token was used with different details.")
+    setup = company_setup(company)
+    if active(rows).filter(supplier_id=supplier_id, kind="payment", reference=reference).exists():
+        raise LedgerConflict("This supplier reference has already been recorded.")
+    posting_date = company_day(company)
+    created = []
+    with localcontext() as context:
+        context.prec = 48
+        for bill_id, amount in split:
+            row = payment_entry(
+                company,
+                ledger,
+                setup,
+                rows,
+                posting_date,
+                bill_id,
+                reference,
+                amount,
+                note,
+                actor,
+                unique_reference=False,
+                bank_account_id=bank_account_id,
+            )
+            if str(row.supplier_id) != supplier_id:
+                raise ValidationError("Every bill must belong to the selected supplier.")
+            row.client_token = uuid5(client_token, str(bill_id))
+            row.allocation_token = client_token
+            row.creation_hash = creation_hash
+            created.append(write_entry(actor, company, ledger, posting_date, row))
+    return created, True
 
 
 UNMATCHED_GRANT = "payables.post_unmatched"
